@@ -3,6 +3,8 @@ extends Control
 const Chart = preload("res://scripts/rhythm_chart.gd")
 const Judge = preload("res://scripts/rhythm_judge.gd")
 const Village = preload("res://scripts/village.gd")
+const Grades = preload("res://scripts/delivery_grade.gd")
+const Progress = preload("res://scripts/song_progress.gd")
 
 const HIT := 840.0
 const HORIZON := 392.0
@@ -21,12 +23,12 @@ const IVORY := Color("#fff4d8")
 const GOLD := Color("#ffd299")
 const LILAC := Color("#c8b6ed")
 const NIGHT := Color("#111632")
-const BLUSH := Color("#eea9b5")
 const MUSIC_FONT = preload("res://assets/fonts/music.ttf")
 
 var chart: Chart
 var judge: Judge
 var village: Village
+var song_progress: Progress
 var font: Font
 var time := 0.0
 var ambient := 0.0
@@ -39,6 +41,8 @@ var snow: Array[Vector4] = []
 var departure := Vector2(360, 393)
 var next_note_id := -1
 var pad_styles: Array[StyleBoxFlat] = []
+var combo_style := StyleBoxFlat.new()
+var fever_style := StyleBoxFlat.new()
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -51,6 +55,14 @@ func _ready() -> void:
 		style.set_border_width_all(2)
 		style.set_corner_radius_all(23)
 		pad_styles.append(style)
+	combo_style.bg_color = Color("#29223eea")
+	combo_style.border_color = Color("#b2a4d8")
+	combo_style.set_border_width_all(2)
+	combo_style.set_corner_radius_all(15)
+	fever_style.bg_color = Color("#3c2b34f4")
+	fever_style.border_color = Color("#ffcf74")
+	fever_style.set_border_width_all(2)
+	fever_style.set_corner_radius_all(16)
 
 func clear_effects() -> void:
 	gifts.clear()
@@ -60,15 +72,19 @@ func clear_effects() -> void:
 func touch(pad: int, accepted: bool) -> void:
 	hit_timers[pad] = 0.16 if accepted else 0.07
 
-func deliver(result: Dictionary) -> void:
+func show_judgment(result: Dictionary) -> void:
+	var lane: int = result["lane"]
+	if notices[lane].get("id", -1) <= result["id"]:
+		notices[lane] = {"id": result["id"], "grade": result["grade"], "start": time, "until": time + 0.70}
+
+func deliver(result: Dictionary, fever := false) -> void:
 	var grade: String = result["grade"]
-	if grade != "miss":
-		var duration := 0.45 if grade == "bad" else 0.38
-		gifts.append({"id": result["id"], "lane": result["lane"], "grade": grade,
-			"start": result["at"], "duration": duration, "origin": departure,
-			"landed_at": INF, "landing": Vector2.ZERO})
-	else:
-		notices[result["lane"]] = {"grade": grade, "reason": "no_input", "until": time + 0.44}
+	if grade == "miss":
+		show_judgment(result)
+		return
+	gifts.append({"id": result["id"], "lane": result["lane"], "grade": grade, "start": result["at"],
+		"duration": Grades.FEEDBACK[grade]["flight"], "origin": departure,
+		"landed_at": INF, "landing": Vector2.ZERO, "fever": fever})
 
 func update_effects(delta: float) -> void:
 	for pad in PAD_ORDER:
@@ -83,7 +99,7 @@ func advance_gifts() -> Array[Dictionary]:
 			gift["landed_at"] = time
 			gift["landing"] = village.target_point(gift["id"], gift["grade"], size)
 			landings.append(gift)
-		if time >= gift["landed_at"] + 0.55:
+		if time >= gift["landed_at"] + Grades.FEEDBACK[gift["grade"]]["settle"]:
 			gifts.remove_at(i)
 	return landings
 
@@ -93,6 +109,7 @@ func _draw() -> void:
 		return
 	draw_deliveries()
 	draw_track()
+	draw_combo_hud()
 	draw_control_hints()
 
 func draw_snow() -> void:
@@ -107,6 +124,39 @@ func draw_snow() -> void:
 		var side := -1.0 if i % 2 == 0 else 1.0
 		var where := departure + Vector2(side*(18+i*5+27*age), -17+age*61)
 		draw_circle(where, 2.2*(1.0-age)+0.4, Color(1.0,0.77,0.44,(1.0-age)*0.63), true, -1.0, true)
+	if gameplay and song_progress != null:
+		draw_sleigh_trail()
+
+func draw_sleigh_trail() -> void:
+	var tier := song_progress.sleigh_tier
+	var fever := song_progress.fever_active(time)
+	var color := GOLD if tier == 2 or fever else Color("#a8daf6")
+	var extra := 8 if fever else 0
+	for i in range(tier * 6 + extra):
+		var age := fposmod(ambient * 1.19 + i * 0.17, 1.0)
+		var side := -1.0 if i % 2 == 0 else 1.0
+		var point := departure + Vector2(side * (18.0 + age * (64.0 + tier * 11.0)), age * (78.0 + tier * 19.0) - 8.0)
+		draw_sparkle(point, (3.0 + tier * 1.4) * (1.0 - age), Color(color, (1.0 - age) * 0.82))
+
+func draw_combo_hud() -> void:
+	if song_progress == null:
+		return
+	var fever := song_progress.fever_active(time)
+	if song_progress.combo > 0:
+		var tint := GOLD if song_progress.sleigh_tier > 0 else IVORY
+		var rank_rect := Rect2(19.0, 416.0, 170.0, 56.0)
+		draw_style_box(combo_style, rank_rect)
+		centered(font, rank_rect.get_center() + Vector2(0, 9.0), "%d 콤보" % song_progress.combo, 29, tint)
+	if fever:
+		var frame := Rect2(size.x * 0.5 - 124.0, 435.0, 248.0, 64.0)
+		draw_style_box(fever_style, frame)
+		centered(font, frame.get_center() + Vector2(0, 3.0), "피버  ×2", 32, GOLD)
+		var remaining := (song_progress.fever_end - time) / chart.beat_seconds
+		for beat in range(Progress.FEVER_BEATS):
+			var bar := Rect2(frame.position.x + 27.0 + 50.0 * beat, frame.end.y - 13.0, 43.0, 4.0)
+			draw_rect(bar, Color(1.0,0.78,0.51,0.24))
+			bar.size.x *= clampf(remaining - beat, 0.0, 1.0)
+			draw_rect(bar, GOLD)
 
 func draw_track() -> void:
 	var distant := project_y(LOOK_AHEAD)
@@ -273,23 +323,43 @@ func draw_control_hints() -> void:
 		var pressed := maxf(hit_timers[pad] / 0.16, 0.34 if pad_down[pad] > 0 else 0.0)
 		var style := pad_styles[pad]
 		var base: Color = PAD_COLORS[pad]
+		var notice: Dictionary = {} if is_rest else notices[pad]
+		var has_notice: bool = notice.get("until", 0.0) > time and not notice.is_empty()
 		style.bg_color = base.lerp(Color(0.50,0.32,0.23,0.98), 0.65 if holding else pressed * 0.55)
 		style.border_color = GOLD if holding else LILAC.lerp(GOLD, 0.65 if upcoming else pressed * 0.65)
 		style.set_border_width_all(4 if upcoming or holding else 2)
+		if has_notice and not holding:
+			var accent: Color = Grades.FEEDBACK[notice["grade"]]["accent"]
+			style.bg_color = base.darkened(0.19).lerp(accent, 0.13)
+			style.border_color = accent.lerp(style.border_color, 0.25)
 		draw_style_box(style, rect)
-		var notice: Dictionary = {} if is_rest else notices[pad]
-		var has_notice: bool = notice.get("until", 0.0) > time and not notice.is_empty()
-		centered(font, rect.get_center() + Vector2(0, 8.0 if not has_notice else -3.0),
-			PAD_NAMES[pad], 30, IVORY if holding or upcoming else LILAC)
+		if has_notice:
+			centered(font, Vector2(rect.get_center().x, rect.position.y + 27.0), PAD_NAMES[pad], 19, LILAC)
+			draw_judgment(rect, notice)
+		else:
+			centered(font, rect.get_center() + Vector2(0, 8.0),
+				PAD_NAMES[pad], 30, IVORY if holding or upcoming else LILAC)
 		if holding:
 			var id: int = judge.active[pad]["id"]
 			var note: Chart.Entry = chart.entries[id]
 			var progress := clampf((time-note.start)/note.duration(),0.0,1.0)
 			var from := Vector2(rect.position.x + 17.0, rect.end.y - 11.0)
 			draw_line(from, from + Vector2((rect.size.x - 34.0) * progress, 0.0), GOLD, 4.0, true)
-		if has_notice:
-			var words := "놓쳤어요" if notice["grade"] == "miss" else "조금 늦었어요"
-			centered(font, rect.get_center() + Vector2(0, 28.0), words, 18, BLUSH)
+
+func draw_judgment(rect: Rect2, notice: Dictionary) -> void:
+	var feedback: Dictionary = Grades.FEEDBACK[notice["grade"]]
+	var rank: int = feedback["rank"]
+	var tint: Color = feedback["accent"]
+	var fade := clampf((notice["until"] - time) / 0.19, 0.0, 1.0)
+	var pop := 1.0 - smoothstep(0.0, 0.19, time - float(notice["start"]))
+	var font_size := 29 + maxi(rank, 0) + roundi(pop * (2.0 + maxi(rank, 0)))
+	var baseline := Vector2(rect.get_center().x, rect.position.y + 69.0)
+	tint.a = fade
+	centered(font, baseline + Vector2(1.0, 2.0), feedback["label"], font_size, Color(0.08, 0.06, 0.16, 0.77 * fade))
+	centered(font, baseline, feedback["label"], font_size, tint)
+	if rank >= 3:
+		for side in [-1.0, 1.0]:
+			draw_sparkle(baseline + Vector2(side * 86.0, -13.0), 5.0 + rank * pop, tint)
 
 func draw_deliveries() -> void:
 	for gift in gifts:
@@ -300,49 +370,83 @@ func draw_deliveries() -> void:
 		if village.houses.has(gift["id"]):
 			target = village.target_point(gift["id"], gift["grade"], size)
 		var fraction := clampf(age/float(gift["duration"]),0.0,1.0)
-		var tint := Color("#ba4359")
-		var ribbon := GOLD
-		if gift["grade"] == "near":
-			tint = Color("#bb906f")
-			ribbon = Color("#d0c077")
-		elif gift["grade"] == "bad":
-			ribbon = Color("#f0d7b8")
+		var feedback: Dictionary = Grades.FEEDBACK[gift["grade"]]
 		if is_inf(gift["landed_at"]):
-			draw_falling_gift(gift, target, fraction, tint, ribbon)
+			draw_falling_gift(gift, target, fraction, feedback)
 		else:
-			var landing_age := time - float(gift["landed_at"])
-			var fade := clampf(1.0-landing_age/0.55,0.0,1.0)
-			if gift["grade"] == "bad":
-				draw_gift(target+Vector2(0,-sin(clampf(landing_age*5.0,0.0,1.0)*PI)*6.0),23.0,0.31,tint,ribbon,fade)
-			elif gift["grade"] == "near" and landing_age < 0.15:
-				var hop := sin(landing_age / 0.15 * PI) * 9.0
-				draw_gift(target + Vector2(landing_age * 84.0, -hop), 18.0, 0.42, tint, ribbon, fade)
-			elif gift["grade"] == "perfect":
-				draw_circle(target, 11.0 + landing_age * 26.0, Color(1.0,0.72,0.36,fade * fade * 0.22), true, -1, true)
-				draw_arc(target, 7.0 + landing_age * 39.0, 0.0, TAU, 20,
-					Color(1.0, 0.82, 0.48, fade * 0.82), 2.5, true)
-			for i in range(7 if gift["grade"] == "perfect" else 4):
-				var angle := i*2.399
-				var distance := 7.0 + landing_age * (61.0 if gift["grade"] == "bad" else 45.0)
-				var bit := target + Vector2(cos(angle)*distance,sin(angle)*distance*0.47 - landing_age*25.0)
-				draw_circle(bit, 2.0 + fade, Color(0.88,0.91,1,fade*0.55) if gift["grade"] == "bad" else Color(1.0,0.78,0.40,fade*0.74),true,-1,true)
+			draw_landing(gift, target, time - float(gift["landed_at"]), feedback)
 
-func draw_falling_gift(gift: Dictionary, target: Vector2, fraction: float, tint: Color, ribbon: Color) -> void:
+func draw_falling_gift(gift: Dictionary, target: Vector2, fraction: float, feedback: Dictionary) -> void:
 	var origin: Vector2 = gift["origin"]
-	var drift := -38.0 if gift["lane"] == 0 else 38.0
-	if gift["grade"] != "bad":
-		drift *= 0.42
-		draw_arc(target, 8.0, 0.0, TAU, 18, Color(1.0,0.79,0.42,0.34), 2.0, true)
-	for i in range(3, 0, -1):
+	var rank: int = feedback["rank"]
+	var accent: Color = feedback["accent"]
+	var wrapping: Color = feedback["wrap"]
+	var fever: bool = gift["fever"]
+	if fever:
+		accent = Color("#fff1a6")
+		wrapping = Color("#dfa83f")
+	var drift := (1.0 if gift["lane"] == 1 else -1.0) * lerpf(42.0, 10.0, rank / 4.0)
+	if rank > 0 and fraction > 0.30:
+		draw_arc(target, 7.0 + rank, 0.0, TAU, 18, Color(accent, 0.26 + rank * 0.04), 2.0, true)
+	for i in range(rank, 0, -1):
 		var past := maxf(0.0, fraction - i * 0.038)
 		var spark := gift_position(origin, target, drift, past)
 		if spark.y > HIT - 8.0:
-			draw_circle(spark, 4.0 - i * 0.7, Color(1.0,0.81,0.52,0.42 - i * 0.07), true, -1, true)
+			draw_circle(spark, 4.0 - i * 0.6, Color(accent, 0.53 - i * 0.08), true, -1, true)
 	var pos := gift_position(origin, target, drift, fraction)
-	var width := lerpf(18.0, 28.0, fraction)
-	if gift["grade"] == "perfect":
-		width *= lerpf(1.0, 0.54, smoothstep(0.79, 1.0, fraction))
-	draw_gift(pos, width, sin(fraction * TAU) * 0.45, tint, ribbon, 0.95 if pos.y > HIT else 0.78)
+	var width := lerpf(18.0 + rank, 23.0 + rank * 2.2, fraction)
+	if rank >= 2:
+		width *= lerpf(1.0, 0.55, smoothstep(0.79, 1.0, fraction))
+	if fever:
+		width *= 1.44
+	draw_gift(pos, width, sin(fraction * TAU) * (0.65 - rank * 0.10), wrapping, accent,
+		0.96 if pos.y > HIT else 0.76)
+
+func draw_landing(gift: Dictionary, target: Vector2, age: float, feedback: Dictionary) -> void:
+	var rank: int = feedback["rank"]
+	var fade := clampf(1.0 - age / float(feedback["settle"]), 0.0, 1.0)
+	var accent: Color = feedback["accent"]
+	var fever: bool = gift["fever"]
+	if fever:
+		draw_circle(target, 13.0 + age * 44.0, Color(1.0, 0.83, 0.32, fade * fade * 0.32), true, -1, true)
+	if rank == 0:
+		var bounce := sin(clampf(age / 0.14, 0.0, 1.0) * PI) * 6.0
+		draw_gift(target + Vector2(0.0, -bounce), 20.0, 0.65, feedback["wrap"], accent, fade)
+		accent = Color("#d6e1e9")
+	elif rank == 1 and age < 0.19 and village.houses.has(gift["id"]):
+		var chimney := village.target_point(gift["id"], "good", size)
+		var hop := age / 0.19
+		draw_gift(target.lerp(chimney, hop) - Vector2(0.0, sin(hop * PI) * 11.0),
+			lerpf(20.0, 12.0, hop) * (1.44 if fever else 1.0), 0.45 * (1.0 - hop),
+			Color("#dfa83f") if fever else feedback["wrap"], accent, fade)
+	if rank >= 2:
+		if rank == 4:
+			draw_circle(target, 13.0 + age * 37.0, Color(accent, fade * fade * 0.24), true, -1, true)
+		for ring in range(rank - 1):
+			var ring_age := age - ring * 0.056
+			if ring_age >= 0.0:
+				draw_arc(target, 7.0 + ring_age * (35.0 + rank * 6.0), 0.0, TAU, 24,
+					Color(accent, fade * (0.76 - ring * 0.16)), 1.6 + rank * 0.25, true)
+	for i in range(3 + rank * 2):
+		var angle := i * 2.399
+		var distance := 5.0 + age * (38.0 + rank * 10.0)
+		var bit := target + Vector2(cos(angle) * distance, sin(angle) * distance * 0.56 - age * 23.0)
+		var tint := Color(accent, fade * 0.82)
+		if rank >= 3 and i % 3 == 0:
+			draw_sparkle(bit, (3.5 + rank) * fade, tint)
+		else:
+			draw_circle(bit, 1.3 + fade * 2.0, tint, true, -1, true)
+
+func draw_sparkle(where: Vector2, radius: float, tint: Color) -> void:
+	if radius < 0.9 or tint.a < 0.025:
+		return
+	var short := radius * 0.26
+	draw_colored_polygon(PackedVector2Array([
+		where + Vector2(0, -radius), where + Vector2(short, -short),
+		where + Vector2(radius, 0), where + Vector2(short, short),
+		where + Vector2(0, radius), where + Vector2(-short, short),
+		where + Vector2(-radius, 0), where + Vector2(-short, -short),
+	]), tint)
 
 func gift_position(origin: Vector2, target: Vector2, drift: float, fraction: float) -> Vector2:
 	return Vector2(lerpf(origin.x,target.x,fraction) + sin(fraction * PI) * drift,

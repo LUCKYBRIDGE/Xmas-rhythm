@@ -6,6 +6,8 @@ const Track = preload("res://scripts/track_view.gd")
 const Village = preload("res://scripts/village.gd")
 const Melody = preload("res://scripts/player_melody.gd")
 const Score = preload("res://scripts/score_view.gd")
+const Grades = preload("res://scripts/delivery_grade.gd")
+const Progress = preload("res://scripts/song_progress.gd")
 
 const UI_FONT = preload("res://assets/fonts/village-ui.otf")
 const SKY = preload("res://assets/art/winter-sky.webp")
@@ -31,6 +33,7 @@ var track: Track
 var score: Score
 var score_visible := false
 var score_layout := 0.0
+var song_progress: Progress
 var sky: TextureRect
 var santa: TextureRect
 var santa_material: ShaderMaterial
@@ -60,6 +63,7 @@ var menu: PanelContainer
 var intermission: PanelContainer
 var intermission_title: Label
 var intermission_body: Label
+var intermission_grades: Label
 var next_button: Button
 var resume_button: Button
 var replay_button: Button
@@ -136,7 +140,7 @@ func _ready() -> void:
 		var player := AudioStreamPlayer.new()
 		add_child(player)
 		sounds.append(player)
-	for name in ["tap","release","perfect","near","snow","count"]:
+	for name in ["tap", "release", "okay", "good", "great", "perfect", "snow", "count"]:
 		sfx[name] = load("res://assets/audio/%s.ogg" % name)
 
 	var settings := ConfigFile.new()
@@ -214,12 +218,15 @@ func build_interface() -> void:
 	var controls := label("왼쪽 · 쉼표 · 오른쪽      PC A · Space · D", 17, MUTED, true)
 	home.add_child(controls)
 
-	intermission = panel(532,447)
+	intermission = panel(498, 515)
 	var dialog := panel_body(intermission)
 	intermission_title = label("",41,CREAM,true)
 	dialog.add_child(intermission_title)
 	intermission_body = label("",24,MUTED,true)
 	dialog.add_child(intermission_body)
+	intermission_grades = label("", 20, GOLD, true)
+	intermission_grades.hide()
+	dialog.add_child(intermission_grades)
 	resume_button = button("이어 연주",true)
 	resume_button.pressed.connect(resume_game)
 	dialog.add_child(resume_button)
@@ -239,8 +246,10 @@ func load_round(which: String) -> void:
 	melody.sample = load(chart.melody_sample) if not chart.melody_sample.is_empty() else null
 	judge = Judge.new(chart)
 	judge.resolved.connect(on_resolved)
+	song_progress = Progress.new(chart)
 	track.chart = chart
 	track.judge = judge
+	track.song_progress = song_progress
 	score.chart = chart
 	village.configure(chart)
 
@@ -259,7 +268,8 @@ func start_round(which: String) -> void:
 	soundtrack_offset = chart.intro_seconds
 	output_latency = AudioServer.get_output_latency()
 	count_from = 0.0
-	tally.text = chart.title + "    배달 0"
+	title_label.text = chart.title
+	update_tally()
 	show_play()
 	state = Run.PLAYING
 	music.play(0)
@@ -306,6 +316,7 @@ func pause_game() -> void:
 	score.hide()
 	intermission_title.text = "잠시 쉬어요"
 	intermission_body.text = "한 마디를 세고 멈춘 구간부터 이어가요."
+	intermission_grades.hide()
 	resume_button.show()
 	next_button.hide()
 	replay_button.show()
@@ -331,13 +342,17 @@ func resume_game() -> void:
 	while cursor < chart.notes.size() and chart.notes[cursor].start < count_from - 0.000001:
 		cursor += 1
 	village.reset_lights(judge.results)
+	song_progress = Progress.new(chart)
+	song_progress.update(judge.results)
+	track.song_progress = song_progress
 	delivered = 0
 	for result in judge.results.values():
-		if result["grade"] in ["near","perfect"]:
+		if Grades.delivered(result["grade"]):
 			delivered += 1
-	tally.text = "%s    배달 %d" % [chart.title, delivered]
+	update_tally()
 	elapsed = count_from
 	timestamp = count_from
+	track.time = count_from
 	output_latency = AudioServer.get_output_latency()
 	count_started = Time.get_ticks_usec()
 	previous_count = 0
@@ -356,11 +371,27 @@ func complete_round() -> void:
 	overlay.show()
 	intermission.show()
 	intermission_title.text = "오늘 밤의 배달"
-	intermission_body.text = "%d집에 선물을 전했어요\n%s" % [delivered, hint_for_next_round()]
+	intermission_body.text = "%d집 배달   %d점   최대 %d 콤보\n%s" % [
+		delivered, song_progress.score, song_progress.best_combo, hint_for_next_round()]
+	intermission_grades.text = grade_summary()
+	intermission_grades.show()
 	resume_button.hide()
 	next_button.visible = round_id == "practice"
 	replay_button.show()
 	(next_button if next_button.visible else replay_button).grab_focus()
+
+func grade_summary() -> String:
+	var counts: Dictionary = {}
+	for result in judge.results.values():
+		var grade: String = result["grade"]
+		counts[grade] = counts.get(grade, 0) + 1
+	var items: PackedStringArray = []
+	for grade in Grades.DISPLAY_ORDER:
+		items.append("%s %d" % [Grades.FEEDBACK[grade]["label"], counts.get(grade, 0)])
+	return "   ".join(items.slice(0, 3)) + "\n" + "   ".join(items.slice(3))
+
+func update_tally() -> void:
+	tally.text = "배달 %d   점수 %d" % [delivered, song_progress.score]
 
 func hint_for_next_round() -> String:
 	for result in judge.results.values():
@@ -407,12 +438,14 @@ func _process(delta: float) -> void:
 			track.next_note_id = next
 			village.update_time(minf(elapsed, chart.duration_seconds + 0.52), next)
 			for gift in track.advance_gifts():
-				village.mark_landing(gift["id"],gift["grade"])
-				if gift["grade"] in ["near","perfect"]:
+				village.mark_landing(gift["id"], gift["grade"], gift["fever"])
+				var grade: String = gift["grade"]
+				if Grades.delivered(grade):
 					delivered += 1
-					tally.text = "%s    배달 %d" % [chart.title, delivered]
-				var volume := -2.0 if melody.sample == null else -20.0
-				play_effect("snow" if gift["grade"] == "bad" else gift["grade"], volume)
+				update_tally()
+				var pitch: int = chart.entries[gift["id"]].pitch
+				var pitch_scale := 1.0 if grade == "bad" else pow(2.0, (pitch - 60) / 12.0)
+				play_effect(Grades.FEEDBACK[grade]["sound"], -13.0 if grade == "bad" else -7.0, pitch_scale)
 			count_label.text = str(ceili(-elapsed / chart.beat_seconds)) if elapsed < -0.04 else ""
 			if elapsed >= chart.duration_seconds + 0.85 and judge.results.size() == chart.notes.size() \
 					and queued.is_empty() and track.gifts.is_empty():
@@ -430,6 +463,8 @@ func animate_flight(delta: float) -> void:
 	santa.rotation = sin(ambient*1.72) * 0.036 * coast
 	santa.scale = Vector2.ONE * (1.0 - score_layout * 0.30 + sin(ambient*2.45)*0.012)
 	santa_material.set_shader_parameter("stride",ambient)
+	santa_material.set_shader_parameter("upgrade", 0.0 if state == Run.MENU else float(song_progress.sleigh_tier))
+	santa_material.set_shader_parameter("fever", state == Run.PLAYING and song_progress.fever_active(elapsed))
 	sky.position = Vector2(-14.0 + sin(ambient*0.52)*6.0,-18.0 - sin(ambient*0.85)*5.0)
 	track.departure = santa.get_transform() * Vector2(santa.size.x*0.5, santa.size.y*0.92)
 
@@ -454,7 +489,14 @@ func find_target() -> int:
 func on_resolved(result: Dictionary) -> void:
 	melody.release(result["lane"], result["id"])
 	queued.append(result)
-	if melody.sample == null and result["grade"] in ["perfect","near"]:
+	song_progress.update(judge.results)
+	update_tally()
+	var grade: String = result["grade"]
+	if grade != "miss":
+		track.show_judgment(result)
+		var feedback: Dictionary = Grades.FEEDBACK[grade]
+		vibrate_feedback(feedback["pulse_ms"], 0.24 + int(feedback["rank"]) * 0.18)
+	if melody.sample == null and Grades.delivered(grade):
 		play_effect("release", -10.0)
 
 func run_delivery_queue() -> void:
@@ -462,11 +504,9 @@ func run_delivery_queue() -> void:
 		var result := queued[i]
 		if elapsed < result["at"]:
 			continue
-		track.deliver(result)
+		track.deliver(result, Grades.delivered(result["grade"]) and song_progress.fever_note(chart.entries[result["id"]]))
 		if result["grade"] == "miss":
 			village.mark_landing(result["id"],"miss")
-		elif result["reason"] == "late_release" and result["grade"] == "bad":
-			track.notices[result["lane"]] = {"grade":"bad","reason":"late_release","until":elapsed+0.60}
 		queued.remove_at(i)
 
 func stop_audio() -> void:
@@ -515,15 +555,19 @@ func vibrate_beat() -> void:
 		Input.vibrate_handheld(BEAT_VIBRATION_MS, 0.28)
 
 func vibrate_touch() -> void:
-	if vibration_enabled:
-		touch_vibration_until = Time.get_ticks_msec() + TOUCH_VIBRATION_MS
-		Input.vibrate_handheld(TOUCH_VIBRATION_MS, 0.76)
+	vibrate_feedback(TOUCH_VIBRATION_MS, 0.76)
 
-func play_effect(which: String, volume: float) -> void:
+func vibrate_feedback(duration: int, strength: float) -> void:
+	if vibration_enabled:
+		touch_vibration_until = Time.get_ticks_msec() + duration
+		Input.vibrate_handheld(duration, strength)
+
+func play_effect(which: String, volume: float, pitch_scale := 1.0) -> void:
 	var player := sounds[next_player]
 	next_player = (next_player + 1) % sounds.size()
 	player.stream = sfx[which]
 	player.volume_db = volume
+	player.pitch_scale = pitch_scale
 	player.play()
 
 func _input(event: InputEvent) -> void:

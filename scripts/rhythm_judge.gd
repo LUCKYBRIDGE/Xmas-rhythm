@@ -61,13 +61,21 @@ func release(contact: int, time: float) -> void:
 	var end_error := time - note.finish
 	var held_error := time - pressed - note.duration()
 	var error := maxf(absf(start_error), maxf(absf(end_error), absf(held_error)))
-	var grade := "perfect" if error <= minf(0.045, note.delivery_window) + EPSILON else "near"
-
-	if error > note.delivery_window + EPSILON:
+	var grade := "bad"
+	if error <= note.delivery_window * 0.36 + EPSILON:
+		grade = "perfect"
+	elif error <= note.delivery_window * 0.62 + EPSILON:
+		grade = "great"
+	elif error <= note.delivery_window * 0.85 + EPSILON:
+		grade = "good"
+	elif error <= note.delivery_window + EPSILON:
+		grade = "okay"
+	else:
 		var needed_hold := clampf((note.finish - pressed) * 0.60, 0.035, 0.095)
 		var recovered := start_error > note.delivery_window + EPSILON \
 			and absf(end_error) <= note.delivery_window + EPSILON and time - pressed >= needed_hold
-		grade = "near" if recovered else "bad"
+		if recovered:
+			grade = "okay"
 
 	var reason := "aligned"
 	if grade != "perfect":

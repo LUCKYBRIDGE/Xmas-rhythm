@@ -170,7 +170,6 @@ def build_jingle():
 def effects():
     for name, pitches, duration, level in [
         ("tap", [76], .09, .12), ("release", [83], .13, .11),
-        ("perfect", [84, 88, 91], .32, .10), ("near", [79, 84], .24, .10),
         ("snow", [43], .17, .15), ("count", [78], .13, .18)
     ]:
         out = np.zeros((round(duration*RATE),2))
@@ -178,6 +177,20 @@ def effects():
             delay = i * .027
             synth(out, delay, duration-delay, pitch, level, "bass" if name == "snow" else "bell")
         write_audio(name,out)
+
+    delivery_effects()
+
+def delivery_effects():
+    for name, duration, taps in [
+        ("okay", .12, [(0.0, 72, .21, "tick")]),
+        ("good", .18, [(0.0, 84, .23, "bell")]),
+        ("great", .25, [(0.0, 84, .24, "bell"), (.046, 91, .17, "bell")]),
+        ("perfect", .32, [(0.0, 84, .28, "bell"), (.033, 91, .20, "bell"), (.076, 96, .16, "bell")]),
+    ]:
+        out = np.zeros((round(duration * RATE), 2))
+        for onset, pitch, level, color in taps:
+            synth(out, onset, duration - onset, pitch, level, color)
+        write_audio(name, out)
 
 if __name__ == "__main__":
     build("practice", "첫 배달 연습", 92, PRACTICE, [0,0])

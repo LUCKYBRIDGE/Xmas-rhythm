@@ -2,6 +2,8 @@ extends SceneTree
 
 const Chart = preload("res://scripts/rhythm_chart.gd")
 const Judge = preload("res://scripts/rhythm_judge.gd")
+const Grades = preload("res://scripts/delivery_grade.gd")
+const Progress = preload("res://scripts/song_progress.gd")
 
 var failures := 0
 
@@ -21,6 +23,8 @@ func run() -> void:
 	test_handover()
 	test_windows()
 	test_late_press_grace()
+	test_judgment_grades()
+	test_fever()
 	test_rest_and_rewind()
 	test_chart()
 	await test_scene()
@@ -49,7 +53,7 @@ func test_windows() -> void:
 	check(j.press(0, 1, 0.0), "First note accepted")
 	j.advance(2.100)
 	j.release(1, 2.100)
-	check(j.results[0]["grade"] == "near", "Exact inclusive late boundary must succeed")
+	check(j.results[0]["grade"] == "okay", "Exact inclusive late boundary must succeed")
 	check(j.press(1, 2, 2.100), "Late but associated short note accepted")
 	j.release(2, 2.150)
 	check(j.results[1]["grade"] == "bad" and j.results[1]["reason"] == "short_hold", "50ms input must not succeed on a 250ms note")
@@ -63,11 +67,62 @@ func test_late_press_grace() -> void:
 	j.advance(0.18)
 	check(not j.results.has(0) and j.press(0, 11, 0.18), "A slightly late start should still play")
 	j.release(11, 2.0)
-	check(j.results[0]["grade"] == "near", "A late start with the right ending should still deliver")
+	check(j.results[0]["grade"] == "okay", "A late start with the right ending should still deliver")
 	j.advance(2.18)
 	check(j.press(1, 12, 2.18), "The late window should also accept short notes")
 	j.release(12, 2.19)
 	check(j.results[1]["grade"] == "bad", "Late grace must not turn an immediate lift into a correct hold")
+
+func test_judgment_grades() -> void:
+	var names := ["perfect", "great", "good", "okay", "bad"]
+	var offsets := [0.0, 0.045, 0.074, 0.093, 0.160]
+	for i in range(names.size()):
+		var j := Judge.new(fixture())
+		j.press(0, 11, 0.0)
+		j.release(11, 2.0 - offsets[i])
+		check(j.results[0]["grade"] == names[i], "Release offset should map to %s" % names[i])
+		check(Grades.delivered(names[i]) == (i < names.size() - 1), "Delivery counts must match the grade")
+
+func test_fever() -> void:
+	var spans: Array = []
+	for i in range(32):
+		spans.append([2, 60])
+	spans.append([2, -1])
+	for i in range(24):
+		spans.append([2, 60])
+	var song: Chart = Chart.load_data({"bpm":120, "intro_beats":4, "title":"fixture", "audio":"", "spans":spans})
+	var progress := Progress.new(song)
+	var results: Dictionary = {}
+	results[1] = {"grade":"good"}
+	progress.update(results)
+	check(progress.combo == 0, "A release out of chart order must wait for the preceding note")
+	for i in range(24):
+		results[i] = {"grade":"good"}
+	progress.update(results)
+	check(progress.combo == 24 and progress.sleigh_tier == 2 and progress.score == 24 * 70,
+		"Good judgments should build the combo, upgrade the sleigh and add score")
+	check(progress.fever_start == 12.0 and progress.fever_end == 14.0, "Fever should run for four beats from the next bar")
+	check(not progress.fever_note(song.notes[23]) and progress.fever_note(song.notes[27]),
+		"Only the four notes ending in the fever bar should qualify, including its final beat")
+	for i in range(24, 28):
+		results[i] = {"grade":"perfect"}
+	progress.update(results)
+	check(progress.combo == 32 and progress.score == 24 * 70 + 8 * 100, "Fever should double both score and combo")
+	var rebuilt := Progress.new(song)
+	rebuilt.update(results)
+	check(rebuilt.combo == progress.combo and rebuilt.score == progress.score and rebuilt.fever_start == progress.fever_start,
+		"Rebuilding after a pause must preserve the same score and fever window")
+	for entry in song.notes.slice(28):
+		results[entry.id] = {"grade":"great"}
+	progress.update(results)
+	check(progress.combo == 60 and progress.fever_start == 12.0 and not progress.fever_active(14.0),
+		"Rests preserve a streak and fever must not activate a second time")
+	results.clear()
+	results[0] = {"grade":"great"}
+	results[1] = {"grade":"okay"}
+	var reset := Progress.new(song)
+	reset.update(results)
+	check(reset.combo == 0 and reset.score == 130, "A rim delivery earns points and ends the combo")
 
 func test_rest_and_rewind() -> void:
 	var j := Judge.new(fixture())
@@ -248,7 +303,7 @@ func test_scene() -> void:
 	village.update_time(first.finish+0.38,0)
 	var landing: Vector2 = village.target_point(0,"perfect",Vector2(720,1280))
 	check(landing.x > 25 and landing.y < game.track.PAD_TOP,"A moving chimney should remain above the pads through the gift flight")
-	var rim: Vector2 = village.target_point(0, "near", Vector2(720,1280))
+	var rim: Vector2 = village.target_point(0, "okay", Vector2(720,1280))
 	var snow: Vector2 = village.target_point(0, "bad", Vector2(720,1280))
 	check(rim.distance_to(landing) > 3.0 and rim.distance_to(landing) < 24.0, "A near gift must aim for the rim of the same chimney")
 	check(snow.y > landing.y + 20.0, "A mistimed gift should land visibly lower in the snow")

@@ -1,6 +1,7 @@
 extends Node3D
 
 const Chart = preload("res://scripts/rhythm_chart.gd")
+const Grades = preload("res://scripts/delivery_grade.gd")
 const TRAVEL_PER_BEAT := 2.65
 const DELIVERY_DEPTH := 0.55
 const NEAR_LIMIT := 7.3
@@ -139,12 +140,10 @@ func refresh_house(id: int) -> void:
 		pulse.kill()
 	var grade: String = landing_grades.get(id, "")
 	var light: StandardMaterial3D = house["window"]
-	if grade == "perfect":
-		light.albedo_color = Color("#ffe4a0")
-		light.emission_energy_multiplier = 0.95
-	elif grade == "near":
-		light.albedo_color = Color("#f8be76")
-		light.emission_energy_multiplier = 0.55
+	if Grades.delivered(grade):
+		var rank: int = Grades.FEEDBACK[grade]["rank"]
+		light.albedo_color = Color("#efb274").lerp(Color("#fff0bb"), rank / 4.0)
+		light.emission_energy_multiplier = 0.35 + rank * 0.15
 	elif grade in ["bad", "miss"]:
 		light.albedo_color = Color("#977664")
 		light.emission_energy_multiplier = 0.11
@@ -153,15 +152,15 @@ func refresh_house(id: int) -> void:
 		light.emission_energy_multiplier = 0.31 if id == current_target else 0.16
 	house["rim"].visible = grade.is_empty() and id == current_target
 
-func mark_landing(id: int, grade: String) -> void:
+func mark_landing(id: int, grade: String, fever := false) -> void:
 	landing_grades[id] = grade
 	refresh_house(id)
-	if not houses.has(id) or grade not in ["perfect", "near"]:
+	if not houses.has(id) or not Grades.delivered(grade):
 		return
 	var house: Dictionary = houses[id]
 	var light: StandardMaterial3D = house["window"]
 	var steady := light.emission_energy_multiplier
-	light.emission_energy_multiplier = 2.35 if grade == "perfect" else 1.25
+	light.emission_energy_multiplier = 0.66 + int(Grades.FEEDBACK[grade]["rank"]) * 0.44 + (0.68 if fever else 0.0)
 	var pulse: Tween = house["node"].create_tween()
 	pulse.tween_property(light, "emission_energy_multiplier", steady, 0.46).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	house["pulse"] = pulse
@@ -181,7 +180,7 @@ func target_point(id: int, grade: String, drawing_size: Vector2) -> Vector2:
 	var house: Dictionary = houses[id]
 	var point: Node3D = house["chimney"]
 	match grade:
-		"near": point = house["rim_point"]
+		"okay": point = house["rim_point"]
 		"bad": point = house["snow_point"]
 	var viewport_size := get_viewport().get_visible_rect().size
 	if viewport_size.x < 1.0 or viewport_size.y < 1.0:
