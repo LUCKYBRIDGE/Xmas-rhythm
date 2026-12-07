@@ -26,6 +26,7 @@ const NIGHT := Color("#111632")
 const NOTE_INK := Color("#14121c")
 const NOTE_COLORS := [Color("#d1a5cc"), Color("#9fc9e8")]
 const HELD_FILL := Color("#d5a976")
+const RECOVERY_INK := Color("#a0efdc")
 const NOTE_NAMES := {1: "8분", 2: "4분", 3: "점4분", 4: "2분", 6: "점2분", 8: "온"}
 const MUSIC_FONT = preload("res://assets/fonts/music.ttf")
 
@@ -254,7 +255,7 @@ func draw_track() -> void:
 		if judge.results.has(note.id):
 			continue
 		var retained := is_retained(note)
-		if retained or judge.is_holding(note):
+		if retained or judge.is_holding(note) or judge.can_resume(note, time):
 			at_line.append(note)
 		elif note.finish >= time - chart.beat_seconds * 0.20:
 			approaching.append(note)
@@ -319,7 +320,7 @@ func draw_measure() -> void:
 		centered(font, point + Vector2(0.0, 6.0), str(i + 1), 18, IVORY if active else LILAC.darkened(0.21))
 
 func is_retained(note: Chart.Entry) -> bool:
-	return time >= note.start and judge.awaits_input(note, time)
+	return time >= note.start and not judge.can_resume(note, time) and judge.awaits_input(note, time)
 
 func departing_bounds(box: Dictionary) -> Vector2:
 	var from: float = box["from"]
@@ -356,6 +357,7 @@ func draw_span(note: Chart.Entry, emphasized: bool) -> void:
 	if bottom - top < 0.8:
 		return
 	var holding := judge.is_holding(note)
+	var waiting := judge.can_resume(note, time)
 	var fill: Color = NOTE_COLORS[note.lane] if note.lane >= 0 else Color("#8ebcb7")
 	var outline := Color("#efd3e8") if note.lane == 0 else Color("#d7edfc")
 	if note.lane < 0:
@@ -365,6 +367,9 @@ func draw_span(note: Chart.Entry, emphasized: bool) -> void:
 	if holding:
 		fill = HELD_FILL
 		outline = GOLD
+	elif waiting:
+		fill = Color("#9cbbad")
+		outline = RECOVERY_INK
 	elif emphasized:
 		fill = fill.lightened(0.13)
 	fill.a = 0.97 if emphasized else 0.91
@@ -372,22 +377,25 @@ func draw_span(note: Chart.Entry, emphasized: bool) -> void:
 	var right_edge := 1 if note.lane != 0 else 0
 	var points := corners(top, bottom, left_edge, right_edge)
 	draw_colored_polygon(points, fill)
-	if holding:
+	if holding or waiting:
 		var fill_top := lerpf(bottom, top, held_progress(note))
 		if bottom - fill_top > 0.8:
-			draw_colored_polygon(corners(fill_top, bottom, left_edge, right_edge), Color(1.0,0.88,0.61,0.89))
+			var highlight := Color(RECOVERY_INK, 0.72) if waiting else Color(1.0,0.88,0.61,0.89)
+			draw_colored_polygon(corners(fill_top, bottom, left_edge, right_edge), highlight)
 	draw_line(points[0], points[3], outline, 3.4 if emphasized else 1.9, true)
 	draw_line(points[1], points[2], outline, 3.4 if emphasized else 1.9, true)
-	if holding or (note.tick + note.ticks) % 2 == 0:
-		draw_line(points[0], points[1], Color(outline, 0.80), 2.2 if holding else 1.4, true)
+	if holding or waiting or (note.tick + note.ticks) % 2 == 0:
+		draw_line(points[0], points[1], Color(outline, 0.80), 2.2 if holding or waiting else 1.4, true)
 	if emphasized or note.tick % 2 == 0:
 		draw_line(points[3], points[2], outline, 5.0 if emphasized else 2.2, true)
 
 func held_progress(note: Chart.Entry) -> float:
-	var hold: Dictionary = judge.active[note.lane]
+	var holding := judge.is_holding(note)
+	var hold: Dictionary = judge.active[note.lane] if holding else judge.interrupted[note.lane]
 	var began := maxf(note.start, hold["pressed"])
 	var end: float = hold["release_at"]
-	return clampf((time - began) / maxf(0.01, end - began), 0.0, 1.0)
+	var at: float = time if holding else hold["lifted_at"]
+	return clampf((at - began) / maxf(0.01, end - began), 0.0, 1.0)
 
 func draw_caption(note: Chart.Entry, emphasized: bool) -> void:
 	var bounds := span_bounds(note)
@@ -402,7 +410,7 @@ func draw_caption(note: Chart.Entry, emphasized: bool) -> void:
 	var limit := 46 if emphasized else roundi(lerpf(20.0, 38.0, depth))
 	var text_size := clampi(roundi(height * 0.88), 17, limit)
 	var beat_width := clampf(text_size * 0.46, 9.0, 22.0)
-	var progress := held_progress(note) if judge.is_holding(note) else 1.0
+	var progress := held_progress(note) if judge.is_holding(note) or judge.can_resume(note, time) else 1.0
 	if height >= 62.0:
 		draw_note_caption(note, Vector2(center, y - 10.0), text_size, NOTE_INK)
 		BeatMarks.draw(self, Vector2(center, y + text_size * 0.48), note.ticks, NOTE_INK, beat_width, progress)
@@ -495,6 +503,7 @@ func draw_control_hints() -> void:
 		if resting and not holding:
 			focus = null
 		var ready := focus != null and judge.awaits_input(focus, time)
+		var waiting := ready and judge.can_resume(focus, time)
 		var lit := holding or ready
 		var accent: Color = LANE_ACCENTS[pad]
 		var flash := clampf(hit_timers[pad] / 0.21, 0.0, 1.0)
@@ -504,7 +513,7 @@ func draw_control_hints() -> void:
 		var notice: Dictionary = notices[pad]
 		var has_notice: bool = notice.get("until", 0.0) > time and not notice.is_empty()
 		var release_now := holding and float(judge.active[pad]["release_at"]) - time <= 0.10
-		var ink := GOLD if holding else accent
+		var ink := GOLD if holding else RECOVERY_INK if waiting else accent
 		style.bg_color = base.lerp(ink, minf(0.52, (0.17 if lit else 0.0) + pressed * 0.42))
 		if resting and not holding:
 			style.bg_color = base.darkened(0.24)
@@ -523,15 +532,24 @@ func draw_control_hints() -> void:
 			var caption: String = PAD_NAMES[pad]
 			if holding:
 				caption = "손 떼기" if release_now else "누르는 중"
+			elif waiting:
+				caption = "이어 누르기"
 			elif ready:
 				caption = "지금 누르기"
 			var x := rect.get_center().x
 			caption += " · " + note_name(focus.ticks, false)
 			centered(font, Vector2(x, rect.position.y + 23.0), caption, 20, ink if lit else LILAC)
 			draw_note_caption(focus, Vector2(x, rect.position.y + 48.0), 32, IVORY)
-			var progress := held_progress(focus) if holding else 1.0
+			var progress := held_progress(focus) if holding or waiting else 1.0
 			BeatMarks.draw(self, Vector2(x, rect.position.y + 78.0), focus.ticks, IVORY if release_now else ink, 25.0, progress)
-			if has_notice and not holding:
+			if waiting:
+				var hold: Dictionary = judge.interrupted[pad]
+				var fraction := clampf(inverse_lerp(hold["lifted_at"], hold["resume_by"], time), 0.0, 1.0)
+				var width := (rect.size.x - 36.0) * (1.0 - fraction)
+				var center := Vector2(x, rect.end.y - 7.0)
+				draw_line(center - Vector2(width * 0.5, 0.0), center + Vector2(width * 0.5, 0.0),
+					RECOVERY_INK, 2.5, true)
+			elif has_notice and not holding:
 				draw_judgment(rect, notice, true)
 		elif has_notice:
 			centered(font, Vector2(rect.get_center().x, rect.position.y + 26.0), PAD_NAMES[pad], 19, LILAC)
@@ -723,7 +741,7 @@ func span_bounds(note: Chart.Entry) -> Vector2:
 	var near := maxf(0.0, (note.start - drawing_time) / chart.beat_seconds)
 	var bottom := project_y(near)
 	var top := project_y(far)
-	return Vector2(minf(top, bottom - MIN_BOX_HEIGHT) if holding else top, bottom)
+	return Vector2(minf(top, bottom - MIN_BOX_HEIGHT) if holding or judge.can_resume(note, time) else top, bottom)
 
 func project_y(depth: float) -> float:
 	return HORIZON + (HIT-HORIZON) / maxf(0.88,1.0+depth*0.18)

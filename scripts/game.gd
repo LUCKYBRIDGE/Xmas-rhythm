@@ -315,6 +315,7 @@ func load_round(which: String) -> void:
 	melody.sample = load(chart.melody_sample) if not chart.melody_sample.is_empty() else preload("res://assets/audio/jingle-tone.ogg")
 	judge = Judge.new(chart)
 	judge.resolved.connect(on_resolved)
+	judge.hold_interrupted.connect(func(note: Chart.Entry): melody.release(note.lane, note.id))
 	song_progress = Progress.new(chart)
 	track.chart = chart
 	track.judge = judge
@@ -596,7 +597,7 @@ func hint_for_next_round() -> String:
 		return "음표의 길이를 잘 맞췄어요."
 	var name := Track.note_name(chart.entries[issue["id"]].ticks, false)
 	match issue["reason"]:
-		"early_release","short_hold": return "%s는 V가 모두 찰 때 떼어봐요." % name
+		"early_release","short_hold","interrupted_hold": return "%s는 V가 모두 찰 때 떼어봐요." % name
 		"late_release","long_hold": return "%s는 V가 다 차는 순간 떼어봐요." % name
 		"no_input","early_press","late_press": return "%s의 앞끝이 금색 선에 닿을 때 눌러봐요." % name
 	return "음표의 길이를 잘 맞췄어요."
@@ -844,8 +845,10 @@ func press_pad(pad: int, contact: int) -> void:
 	if not accepted:
 		return
 	var note: Chart.Entry = chart.entries[judge.contacts[contact]]
-	melody.play(note, at, judge.active[pad]["release_at"])
-	play_effect("tap", -14.0, pow(2.0, (note.pitch - 64) / 12.0))
+	var hold: Dictionary = judge.active[pad]
+	melody.play(note, at, hold["release_at"])
+	if not hold["resumed"]:
+		play_effect("tap", -14.0, pow(2.0, (note.pitch - 64) / 12.0))
 
 func end_contact(contact: int, canceled := false) -> void:
 	if not pad_contacts.has(contact):

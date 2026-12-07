@@ -27,6 +27,7 @@ func run() -> void:
 	test_handover()
 	test_windows()
 	test_late_press_grace()
+	test_interrupted_hold()
 	test_judgment_grades()
 	test_fever()
 	test_beat_marks_and_lighting()
@@ -148,6 +149,36 @@ func test_late_press_grace() -> void:
 	check(j.chart.rest_at(at) and not j.press(short_note.lane, 13, at),
 		"A recovery window must stop when a rest begins")
 
+func test_interrupted_hold() -> void:
+	var j := Judge.new(fixture())
+	var signals: Array[int] = []
+	j.resolved.connect(func(result): signals.append(result["id"]))
+	var note := j.chart.notes[0]
+	check(j.press(0, 30, note.start), "The original long note should start")
+	j.release(30, 0.60)
+	j.advance(0.69)
+	check(j.awaits_input(note, 0.69) and j.lane_focus(0, 0.69) == note and signals.is_empty(),
+		"An interrupted hold must stay playable without issuing a premature result")
+	check(j.press(0, 31, 0.70) and j.is_holding(note), "A fresh contact should rejoin the same note outside its launch window")
+	j.release(31, note.finish)
+	var result: Dictionary = j.results[0]
+	check(result["grade"] == "good" and result["reason"] == "interrupted_hold" and is_equal_approx(result["errors"]["gap"], 0.10),
+		"The missed part of a successfully recovered note must lower its grade")
+	check(signals == [0], "A recovered hold should still resolve exactly once")
+
+	j.rewind(0.0)
+	j.press(0, 32, note.start)
+	j.release(32, 0.60)
+	var cutoff: float = j.interrupted[0]["resume_by"]
+	check(not j.press(0, 33, cutoff + 0.001) and j.results[0]["grade"] == "bad"
+		and is_equal_approx(j.results[0]["at"], note.finish), "After the window, the original lift should resolve at its existing delivery time")
+	j.rewind(0.0)
+	j.press(0, 34, note.start)
+	j.release(34, 0.60)
+	j.press(0, 35, 0.66)
+	j.release(35, 0.80)
+	check(j.interrupted.is_empty() and not j.press(0, 36, 0.83), "A second interruption must not restart the same note again")
+
 func test_visible_late_input(game) -> void:
 	game.start_round("practice")
 	game.music.stop()
@@ -206,6 +237,13 @@ func test_early_release_box(game) -> void:
 	var held: Vector2 = track.span_bounds(note)
 	track.displayed_boxes[note.id] = held
 	screen_touch(game, 35, pad, false)
+	check(game.judge.can_resume(note, track.time) and not game.judge.results.has(note.id) and game.melody.held[note.lane] == null,
+		"A quick lift should leave the same box waiting and stop its melody immediately")
+	check(track.departing_boxes.is_empty() and track.span_bounds(note).is_equal_approx(held),
+		"An interrupted note should keep its geometry before the outcome is decided")
+	var deadline: float = game.judge.interrupted[note.lane]["resume_by"]
+	track.time = deadline + 0.001
+	game.judge.advance(track.time)
 	check(game.judge.results[note.id]["grade"] == "bad", "An early lift should still report the real timing")
 	var box: Dictionary = track.departing_boxes[note.id]
 	check(track.departing_bounds(box).is_equal_approx(held), "A box must keep its outline immediately after an early lift")
@@ -222,6 +260,27 @@ func test_early_release_box(game) -> void:
 	track.time = note.finish + track.BOX_EXIT_SECONDS + 0.001
 	track.update_effects(0.0)
 	check(not track.departing_boxes.has(note.id), "Spent boxes must expire after their animation")
+
+	game.start_round("practice")
+	game.music.stop()
+	note = game.chart.notes[0]
+	game.elapsed = note.start
+	track.time = game.elapsed
+	screen_touch(game, 36, pad, true)
+	game.elapsed = note.start + 0.60
+	track.time = game.elapsed
+	screen_touch(game, 36, pad, false)
+	game.elapsed += 0.10
+	track.time = game.elapsed
+	screen_touch(game, 37, pad, true)
+	check(game.melody.held[note.lane] == note and game.queued.is_empty(),
+		"The same pitch should resume without dispatching a gift before the final finger-up")
+	game.elapsed = note.finish
+	track.time = game.elapsed
+	screen_touch(game, 37, pad, false)
+	game.run_delivery_queue()
+	check(track.gifts.size() == 1 and track.departing_boxes.has(note.id),
+		"A recovered hold should launch one gift and ease the box away")
 
 func test_judgment_grades() -> void:
 	var names := ["perfect", "great", "good", "okay", "bad"]
