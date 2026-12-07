@@ -4,6 +4,8 @@ const Chart = preload("res://scripts/rhythm_chart.gd")
 const Judge = preload("res://scripts/rhythm_judge.gd")
 const Grades = preload("res://scripts/delivery_grade.gd")
 const Progress = preload("res://scripts/song_progress.gd")
+const BeatMarks = preload("res://scripts/beat_marks.gd")
+const Track = preload("res://scripts/track_view.gd")
 
 var failures := 0
 
@@ -25,12 +27,42 @@ func run() -> void:
 	test_late_press_grace()
 	test_judgment_grades()
 	test_fever()
+	test_beat_marks_and_lighting()
 	test_rest_and_rewind()
 	test_chart()
 	await test_scene()
 	if failures == 0:
 		print("PASS: rhythm windows, handover, release timeout, rest, replay, and scene.")
 	quit(0 if failures == 0 else 1)
+
+func test_beat_marks_and_lighting() -> void:
+	check(is_equal_approx(BeatMarks.span_width(1, 20), 10.0), "An eighth note should use only one half-mark")
+	check(is_equal_approx(BeatMarks.span_width(2, 20), 20.0), "A quarter note should use one complete mark")
+	check(is_equal_approx(BeatMarks.span_width(3, 20), 35.6), "A dotted quarter should add one half-mark")
+	check(Track.note_name(8, false) == "온음표" and Track.note_name(4, false) == "2분음표"
+		and Track.note_name(1, true) == "8분쉼표", "Beat marks should accompany the actual notation names")
+	var spans: Array = []
+	for i in range(21):
+		spans.append([2, 60])
+		if i == 6 or i == 13:
+			spans.append([2, -1])
+	var song: Chart = Chart.load_data({"bpm":120,"intro_beats":4,"title":"lighting","audio":"","spans":spans})
+	var progress := Progress.new(song)
+	var results: Dictionary = {}
+	for i in range(song.notes.size()):
+		var grade := "miss" if i < 7 else "perfect"
+		results[song.notes[i].id] = {"grade":grade}
+		progress.update(results)
+		if i == 6:
+			check(progress.village_mood < -0.75, "A stretch of misses should gradually cool the scene")
+			var mood := progress.village_mood
+			progress.update(results)
+			check(progress.village_mood == mood, "A rest or repeated update must leave the lighting mood alone")
+		elif i == 20:
+			check(progress.village_mood > 0.90, "Good play should bring the warm sky back after a rough start")
+	var rebuilt := Progress.new(song)
+	rebuilt.update(results)
+	check(is_equal_approx(progress.village_mood, rebuilt.village_mood), "Rebuilding should preserve lighting at the replay point")
 
 func test_handover() -> void:
 	var j := Judge.new(fixture())

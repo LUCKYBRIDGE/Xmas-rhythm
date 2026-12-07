@@ -2,13 +2,13 @@ extends Control
 
 const Chart = preload("res://scripts/rhythm_chart.gd")
 const Track = preload("res://scripts/track_view.gd")
+const BeatMarks = preload("res://scripts/beat_marks.gd")
 const UI = preload("res://assets/fonts/village-ui.otf")
 const MUSIC = preload("res://assets/fonts/music.ttf")
 const GOLD := Color("#ffd393")
 const CREAM := Color("#fff1dc")
 const MUTED := Color("#dad0ee")
 const CARD_HEIGHT := 107.0
-const LABELS := {1: "8분", 2: "4분", 3: "점4분", 4: "2분", 6: "점2분", 8: "온"}
 
 var chart: Chart
 var notes: Array[int] = []
@@ -50,10 +50,14 @@ func _draw() -> void:
 	center_text(UI, Vector2(65.0, 44.0), str(chart.beats_per_measure), 42, CREAM)
 	center_text(UI, Vector2(65.0, 86.0), str(chart.beat_unit), 42, CREAM)
 	draw_line(Vector2(46.0, 52.0), Vector2(84.0, 52.0), GOLD, 1.8, true)
-	draw_string(UI, Vector2(116.0, 40.0), "박자표  ·  한 마디에 %d박자" % chart.beats_per_measure,
+	draw_string(UI, Vector2(116.0, 33.0), "박자표  ·  한 마디에 %d박자" % chart.beats_per_measure,
 		HORIZONTAL_ALIGNMENT_LEFT, -1, 30, GOLD)
-	draw_string(UI, Vector2(116.0, 76.0), "%d분음표가 한 박자예요." % chart.beat_unit,
+	draw_string(UI, Vector2(116.0, 61.0), "%d분음표가 한 박자예요." % chart.beat_unit,
 		HORIZONTAL_ALIGNMENT_LEFT, -1, 23, MUTED)
+	BeatMarks.draw(self, Vector2(128.0, 83.0), 2, GOLD, 21.0)
+	draw_string(UI, Vector2(151.0, 90.0), "1박자", HORIZONTAL_ALIGNMENT_LEFT, -1, 20, CREAM)
+	BeatMarks.draw(self, Vector2(237.0, 83.0), 1, GOLD, 21.0)
+	draw_string(UI, Vector2(254.0, 90.0), "반 박자", HORIZONTAL_ALIGNMENT_LEFT, -1, 20, CREAM)
 	draw_group(notes, false, 118.0)
 	draw_group(rests, true, 118.0 + group_height(notes))
 
@@ -69,16 +73,17 @@ func draw_group(group: Array[int], rest: bool, y: float) -> void:
 		var left := (i % 3) * (width + 8.0)
 		var ticks := group[i]
 		var dotted := ticks in [3, 6]
-		var word: String = LABELS.get(ticks, "")
-		var label := word + ("쉼표" if rest else "음표")
+		var label := Track.note_name(ticks, rest)
 		draw_style_box(card, Rect2(left, top, width, CARD_HEIGHT))
 		var icon := String.chr(Track.note_symbol(ticks, rest))
 		var glyph_y := top + (69.0 if ticks == 8 or (rest and ticks >= 4) else 57.0)
 		center_text(MUSIC, Vector2(left + 34.0, glyph_y), icon, 48, GOLD)
 		if dotted:
 			draw_circle(Vector2(left + 47.0, top + 60.0), 2.4, GOLD, true, -1.0, true)
-		center_text(UI, Vector2(left + width * 0.64, top + 43.0), label, 22, CREAM)
-		draw_length(Vector2(left + width * 0.64, top + 74.0), ticks)
+		var label_x := left + width * 0.64
+		center_text(UI, Vector2(label_x, top + 35.0), label, 22, CREAM)
+		draw_length(Vector2(label_x, top + 57.0), ticks)
+		BeatMarks.draw(self, Vector2(label_x, top + 91.0), ticks, GOLD, 16.0)
 
 func draw_length(where: Vector2, ticks: int) -> void:
 	var whole := floori(ticks * 0.5)

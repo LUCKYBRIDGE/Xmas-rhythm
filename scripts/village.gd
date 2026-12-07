@@ -12,6 +12,9 @@ var houses: Dictionary = {}
 var landing_grades: Dictionary = {}
 var trees: Array[Node3D] = []
 var camera: Camera3D
+var atmosphere: Environment
+var moon: DirectionalLight3D
+var light_mood := INF
 var chart: Chart
 var current_target: int = -1
 var last_target: int = -1
@@ -39,14 +42,14 @@ func _ready() -> void:
 	shutters = [material(Color("#476f7e")), material(Color("#945269")), material(Color("#947254")), material(Color("#547264"))]
 
 	var environment := WorldEnvironment.new()
-	var atmosphere := Environment.new()
+	atmosphere = Environment.new()
 	atmosphere.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	atmosphere.ambient_light_color = Color("#a5afd7")
 	atmosphere.ambient_light_energy = 0.88
 	environment.environment = atmosphere
 	add_child(environment)
 
-	var moon := DirectionalLight3D.new()
+	moon = DirectionalLight3D.new()
 	moon.rotation_degrees = Vector3(-38.0, -35.0, 0)
 	moon.light_color = Color("#e3e1ff")
 	moon.light_energy = 0.77
@@ -74,6 +77,17 @@ func _ready() -> void:
 		tree.position.x = (-1 if i % 2 == 0 else 1) * random.randf_range(4.8, 8.9)
 		tree.rotation.y = random.randf_range(0, TAU)
 		trees.append(tree)
+
+func update_lighting(mood: float) -> void:
+	if is_equal_approx(light_mood, mood):
+		return
+	light_mood = mood
+	var warm := maxf(0.0, mood)
+	var cold := maxf(0.0, -mood)
+	atmosphere.ambient_light_color = Color("#a5afd7").lerp(Color("#f3cdb7"), warm).lerp(Color("#8492ba"), cold)
+	atmosphere.ambient_light_energy = 0.88 + warm * 0.28 - cold * 0.24
+	moon.light_color = Color("#e3e1ff").lerp(Color("#fff0d0"), warm).lerp(Color("#a8b3cd"), cold)
+	moon.light_energy = 0.77 + warm * 0.25 - cold * 0.23
 
 func configure(song: Chart) -> void:
 	chart = song

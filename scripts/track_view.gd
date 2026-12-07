@@ -5,6 +5,7 @@ const Judge = preload("res://scripts/rhythm_judge.gd")
 const Village = preload("res://scripts/village.gd")
 const Grades = preload("res://scripts/delivery_grade.gd")
 const Progress = preload("res://scripts/song_progress.gd")
+const BeatMarks = preload("res://scripts/beat_marks.gd")
 
 const HIT := 840.0
 const HORIZON := 392.0
@@ -21,6 +22,7 @@ const GOLD := Color("#ffd299")
 const LILAC := Color("#c8b6ed")
 const NIGHT := Color("#111632")
 const NOTE_INK := Color("#14121c")
+const NOTE_NAMES := {1: "8분", 2: "4분", 3: "점4분", 4: "2분", 6: "점2분", 8: "온"}
 const MUSIC_FONT = preload("res://assets/fonts/music.ttf")
 
 var chart: Chart
@@ -30,6 +32,7 @@ var song_progress: Progress
 var font: Font
 var time := 0.0
 var ambient := 0.0
+var village_mood := 0.0
 var gameplay := false
 var gifts: Array[Dictionary] = []
 var notices: Array[Dictionary] = [{}, {}]
@@ -128,12 +131,23 @@ func _draw() -> void:
 	draw_control_hints()
 
 func draw_snow() -> void:
+	var cold := maxf(-village_mood, 0.0)
+	var warm := maxf(village_mood, 0.0)
 	for point in snow:
 		var depth := point.z
-		var y := fposmod(point.y * size.y + ambient * (15.0 + depth*72.0), size.y)
-		var x := fposmod(point.x * size.x + sin(ambient*0.52 + point.w) * (8.0+15.0*depth), size.x)
-		var tint := Color(0.89, 0.93, 1.0, 0.13+depth*0.38)
-		draw_circle(Vector2(x,y), 0.55 + 1.8*depth, tint, true, -1.0, true)
+		var y := fposmod(point.y * size.y + ambient * (15.0 + depth * 72.0), size.y)
+		var wind := sin(ambient * 0.52 + point.w)
+		var x := fposmod(point.x * size.x + wind * (8.0 + 15.0 * depth + cold * 42.0), size.x)
+		var tint := Color(0.89, 0.93, 1.0, 0.13 + depth * 0.38)
+		var where := Vector2(x, y)
+		var edge := absf(point.x - 0.5) > 0.32
+		if edge and cold > 0.13:
+			var tail := Vector2(16.0, -8.0) * cold * depth
+			draw_line(where, where + tail, Color("#9fb1cf", cold * depth * 0.46), 1.4, true)
+		elif edge and warm > 0.13 and depth > 0.67:
+			var twinkle := 0.5 + 0.5 * sin(ambient * 2.8 + point.w)
+			draw_sparkle(where, (3.1 + twinkle * 4.1) * warm, Color(GOLD, warm * (0.32 + twinkle * 0.44)))
+		draw_circle(where, 0.55 + 1.8 * depth, tint, true, -1.0, true)
 	for i in range(11):
 		var age := fposmod(ambient * 0.62 + i * 0.138, 1.0)
 		var side := -1.0 if i % 2 == 0 else 1.0
@@ -348,9 +362,15 @@ func draw_caption(note: Chart.Entry, emphasized: bool) -> void:
 		center += outer_at(y) * (-0.5 if note.lane == 0 else 0.5)
 	var limit := 46 if emphasized else roundi(lerpf(20.0, 38.0, depth))
 	var text_size := clampi(roundi(height * 0.88), 17, limit)
-	draw_note_caption(note, Vector2(center, y), text_size, NOTE_INK)
+	var beat_width := clampf(text_size * 0.46, 9.0, 22.0)
+	var progress := held_progress(note) if judge.is_holding(note) else 1.0
+	if height >= 62.0:
+		draw_note_caption(note, Vector2(center, y - 10.0), text_size, NOTE_INK)
+		BeatMarks.draw(self, Vector2(center, y + text_size * 0.48), note.ticks, NOTE_INK, beat_width, progress)
+	else:
+		draw_note_caption(note, Vector2(center, y), text_size, NOTE_INK, beat_width, progress)
 
-func draw_note_caption(note: Chart.Entry, where: Vector2, text_size: int, ink: Color) -> void:
+func draw_note_caption(note: Chart.Entry, where: Vector2, text_size: int, ink: Color, beat_width := 0.0, progress := 1.0) -> void:
 	var rest := note.lane < 0
 	var symbol := String.chr(note_symbol(note.ticks, rest))
 	var glyph_size := roundi(text_size * (1.48 if note.ticks == 8 else 1.12))
@@ -370,7 +390,9 @@ func draw_note_caption(note: Chart.Entry, where: Vector2, text_size: int, ink: C
 	var digits := font.get_string_size(number, HORIZONTAL_ALIGNMENT_LEFT, -1, text_size).x
 	var tail_width := font.get_string_size(suffix, HORIZONTAL_ALIGNMENT_LEFT, -1, text_size).x
 	var fraction_width := text_size * 0.69 if half else 0.0
-	var x := where.x - (glyph_width + gap + digits + fraction_width + tail_width) * 0.5
+	var marks_width := BeatMarks.span_width(note.ticks, beat_width)
+	var marks_gap := text_size * 0.42 if beat_width > 0.0 else 0.0
+	var x := where.x - (glyph_width + gap + digits + fraction_width + tail_width + marks_gap + marks_width) * 0.5
 	draw_string(MUSIC_FONT, Vector2(x, where.y + glyph_size * y_shift), symbol, HORIZONTAL_ALIGNMENT_LEFT, -1, glyph_size, ink)
 	if dotted:
 		draw_circle(Vector2(x + glyph_width + gap * 0.26, where.y + text_size * 0.05), maxf(1.4, text_size*0.061), ink, true, -1, true)
@@ -383,12 +405,18 @@ func draw_note_caption(note: Chart.Entry, where: Vector2, text_size: int, ink: C
 		draw_fraction(x, where.y, text_size, ink)
 		x += fraction_width
 	draw_string(font, Vector2(x,baseline), suffix, HORIZONTAL_ALIGNMENT_LEFT, -1, text_size, ink)
+	if beat_width > 0.0:
+		var marks_x := x + tail_width + marks_gap + marks_width * 0.5
+		BeatMarks.draw(self, Vector2(marks_x, where.y), note.ticks, ink, beat_width, progress)
 
 func draw_fraction(x: float, y: float, size_px: int, ink: Color) -> void:
 	var small := maxi(7, roundi(size_px*0.60))
 	draw_string(font,Vector2(x,y-2.0),"1",HORIZONTAL_ALIGNMENT_LEFT,-1,small,ink)
 	draw_line(Vector2(x-1.0,y+1.0),Vector2(x+size_px*0.50,y+1.0),ink,1.0,true)
 	draw_string(font,Vector2(x,y+small*0.93),"2",HORIZONTAL_ALIGNMENT_LEFT,-1,small,ink)
+
+static func note_name(ticks: int, rest: bool) -> String:
+	return NOTE_NAMES.get(ticks, "") + ("쉼표" if rest else "음표")
 
 static func note_symbol(ticks: int, rest: bool) -> int:
 	if rest:
@@ -459,14 +487,12 @@ func draw_control_hints() -> void:
 			elif ready:
 				caption = "지금 누르기"
 			var x := rect.get_center().x
-			centered(font, Vector2(x, rect.position.y + 25.0), caption, 19, ink if lit else LILAC)
-			draw_note_caption(focus, Vector2(x, rect.position.y + 55.0), 35, IVORY)
-			if holding:
-				var from := Vector2(rect.position.x + 16.0, rect.end.y - 11.0)
-				var width := rect.size.x - 32.0
-				draw_line(from, from + Vector2(width, 0.0), Color(ink, 0.25), 5.0, true)
-				draw_line(from, from + Vector2(width * held_progress(focus), 0.0), IVORY if release_now else GOLD, 5.0, true)
-			elif has_notice:
+			caption += " · " + note_name(focus.ticks, false)
+			centered(font, Vector2(x, rect.position.y + 23.0), caption, 20, ink if lit else LILAC)
+			draw_note_caption(focus, Vector2(x, rect.position.y + 48.0), 32, IVORY)
+			var progress := held_progress(focus) if holding else 1.0
+			BeatMarks.draw(self, Vector2(x, rect.position.y + 78.0), focus.ticks, IVORY if release_now else ink, 25.0, progress)
+			if has_notice and not holding:
 				draw_judgment(rect, notice, true)
 		elif has_notice:
 			centered(font, Vector2(rect.get_center().x, rect.position.y + 26.0), PAD_NAMES[pad], 19, LILAC)
@@ -480,8 +506,8 @@ func draw_judgment(rect: Rect2, notice: Dictionary, compact := false) -> void:
 	var tint: Color = feedback["accent"]
 	var fade := clampf((notice["until"] - time) / 0.19, 0.0, 1.0)
 	var pop := 1.0 - smoothstep(0.0, 0.19, time - float(notice["start"]))
-	var font_size := 20 if compact else 29 + maxi(rank, 0) + roundi(pop * (2.0 + maxi(rank, 0)))
-	var baseline := Vector2(rect.get_center().x, rect.position.y + (87.0 if compact else 69.0))
+	var font_size := 17 if compact else 29 + maxi(rank, 0) + roundi(pop * (2.0 + maxi(rank, 0)))
+	var baseline := Vector2(rect.get_center().x, rect.position.y + (99.0 if compact else 69.0))
 	tint.a = fade
 	var caption: String = feedback["label"]
 	if rank >= 0:

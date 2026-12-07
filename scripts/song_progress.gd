@@ -5,6 +5,7 @@ const Grades = preload("res://scripts/delivery_grade.gd")
 const FEVER_CAPACITY := 100
 const FEVER_BEATS := 4
 const POINTS := {"okay":40, "good":70, "great":90, "perfect":100}
+const MOOD := {"miss":-0.92, "bad":-0.72, "okay":0.08, "good":0.52, "great":0.80, "perfect":1.0}
 const COMBO_CHARGE := [0, 1, 3]
 const EPSILON := 0.000001
 
@@ -19,6 +20,7 @@ var fever_trigger_note := -1
 var fever_start := INF
 var fever_end := INF
 var fever_play_time := 0.0
+var village_mood := 0.0
 
 func _init(song: Chart) -> void:
 	chart = song
@@ -30,6 +32,7 @@ func update(results: Dictionary) -> void:
 			return
 		var result: Dictionary = results[note.id]
 		var grade: String = result["grade"]
+		village_mood = lerpf(village_mood, MOOD[grade], 0.24)
 		var streak := combo + 1 if Grades.keeps_combo(grade) else 0
 		var tier := combo_tier(streak)
 		if streak > 0 and fever_trigger_note == -1:

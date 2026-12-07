@@ -12,6 +12,7 @@ const Progress = preload("res://scripts/song_progress.gd")
 
 const UI_FONT = preload("res://assets/fonts/village-ui.otf")
 const SKY = preload("res://assets/art/winter-sky.webp")
+const SKY_MOTION = preload("res://scripts/winter_sky.gdshader")
 const SLEIGH = preload("res://assets/art/sleigh.webp")
 const RESULT_ART = preload("res://assets/art/santa-delivery-result.webp")
 const SLEIGH_MOTION = preload("res://scripts/sleigh.gdshader")
@@ -36,6 +37,8 @@ var score_visible := false
 var score_layout := 0.0
 var song_progress: Progress
 var sky: TextureRect
+var sky_material: ShaderMaterial
+var visible_mood := 0.0
 var santa: TextureRect
 var result_art: TextureRect
 var santa_material: ShaderMaterial
@@ -95,6 +98,9 @@ func _ready() -> void:
 	sky.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	sky.position = Vector2(-14,-18)
 	sky.size = VIEW + Vector2(28,36)
+	sky_material = ShaderMaterial.new()
+	sky_material.shader = SKY_MOTION
+	sky.material = sky_material
 	add_child(sky)
 
 	var world_window := SubViewportContainer.new()
@@ -315,6 +321,7 @@ func show_briefing(which: String) -> void:
 func start_round(which: String) -> void:
 	stop_audio()
 	load_round(which)
+	visible_mood = 0.0
 	backing_finished = false
 	music.stream = load(chart.song_audio)
 	track.clear_effects()
@@ -454,7 +461,8 @@ func complete_round() -> void:
 		summary["label"], accuracy, delivered, chart.notes.size(), song_progress.score,
 		song_progress.best_combo, hint_for_next_round()]
 	result_art.show()
-	result_art.modulate.a = 0.0
+	var tint := Color.WHITE.lerp(Color("#a3abc4"), maxf(0.0, (2.0 - track.result_rank) * 0.36))
+	result_art.modulate = Color(tint, 0.0)
 	result_art.scale = Vector2.ONE * 1.06
 	var reveal := create_tween().set_parallel(true)
 	reveal.tween_property(result_art, "modulate:a", 1.0, 0.34)
@@ -493,6 +501,7 @@ func hint_for_next_round() -> String:
 func _process(delta: float) -> void:
 	if state != Run.PAUSED:
 		ambient += delta
+		update_atmosphere(delta)
 	animate_flight(delta)
 	track.ambient = ambient
 
@@ -546,6 +555,14 @@ func _process(delta: float) -> void:
 func show_count(count: int, beat: float) -> void:
 	count_label.text = str(count) if count > 0 else ""
 	count_label.scale = Vector2.ONE * (1.0 + 0.15 * (1.0 - smoothstep(0.02, 0.44, fposmod(beat, 1.0))))
+
+func update_atmosphere(delta: float) -> void:
+	var target := song_progress.village_mood if state in [Run.PLAYING, Run.COUNT_IN, Run.COMPLETE] else 0.0
+	visible_mood = move_toward(visible_mood, target, delta * 0.42)
+	sky_material.set_shader_parameter("mood", visible_mood)
+	sky_material.set_shader_parameter("drift", ambient)
+	village.update_lighting(visible_mood)
+	track.village_mood = visible_mood
 
 func animate_flight(delta: float) -> void:
 	var coast := 1.0 if state != Run.MENU else 0.72
