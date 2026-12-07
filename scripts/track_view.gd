@@ -4,9 +4,11 @@ const Chart = preload("res://scripts/rhythm_chart.gd")
 const Judge = preload("res://scripts/rhythm_judge.gd")
 const Village = preload("res://scripts/village.gd")
 
-const HIT := 915.0
+const HIT := 840.0
 const HORIZON := 392.0
-const TRACK_LIMIT := 972.0
+const TRACK_LIMIT := 897.0
+const TOUCH_TOP := 540.0
+const PAD_TOP := 1166.0
 const HALF_WIDTH := 302.0
 const LOOK_AHEAD := 12.0
 const IVORY := Color("#fff4d8")
@@ -29,6 +31,7 @@ var hit_timers: Array[float] = [0.0, 0.0]
 var snow: Array[Vector4] = []
 var departure := Vector2(360, 393)
 var next_note_id := -1
+var pad_styles: Array[StyleBoxFlat] = []
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -36,6 +39,11 @@ func _ready() -> void:
 	rng.seed = 638
 	for i in range(72):
 		snow.append(Vector4(rng.randf(), rng.randf(), rng.randf_range(0.35, 1.0), rng.randf_range(0.0, TAU)))
+	for lane in range(2):
+		var style := StyleBoxFlat.new()
+		style.set_border_width_all(2)
+		style.set_corner_radius_all(23)
+		pad_styles.append(style)
 
 func clear_effects() -> void:
 	gifts.clear()
@@ -48,7 +56,7 @@ func touch(lane: int, accepted: bool) -> void:
 func deliver(result: Dictionary) -> void:
 	var grade: String = result["grade"]
 	if grade != "miss":
-		var duration := 0.45 if grade == "bad" else 0.33
+		var duration := 0.45 if grade == "bad" else 0.38
 		gifts.append({"id": result["id"], "lane": result["lane"], "grade": grade,
 			"start": result["at"], "duration": duration, "origin": departure,
 			"arrived": false, "landing": Vector2.ZERO})
@@ -229,38 +237,40 @@ func note_symbol(ticks: int, rest: bool) -> int:
 		_: return 0x1D15D
 
 func draw_control_hints() -> void:
-	var middle := size.x*0.5
+	var half := size.x * 0.5
 	for lane in range(2):
-		var left := middle - 275.0 if lane == 0 else middle + 13.0
-		var rect := Rect2(left, 1207, 262.0, 49.0)
+		var rect := Rect2(half * lane + 14.0, PAD_TOP, half - 28.0, size.y - PAD_TOP - 14.0)
 		var holding := judge.active.has(lane)
-		var border := GOLD if holding else Color(0.73,0.69,0.88,0.47)
-		var style := StyleBoxFlat.new()
-		style.bg_color = Color(0.11,0.08,0.23,0.81)
-		style.border_color = border
-		style.set_border_width_all(1)
-		style.set_corner_radius_all(15)
+		var upcoming := next_note_id >= 0 and chart.entries[next_note_id].lane == lane
+		var pressed := clampf(hit_timers[lane] / 0.16, 0.0, 1.0)
+		var style := pad_styles[lane]
+		var base := Color(0.26,0.19,0.37,0.94) if lane == 0 else Color(0.18,0.24,0.39,0.94)
+		style.bg_color = base.lerp(Color(0.50,0.32,0.23,0.98), 0.65 if holding else pressed * 0.55)
+		style.border_color = GOLD if holding else LILAC.lerp(GOLD, 0.65 if upcoming else pressed * 0.65)
 		draw_style_box(style, rect)
+		var notice := notices[lane]
+		var has_notice: bool = notice.get("until", 0.0) > time and not notice.is_empty()
 		var hint := "왼쪽" if lane == 0 else "오른쪽"
-		centered(font,rect.get_center()+Vector2(0,7.0),hint,22,IVORY if holding else LILAC)
+		centered(font, rect.get_center() + Vector2(0, 8.0 if not has_notice else -3.0),
+			hint, 30, IVORY if holding or upcoming else LILAC)
 		if holding:
 			var id: int = judge.active[lane]["id"]
 			var note: Chart.Entry = chart.entries[id]
 			var progress := clampf((time-note.start)/note.duration(),0.0,1.0)
-			draw_line(Vector2(left+10.0,1251),Vector2(left+10.0+242.0*progress,1251),GOLD,3.0,true)
-		var notice := notices[lane]
-		if notice.has("until") and notice["until"] > time:
+			var from := Vector2(rect.position.x + 17.0, rect.end.y - 11.0)
+			draw_line(from, from + Vector2((rect.size.x - 34.0) * progress, 0.0), GOLD, 4.0, true)
+		if has_notice:
 			var words := "놓쳤어요" if notice["grade"] == "miss" else "조금 늦었어요"
-			centered(font,Vector2(rect.get_center().x,1186),words,18,BLUSH)
+			centered(font, rect.get_center() + Vector2(0, 28.0), words, 18, BLUSH)
 
 func draw_deliveries() -> void:
 	for gift in gifts:
-		var target := village.target_point(gift["id"], gift["grade"], size)
-		target.y = clampf(target.y,HIT+36.0,1177.0)
-		target.x = clampf(target.x,25.0,size.x-25.0)
 		var age := time - float(gift["start"])
 		if age < 0.0:
 			continue
+		var target: Vector2 = gift["landing"]
+		if village.houses.has(gift["id"]):
+			target = village.target_point(gift["id"], gift["grade"], size)
 		var fraction := clampf(age/float(gift["duration"]),0.0,1.0)
 		var tint := Color("#ba4359")
 		var ribbon := GOLD
@@ -270,22 +280,44 @@ func draw_deliveries() -> void:
 		elif gift["grade"] == "bad":
 			ribbon = Color("#f0d7b8")
 		if fraction < 1.0:
-			var pos: Vector2 = gift["origin"].lerp(target, fraction*fraction)
-			pos.x = lerpf(gift["origin"].x, target.x, fraction) + sin(fraction*PI)*(12.0 if gift["lane"] == 0 else -12.0)
-			var life := 0.8 if pos.y > HIT - 12.0 else 0.60
-			draw_gift(pos, lerpf(13.0,25.0,fraction), sin(fraction*5.0)*(0.30 if gift["grade"] == "perfect" else 0.50), tint, ribbon, life)
+			draw_falling_gift(gift, target, fraction, tint, ribbon)
 		else:
 			var landing_age := age - float(gift["duration"])
 			var fade := clampf(1.0-landing_age/0.49,0.0,1.0)
 			if gift["grade"] == "bad":
 				draw_gift(target+Vector2(0,-sin(clampf(landing_age*5.0,0.0,1.0)*PI)*6.0),23.0,0.31,tint,ribbon,fade)
 			elif gift["grade"] == "near" and landing_age < 0.15:
-				draw_gift(target+Vector2(4,landing_age*57.0),19.0,0.48,tint,ribbon,fade)
+				var hop := sin(landing_age / 0.15 * PI) * 9.0
+				draw_gift(target + Vector2(landing_age * 84.0, -hop), 18.0, 0.42, tint, ribbon, fade)
+			elif gift["grade"] == "perfect":
+				draw_arc(target, 7.0 + landing_age * 32.0, 0.0, TAU, 20,
+					Color(1.0, 0.82, 0.48, fade * 0.74), 2.0, true)
 			for i in range(7 if gift["grade"] == "perfect" else 4):
 				var angle := i*2.399
 				var distance := 7.0 + landing_age * (61.0 if gift["grade"] == "bad" else 45.0)
 				var bit := target + Vector2(cos(angle)*distance,sin(angle)*distance*0.47 - landing_age*25.0)
 				draw_circle(bit, 2.0 + fade, Color(0.88,0.91,1,fade*0.55) if gift["grade"] == "bad" else Color(1.0,0.78,0.40,fade*0.74),true,-1,true)
+
+func draw_falling_gift(gift: Dictionary, target: Vector2, fraction: float, tint: Color, ribbon: Color) -> void:
+	var origin: Vector2 = gift["origin"]
+	var drift := -38.0 if gift["lane"] == 0 else 38.0
+	if gift["grade"] != "bad":
+		drift *= 0.42
+		draw_arc(target, 8.0, 0.0, TAU, 18, Color(1.0,0.79,0.42,0.34), 2.0, true)
+	for i in range(3, 0, -1):
+		var past := maxf(0.0, fraction - i * 0.038)
+		var spark := gift_position(origin, target, drift, past)
+		if spark.y > HIT - 8.0:
+			draw_circle(spark, 4.0 - i * 0.7, Color(1.0,0.81,0.52,0.42 - i * 0.07), true, -1, true)
+	var pos := gift_position(origin, target, drift, fraction)
+	var width := lerpf(18.0, 28.0, fraction)
+	if gift["grade"] == "perfect":
+		width *= lerpf(1.0, 0.54, smoothstep(0.79, 1.0, fraction))
+	draw_gift(pos, width, sin(fraction * TAU) * 0.45, tint, ribbon, 0.95 if pos.y > HIT else 0.78)
+
+func gift_position(origin: Vector2, target: Vector2, drift: float, fraction: float) -> Vector2:
+	return Vector2(lerpf(origin.x,target.x,fraction) + sin(fraction * PI) * drift,
+		lerpf(origin.y,target.y,pow(fraction,1.34)))
 
 func draw_gift(where: Vector2, width: float, angle: float, tint: Color, ribbon: Color, alpha: float) -> void:
 	draw_set_transform(where,angle)

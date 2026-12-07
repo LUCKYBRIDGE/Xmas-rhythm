@@ -462,9 +462,10 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 
 func press_at(where: Vector2, contact: int) -> void:
-	if where.y < 888.0 or where.y > VIEW.y:
+	var bounds := Rect2(Vector2(0.0, Track.TOUCH_TOP), Vector2(size.x, size.y - Track.TOUCH_TOP))
+	if not bounds.has_point(where):
 		return
-	press_lane(0 if where.x < VIEW.x*0.5 else 1,contact)
+	press_lane(0 if where.x < size.x * 0.5 else 1, contact)
 	get_viewport().set_input_as_handled()
 
 func press_lane(lane: int, contact: int) -> void:

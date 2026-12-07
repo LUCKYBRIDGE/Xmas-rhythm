@@ -144,11 +144,46 @@ func test_long_village(game) -> void:
 	village.mark_landing(first.id, "perfect")
 	village.update_time(last.finish, last.id)
 	check(village.houses.has(last.id) and not village.houses.has(first.id), "The distant houses should become available when the song reaches them")
+	check(village.houses[last.id]["node"].is_visible_in_tree(), "Approaching houses must actually be visible")
 	village.update_time(first.finish, first.id)
 	var window: StandardMaterial3D = village.houses[first.id]["window"]
 	check(is_equal_approx(window.emission_energy_multiplier, 0.95), "A re-created house should remember its delivery grade")
 	village.reset_lights({})
 	check(window.emission_energy_multiplier < 0.95, "Rewinding should clear the delivery grades being replayed")
+
+func screen_touch(game, contact: int, where: Vector2, pressed: bool) -> void:
+	var event := InputEventScreenTouch.new()
+	event.index = contact
+	event.position = where
+	event.pressed = pressed
+	game._input(event)
+
+func test_touch_area(game) -> void:
+	game.music.stop()
+	game.elapsed = game.chart.notes[0].start
+	screen_touch(game, 8, Vector2(80, 520), true)
+	check(not game.judge.contacts.has(8), "A finger above the playable area must not trigger a note")
+	screen_touch(game, 4, Vector2(80, 650), true)
+	check(game.judge.active.has(0), "Touching the left lane above the old hit zone must now work")
+	game.elapsed = game.chart.notes[0].finish
+	screen_touch(game, 5, Vector2(680, 1210), true)
+	check(game.judge.active.has(0) and game.judge.active.has(1), "Two thumbs should work independently during handover")
+	screen_touch(game, 4, Vector2(80, 380), false)
+	check(game.judge.results[0]["grade"] == "perfect" and game.judge.active.has(1),
+		"Lifting a finger after drifting away must still release its original note")
+	game.run_delivery_queue()
+	check(game.track.gifts.size() == 1, "A successful lift should release exactly one gift")
+	if game.track.gifts.is_empty():
+		return
+	var gift: Dictionary = game.track.gifts.front()
+	game.track.time = gift["start"] + gift["duration"]
+	game.village.update_time(game.track.time, 1)
+	var target: Vector2 = game.village.target_point(0, "perfect", game.track.size)
+	var landings: Array = game.track.advance_gifts()
+	check(landings.size() == 1 and gift["landing"].is_equal_approx(target),
+		"The gift must land at the moving chimney of the house that received it")
+	check(game.track.gift_position(gift["origin"], target, -16.0, 1.0).is_equal_approx(target),
+		"The visible path must end at exactly the same chimney")
 
 func test_scene() -> void:
 	var game = load("res://main.tscn").instantiate()
@@ -160,16 +195,22 @@ func test_scene() -> void:
 	check(game.chart.notes.size() == 4 and game.village.houses.size() == 4,"Playable scene must prepare one house per note")
 	var village = game.village
 	village.update_time(-2.0,0)
+	check(village.houses[0]["node"].is_visible_in_tree(), "A tracked house must be drawn before its delivery")
 	var far: Vector2 = village.target_point(0,"perfect",Vector2(720,1280))
 	var first = game.chart.notes[0]
 	village.update_time(first.finish,0)
 	var near: Vector2 = village.target_point(0,"perfect",Vector2(720,1280))
 	print("Village chimney projects from ", far, " to ", near)
 	check(near.y > far.y and near.x < far.x,"Left house should advance toward screen bottom and widen out from center")
-	check(near.x > 85 and near.x < 330 and near.y > 915 and near.y < 1150,"Left chimney must land below the hit line within its lane")
+	check(near.x > 85 and near.x < 330 and near.y > 770 and near.y < 990,"Left chimney must approach its delivery area within its lane")
 	village.update_time(first.finish+0.38,0)
 	var landing: Vector2 = village.target_point(0,"perfect",Vector2(720,1280))
-	check(landing.x > 25 and landing.y < 1177,"A moving chimney should remain reachable through the gift flight")
+	check(landing.x > 25 and landing.y < game.track.PAD_TOP,"A moving chimney should remain above the pads through the gift flight")
+	var rim: Vector2 = village.target_point(0, "near", Vector2(720,1280))
+	var snow: Vector2 = village.target_point(0, "bad", Vector2(720,1280))
+	check(rim.distance_to(landing) > 3.0 and rim.distance_to(landing) < 24.0, "A near gift must aim for the rim of the same chimney")
+	check(snow.y > landing.y + 20.0, "A mistimed gift should land visibly lower in the snow")
+	test_touch_area(game)
 	game.pause_game()
 	check(not game.music.playing,"Pausing must stop the song clock")
 	game.resume_game()

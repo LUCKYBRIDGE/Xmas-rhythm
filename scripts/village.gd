@@ -17,8 +17,10 @@ var palette: Dictionary = {}
 var shutters: Array[Material] = []
 var snow_material: Material
 var bark: Material
+var unit_box := BoxMesh.new()
 
 func _ready() -> void:
+	unit_box.size = Vector3.ONE
 	palette["snow"] = material(Color("#dbe1fa"))
 	palette["shade_snow"] = material(Color("#a2b1d5"))
 	palette["wood"] = material(Color("#423047"))
@@ -55,11 +57,11 @@ func _ready() -> void:
 	add_child(fill)
 
 	camera = Camera3D.new()
-	camera.position = Vector3(0, 6.7, 10.1)
+	camera.position = Vector3(0, 9.0, 16.0)
 	camera.fov = 43.0
 	camera.far = 105.0
 	add_child(camera)
-	camera.look_at(Vector3(0, 0.2, -11.0))
+	camera.look_at(Vector3(0, 0.5, -8.0))
 	camera.make_current()
 
 	var random := RandomNumberGenerator.new()
@@ -164,7 +166,10 @@ func target_point(id: int, grade: String, drawing_size: Vector2) -> Vector2:
 	if not houses.has(id):
 		return Vector2(drawing_size.x * 0.5, drawing_size.y * 0.81)
 	var house: Dictionary = houses[id]
-	var point: Node3D = house["snow_point"] if grade == "bad" else house["chimney"]
+	var point: Node3D = house["chimney"]
+	match grade:
+		"near": point = house["rim_point"]
+		"bad": point = house["snow_point"]
 	var viewport_size := get_viewport().get_visible_rect().size
 	if viewport_size.x < 1.0 or viewport_size.y < 1.0:
 		return Vector2(drawing_size.x * 0.5, drawing_size.y * 0.81)
@@ -230,6 +235,7 @@ func make_house(note: Chart.Entry) -> Dictionary:
 	box(home, Vector3(chimney_x, chimney_y + 0.34, chimney_z), Vector3(0.44, 0.085, 0.43), snow_material)
 	box(home, Vector3(chimney_x, chimney_y + 0.385, chimney_z), Vector3(0.27, 0.009, 0.26), palette["dark"])
 	var landing := point(home, Vector3(chimney_x, chimney_y + 0.395, chimney_z))
+	var rim_point := point(home, Vector3(chimney_x + 0.16, chimney_y + 0.395, chimney_z + 0.12))
 	var lo := palette["trim"].duplicate() as StandardMaterial3D
 	lo.emission_enabled = true
 	lo.emission = Color("#ffbd65")
@@ -246,8 +252,34 @@ func make_house(note: Chart.Entry) -> Dictionary:
 	var ground_node := mesh(home, ground, Vector3(0, -0.024, 0), palette["shade_snow"])
 	ground_node.scale = Vector3(width * 0.73, 1.0, depth * 0.81 + 0.25)
 	box(home, Vector3(0, 0.040, front + 0.27), Vector3(0.53, 0.075, 0.55), snow_material)
-	home.visible = false
-	return {"node": home, "chimney": landing, "snow_point": snow_point, "window": window, "rim": rim}
+	batch_boxes(home, rim)
+	return {"node": home, "chimney": landing, "rim_point": rim_point, "snow_point": snow_point,
+		"window": window, "rim": rim}
+
+func batch_boxes(home: Node3D, rim: MeshInstance3D) -> void:
+	var batches: Dictionary = {}
+	for child in home.get_children():
+		if child is not MeshInstance3D or child == rim or child.mesh != unit_box:
+			continue
+		var surface: Material = child.material_override
+		var transforms: Array = batches.get(surface, [])
+		transforms.append(child.transform)
+		batches[surface] = transforms
+		child.free()
+
+	for surface in batches:
+		var transforms: Array = batches[surface]
+		var instances := MultiMesh.new()
+		instances.transform_format = MultiMesh.TRANSFORM_3D
+		instances.mesh = unit_box
+		instances.instance_count = transforms.size()
+		for i in range(transforms.size()):
+			instances.set_instance_transform(i, transforms[i])
+		var batch := MultiMeshInstance3D.new()
+		batch.multimesh = instances
+		batch.material_override = surface
+		batch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		home.add_child(batch)
 
 func gable(parent: Node3D, width: float, height: float, ridge: float, front: float, surface: Material) -> void:
 	var mesh_builder := SurfaceTool.new()
@@ -293,9 +325,9 @@ func point(parent: Node3D, where: Vector3) -> Node3D:
 	return marker
 
 func box(parent: Node3D, where: Vector3, dimensions: Vector3, surface: Material) -> MeshInstance3D:
-	var shape := BoxMesh.new()
-	shape.size = dimensions
-	return mesh(parent, shape, where, surface)
+	var part := mesh(parent, unit_box, where, surface)
+	part.scale = dimensions
+	return part
 
 func mesh(parent: Node3D, shape: Mesh, where: Vector3, surface: Material) -> MeshInstance3D:
 	var model := MeshInstance3D.new()
