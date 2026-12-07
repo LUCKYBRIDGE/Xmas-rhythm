@@ -9,6 +9,8 @@ const Score = preload("res://scripts/score_view.gd")
 const Briefing = preload("res://scripts/briefing_view.gd")
 const Grades = preload("res://scripts/delivery_grade.gd")
 const Progress = preload("res://scripts/song_progress.gd")
+const Review = preload("res://scripts/round_review.gd")
+const Records = preload("res://scripts/delivery_records.gd")
 
 const UI_FONT = preload("res://assets/fonts/village-ui.otf")
 const SKY = preload("res://assets/art/winter-sky.webp")
@@ -24,6 +26,7 @@ const INDIGO := Color("#151534")
 const SETTINGS_PATH := "user://settings.cfg"
 const BEAT_VIBRATION_MS := 13
 const TOUCH_VIBRATION_MS := 36
+const RECORD_LABELS := {"accuracy": "정확도", "score": "점수", "delivered": "배달", "combo": "콤보"}
 
 enum Run { MENU, PLAYING, PAUSED, COUNT_IN, COMPLETE, BRIEFING }
 
@@ -49,6 +52,9 @@ var sounds: Array[AudioStreamPlayer] = []
 var next_player := 0
 var sfx: Dictionary = {}
 var round_id := "practice"
+var records := Records.new()
+var active_section: Dictionary = {}
+var section_offer: Dictionary = {}
 var elapsed := -10.0
 var soundtrack_offset := 0.0
 var output_latency := 0.0
@@ -67,6 +73,7 @@ var touch_vibration_until := 0
 var menu: PanelContainer
 var briefing_panel: PanelContainer
 var briefing_title: Label
+var briefing_record: Label
 var briefing_view: Briefing
 var briefing_song := "jingle"
 var start_button: Button
@@ -74,9 +81,11 @@ var intermission: PanelContainer
 var intermission_title: Label
 var intermission_body: Label
 var intermission_grades: Label
+var intermission_record: Label
 var next_button: Button
 var resume_button: Button
 var replay_button: Button
+var section_button: Button
 var menu_button: Button
 var overlay: ColorRect
 var title_label: Label
@@ -248,6 +257,8 @@ func build_interface() -> void:
 	briefing_box.add_theme_constant_override("separation", 13)
 	briefing_title = label("", 39, CREAM, true)
 	briefing_box.add_child(briefing_title)
+	briefing_record = label("", 21, GOLD, true)
+	briefing_box.add_child(briefing_record)
 	briefing_view = Briefing.new()
 	briefing_box.add_child(briefing_view)
 	start_button = button("연주 시작", true)
@@ -260,10 +271,16 @@ func build_interface() -> void:
 
 	intermission = panel(498, 515)
 	var dialog := panel_body(intermission)
+	dialog.add_theme_constant_override("separation", 14)
 	intermission_title = label("",41,CREAM,true)
 	dialog.add_child(intermission_title)
 	intermission_body = label("",24,MUTED,true)
+	intermission_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	dialog.add_child(intermission_body)
+	intermission_record = label("", 20, GOLD, true)
+	intermission_record.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	intermission_record.hide()
+	dialog.add_child(intermission_record)
 	intermission_grades = label("", 20, GOLD, true)
 	intermission_grades.hide()
 	dialog.add_child(intermission_grades)
@@ -273,9 +290,19 @@ func build_interface() -> void:
 	next_button = button("징글벨 연주",true)
 	next_button.pressed.connect(func(): show_briefing("jingle"))
 	dialog.add_child(next_button)
-	replay_button = button("다시 연주",true)
-	replay_button.pressed.connect(func(): show_briefing(round_id))
-	dialog.add_child(replay_button)
+	var actions := HBoxContainer.new()
+	actions.add_theme_constant_override("separation", 12)
+	dialog.add_child(actions)
+	section_button = button("", true)
+	section_button.add_theme_font_size_override("font_size", 23)
+	section_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	section_button.pressed.connect(practice_offered_section)
+	section_button.hide()
+	actions.add_child(section_button)
+	replay_button = button("곡 다시 연주", false)
+	replay_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	replay_button.pressed.connect(retry_song)
+	actions.add_child(replay_button)
 	menu_button = button("처음으로",false)
 	menu_button.pressed.connect(show_menu)
 	dialog.add_child(menu_button)
@@ -283,6 +310,8 @@ func build_interface() -> void:
 func load_round(which: String) -> void:
 	round_id = which
 	chart = Chart.load_song("res://assets/audio/%s.json" % which)
+	if not active_section.is_empty():
+		chart = chart.excerpt(active_section["from"], active_section["until"])
 	melody.sample = load(chart.melody_sample) if not chart.melody_sample.is_empty() else preload("res://assets/audio/jingle-tone.ogg")
 	judge = Judge.new(chart)
 	judge.resolved.connect(on_resolved)
@@ -298,6 +327,9 @@ func show_briefing(which: String) -> void:
 	briefing_song = which
 	var song: Chart = Chart.load_song("res://assets/audio/%s.json" % which)
 	briefing_title.text = song.title
+	var best := records.best_for(which)
+	briefing_record.visible = not best.is_empty()
+	briefing_record.text = "" if best.is_empty() else record_line(best)
 	briefing_view.configure(song)
 	briefing_panel.position.y = 304.0
 	briefing_panel.reset_size()
@@ -318,8 +350,10 @@ func show_briefing(which: String) -> void:
 	state = Run.BRIEFING
 	start_button.grab_focus()
 
-func start_round(which: String) -> void:
+func start_round(which: String, section: Dictionary = {}) -> void:
 	stop_audio()
+	active_section = section.duplicate()
+	section_offer.clear()
 	load_round(which)
 	visible_mood = 0.0
 	backing_finished = false
@@ -331,11 +365,14 @@ func start_round(which: String) -> void:
 	elapsed = -chart.intro_seconds
 	timestamp = elapsed
 	last_haptic_beat = -roundi(chart.intro_seconds / chart.beat_seconds) - 1
-	soundtrack_offset = chart.intro_seconds
+	soundtrack_offset = chart.backing_at
 	output_latency = AudioServer.get_output_latency()
 	count_from = 0.0
 	title_label.text = chart.title
 	update_tally()
+	if not active_section.is_empty():
+		start_count_in(0.0)
+		return
 	show_play()
 	state = Run.PLAYING
 	music.play(0)
@@ -389,15 +426,18 @@ func pause_game() -> void:
 	score.hide()
 	intermission_title.text = "잠시 쉬어요"
 	intermission_body.text = "한 마디를 세고 멈춘 구간부터 이어가요."
+	intermission_record.hide()
 	intermission_grades.hide()
 	resume_button.show()
 	next_button.hide()
+	section_button.hide()
+	replay_button.text = "곡 처음부터" if active_section.is_empty() else "구간 처음부터"
 	replay_button.show()
 	resume_button.grab_focus()
 
 func restart_point(at: float) -> float:
 	var measure := chart.measure_seconds()
-	var from := floorf(at / measure) * measure
+	var from := floorf(minf(at, chart.duration_seconds - 0.0001) / measure) * measure
 	for note in chart.notes:
 		if note.start >= from:
 			break
@@ -425,15 +465,27 @@ func resume_game() -> void:
 		if Grades.delivered(result["grade"]):
 			delivered += 1
 	update_tally()
-	elapsed = count_from
-	timestamp = count_from
-	track.time = count_from
+	start_count_in(count_from)
+
+func start_count_in(at: float) -> void:
+	count_from = at
+	elapsed = at
+	timestamp = at
+	track.time = at
 	output_latency = AudioServer.get_output_latency()
 	count_started = Time.get_ticks_usec()
 	previous_count = 0
-	last_haptic_beat = roundi(count_from / chart.beat_seconds) - 1
+	last_haptic_beat = roundi(at / chart.beat_seconds) - 1
 	state = Run.COUNT_IN
+	show_count(chart.beats_per_measure, 0.0)
 	show_play()
+
+func practice_offered_section() -> void:
+	if state == Run.COMPLETE and not section_offer.is_empty():
+		start_round(round_id, section_offer)
+
+func retry_song() -> void:
+	start_round(round_id, active_section if state == Run.PAUSED else {})
 
 func complete_round() -> void:
 	state = Run.COMPLETE
@@ -456,7 +508,18 @@ func complete_round() -> void:
 	var summary: Dictionary = Grades.FEEDBACK[grade]
 	track.result_rank = summary["rank"]
 	track.result_started = ambient
+	var is_excerpt := not active_section.is_empty()
 	intermission_title.text = "마을이 반짝여요!" if track.result_rank >= 3 else "산타의 배달 일지"
+	if is_excerpt:
+		intermission_title.text = section_name(active_section) + " 연습"
+		intermission_record.text = "이 구간 %.1f%% → %.1f%%  (%s%%p)" % [
+			active_section["baseline"], accuracy, signed_change(accuracy - active_section["baseline"])]
+		section_offer = active_section.duplicate()
+		section_offer["baseline"] = accuracy
+	else:
+		section_offer = Review.suggested_section(chart, judge.results)
+		intermission_record.text = record_full_round(accuracy)
+	intermission_record.show()
 	intermission_body.text = "%s · 정확도 %.1f%%\n%d / %d집 배달   %d점   최대 %d 콤보\n%s" % [
 		summary["label"], accuracy, delivered, chart.notes.size(), song_progress.score,
 		song_progress.best_combo, hint_for_next_round()]
@@ -472,9 +535,44 @@ func complete_round() -> void:
 	intermission_grades.text = grade_summary()
 	intermission_grades.show()
 	resume_button.hide()
-	next_button.visible = round_id == "practice"
+	next_button.visible = round_id == "practice" and not is_excerpt
+	section_button.visible = not section_offer.is_empty()
+	section_button.text = ("구간 다시 연습" if is_excerpt else section_name(section_offer) + " 연습") if section_button.visible else ""
+	replay_button.text = "곡 처음부터" if is_excerpt else "곡 다시 연주"
 	replay_button.show()
-	(next_button if next_button.visible else replay_button).grab_focus()
+	if next_button.visible:
+		next_button.grab_focus()
+	elif section_button.visible:
+		section_button.grab_focus()
+	else:
+		replay_button.grab_focus()
+
+func record_full_round(accuracy: float) -> String:
+	var report := records.record(round_id, {"accuracy": accuracy, "score": song_progress.score,
+		"delivered": delivered, "combo": song_progress.best_combo})
+	var line := record_line(report["best"])
+	if not report["saved"]:
+		return line + "\n기기에 기록을 저장하지 못했어요."
+	var last: Dictionary = report["last"]
+	if last.is_empty():
+		return line + "\n첫 완주 기록을 저장했어요."
+	var previous := "지난 판 대비 %s%%p" % signed_change(accuracy - last["accuracy"])
+	var improved: PackedStringArray = []
+	for metric in report["improved"]:
+		improved.append(RECORD_LABELS[metric])
+	if not improved.is_empty():
+		return line + "\n신기록 " + "·".join(improved) + "  /  " + previous
+	return line + "\n" + previous
+
+func record_line(best: Dictionary) -> String:
+	return "최고기록  %.1f%% · %d점 · %d집 · %d콤보" % [
+		best.get("accuracy", 0.0), best.get("score", 0), best.get("delivered", 0), best.get("combo", 0)]
+
+func signed_change(change: float) -> String:
+	return ("+" if change > 0.0001 else "") + ("%.1f" % (0.0 if absf(change) < 0.0001 else change))
+
+func section_name(section: Dictionary) -> String:
+	return "%d–%d마디" % [int(section["from"]) + 1, section["until"]]
 
 func grade_summary() -> String:
 	var counts: Dictionary = {}
@@ -488,14 +586,18 @@ func grade_summary() -> String:
 
 func update_tally() -> void:
 	delivery_tally.text = "배달 %d" % delivered
+	if not active_section.is_empty():
+		delivery_tally.text = section_name(active_section) + " 연습 · " + delivery_tally.text
 
 func hint_for_next_round() -> String:
-	for result in judge.results.values():
-		match result["reason"]:
-			"early_release","short_hold": return "긴 음은 빛이 끝까지 찰 때 떼어봐요."
-			"late_release","long_hold": return "판정선이 밝아지는 박자에 손을 떼어요."
-			"no_input": return "쉼표가 끝나면 다음 음을 눌러요."
-			"early_press","late_press": return "상자 앞끝이 금색 선에 닿을 때 눌러요."
+	var issue := Review.main_issue(chart, judge.results)
+	if issue.is_empty():
+		return "음표의 길이를 잘 맞췄어요."
+	var name := Track.note_name(chart.entries[issue["id"]].ticks, false)
+	match issue["reason"]:
+		"early_release","short_hold": return "%s는 V가 모두 찰 때 떼어봐요." % name
+		"late_release","long_hold": return "%s는 V가 다 차는 순간 떼어봐요." % name
+		"no_input","early_press","late_press": return "%s의 앞끝이 금색 선에 닿을 때 눌러봐요." % name
 	return "음표의 길이를 잘 맞췄어요."
 
 func _process(delta: float) -> void:
@@ -525,6 +627,9 @@ func _process(delta: float) -> void:
 			village.update_time(elapsed, find_target())
 		Run.PLAYING:
 			elapsed = elapsed + delta if backing_finished else reading()
+			if not active_section.is_empty() and elapsed >= chart.duration_seconds and music.playing:
+				music.stop()
+				backing_finished = true
 			update_beat_vibration(elapsed)
 			track.time = elapsed
 			track.update_effects(delta)

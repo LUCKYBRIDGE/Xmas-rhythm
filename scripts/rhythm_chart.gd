@@ -33,6 +33,8 @@ var beats_per_measure: int
 var beat_unit: int
 var duration_seconds: float
 var intro_seconds: float
+var backing_at: float
+var first_measure := 0
 var title: String
 var song_audio: String
 var melody_sample: String
@@ -53,8 +55,9 @@ static func load_data(data: Dictionary):
 	chart.beats_per_measure = int(meter[0])
 	chart.beat_unit = int(meter[1])
 	chart.intro_seconds = float(data["intro_beats"]) * chart.beat_seconds
+	chart.backing_at = chart.intro_seconds
 	var tick := 0
-	var lane := 0
+	var lane := int(data.get("first_lane", 0))
 
 	for span in data["spans"]:
 		var entry := Entry.new()
@@ -112,6 +115,38 @@ func seconds_at_tick(tick: int) -> float:
 
 func measure_seconds() -> float:
 	return beats_per_measure * beat_seconds
+
+func measure_count() -> int:
+	return ceili(duration_seconds / measure_seconds() - 0.000001)
+
+func has_clear_barline(bar: int) -> bool:
+	var boundary := bar * beats_per_measure * 2
+	for note in notes:
+		if note.tick >= boundary:
+			break
+		if note.tick + note.ticks > boundary:
+			return false
+	return true
+
+func excerpt(from_bar: int, until_bar: int):
+	var from_tick := from_bar * beats_per_measure * 2
+	var until_tick := until_bar * beats_per_measure * 2
+	var spans: Array = []
+	var first_lane := -1
+	for entry in entries:
+		var start := maxi(from_tick, entry.tick)
+		var end := mini(until_tick, entry.tick + entry.ticks)
+		if end <= start:
+			continue
+		spans.append([end - start, entry.pitch])
+		if first_lane < 0 and entry.lane >= 0:
+			first_lane = entry.lane
+	var clip = load_data({"title": title, "audio": song_audio, "melody_sample": melody_sample,
+		"meter": [beats_per_measure, beat_unit], "bpm": 60.0 / beat_seconds, "intro_beats": beats_per_measure,
+		"spans": spans, "first_lane": maxi(0, first_lane)})
+	clip.backing_at = backing_at + seconds_at_tick(from_tick)
+	clip.first_measure = first_measure + from_bar
+	return clip
 
 func rest_at(time: float) -> bool:
 	for rest in rests:

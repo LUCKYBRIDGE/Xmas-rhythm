@@ -55,7 +55,7 @@ func draw_bar(bar: int, current_tick: float, x: float, width: float) -> void:
 	var end_tick := start_tick + bar_ticks
 	var local_tick := current_tick - start_tick
 	var usable := width - 30.0
-	draw_string(UI_FONT, Vector2(x + 8.0, 24.0), "%d마디" % (bar+1), HORIZONTAL_ALIGNMENT_LEFT, -1, 17,
+	draw_string(UI_FONT, Vector2(x + 8.0, 24.0), "%d마디" % (chart.first_measure + bar + 1), HORIZONTAL_ALIGNMENT_LEFT, -1, 17,
 		GOLD if local_tick >= 0.0 and local_tick < bar_ticks else INK)
 	if local_tick >= 0.0 and local_tick < bar_ticks:
 		var position := x + 17.0 + local_tick / bar_ticks * usable

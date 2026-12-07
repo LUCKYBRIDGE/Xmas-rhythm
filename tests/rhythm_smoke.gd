@@ -6,6 +6,8 @@ const Grades = preload("res://scripts/delivery_grade.gd")
 const Progress = preload("res://scripts/song_progress.gd")
 const BeatMarks = preload("res://scripts/beat_marks.gd")
 const Track = preload("res://scripts/track_view.gd")
+const Review = preload("res://scripts/round_review.gd")
+const Records = preload("res://scripts/delivery_records.gd")
 
 var failures := 0
 
@@ -28,11 +30,13 @@ func run() -> void:
 	test_judgment_grades()
 	test_fever()
 	test_beat_marks_and_lighting()
+	test_review_sections()
+	test_local_records()
 	test_rest_and_rewind()
 	test_chart()
 	await test_scene()
 	if failures == 0:
-		print("PASS: rhythm windows, handover, release timeout, rest, replay, and scene.")
+		print("PASS: rhythm windows, handover, replay, chart excerpts, local records, and scene.")
 	quit(0 if failures == 0 else 1)
 
 func test_beat_marks_and_lighting() -> void:
@@ -63,6 +67,40 @@ func test_beat_marks_and_lighting() -> void:
 	var rebuilt := Progress.new(song)
 	rebuilt.update(results)
 	check(is_equal_approx(progress.village_mood, rebuilt.village_mood), "Rebuilding should preserve lighting at the replay point")
+
+func test_review_sections() -> void:
+	var song: Chart = Chart.load_data({"bpm":120,"intro_beats":4,"title":"excerpt","audio":"",
+		"spans":[[2,60],[6,-1],[8,62],[2,64],[6,-1],[8,65]]})
+	var grades: Dictionary = {}
+	for index in range(song.notes.size()):
+		var accuracy := float([100.0, 40.0, 70.0, 100.0][index])
+		grades[song.notes[index].id] = {"accuracy":accuracy, "reason":"late_release",
+			"id":song.notes[index].id}
+	var section := Review.suggested_section(song, grades)
+	check(section == {"from":1,"until":3,"baseline":55.0}, "The weakest adjacent bars should be offered first")
+	var excerpt: Chart = song.excerpt(section["from"], section["until"])
+	check(excerpt.first_measure == 1 and is_equal_approx(excerpt.backing_at, 4.0)
+		and is_equal_approx(excerpt.duration_seconds, 4.0), "The excerpt must keep its original bar numbers and seek in the backing track")
+	check(excerpt.notes.size() == 2 and excerpt.notes[0].lane == 1 and excerpt.notes[0].pitch == 62
+		and excerpt.rests[0].ticks == 6, "The excerpt must preserve original lanes, pitches, and rests")
+	for grade in grades.values():
+		grade["accuracy"] = 98.0
+	check(Review.suggested_section(song, grades).is_empty(), "A strong run should not require remediation")
+
+func test_local_records() -> void:
+	var path := "user://test-delivery-%d.cfg" % Time.get_ticks_usec()
+	var records := Records.new(path)
+	var first := {"accuracy":83.7, "score":1500, "delivered":11, "combo":9}
+	check(records.record("jingle", first)["saved"], "The first full run should be written locally")
+	var reloaded := Records.new(path)
+	check(reloaded.best_for("jingle") == first and reloaded.best_for("carol").is_empty(),
+		"Local records must survive reopening and stay specific to each song")
+	var current := {"accuracy":91.2, "score":1480, "delivered":13, "combo":8}
+	var report := reloaded.record("jingle", current)
+	check(report["last"] == first and report["improved"] == PackedStringArray(["accuracy", "delivered"])
+		and report["best"] == {"accuracy":91.2, "score":1500, "delivered":13, "combo":9},
+		"Each record should keep its own best and the comparison should use the most recent run")
+	DirAccess.remove_absolute(path)
 
 func test_handover() -> void:
 	var j := Judge.new(fixture())
@@ -378,8 +416,37 @@ func test_last_delivery(game) -> void:
 	check(game.state == game.Run.COMPLETE and game.result_art.visible and game.track.result_rank >= 0,
 		"Animated results should appear after the last landing is visible")
 
+func test_excerpt_scene(game) -> void:
+	game.start_round("carol")
+	game.music.stop()
+	for note in game.chart.notes:
+		var low: bool = note.tick >= 24 and note.tick < 40
+		game.judge.results[note.id] = {"accuracy":45.0 if low else 100.0, "grade":"bad" if low else "perfect",
+			"reason":"short_hold" if low else "aligned", "id":note.id}
+	game.song_progress.update(game.judge.results)
+	game.complete_round()
+	var best: Dictionary = game.records.best_for("carol").duplicate()
+	check(game.section_button.visible and game.section_button.text == "4–5마디 연습" and not best.is_empty(),
+		"The full result must expose its weaker bars and record the completed song")
+	game.section_button.pressed.emit()
+	check(game.state == game.Run.COUNT_IN and not game.music.playing and game.chart.first_measure == 3
+		and game.count_label.text == "4", "A suggested section starts with a fresh count and its original bar number")
+	for note in game.chart.notes:
+		game.judge.results[note.id] = {"accuracy":100.0,"grade":"perfect","reason":"aligned","id":note.id}
+	game.complete_round()
+	check(game.intermission_record.text.contains("45.0% → 100.0%") and game.records.best_for("carol") == best,
+		"Section results compare with the original segment without changing the full-song records")
+	game.replay_button.pressed.emit()
+	check(game.active_section.is_empty() and game.chart.first_measure == 0 and game.music.playing,
+		"The result replay should enter the full song directly through its normal count-in")
+	game.show_briefing("carol")
+	check(game.briefing_record.visible and game.briefing_record.text.contains("최고기록"),
+		"The song briefing should display previously recorded bests")
+
 func test_scene() -> void:
 	var game = load("res://main.tscn").instantiate()
+	var record_path := "user://test-rhythm-scene-%d.cfg" % Time.get_ticks_usec()
+	game.records = Records.new(record_path)
 	root.add_child(game)
 	await process_frame
 	await process_frame
@@ -418,6 +485,7 @@ func test_scene() -> void:
 	test_player_melody(game)
 	test_visible_late_input(game)
 	test_last_delivery(game)
+	test_excerpt_scene(game)
 	game.start_round("practice")
 	var deadline := Time.get_ticks_msec() + 10500
 	while game.state != game.Run.COMPLETE and Time.get_ticks_msec() < deadline:
@@ -426,3 +494,4 @@ func test_scene() -> void:
 	check(game.judge.results.size() == 4 and game.delivered == 0,"Untouched practice should have four misses and zero deliveries")
 	game.queue_free()
 	await create_timer(0.20).timeout
+	DirAccess.remove_absolute(record_path)

@@ -291,7 +291,7 @@ func draw_measure() -> void:
 	var width := 111.0 + chart.beats_per_measure * 33.0
 	var box := Rect2(center - Vector2(width * 0.5, 19.0), Vector2(width, 38.0))
 	draw_style_box(combo_style, box)
-	centered(font, box.position + Vector2(51.0, 26.0), "%d마디" % (bar + 1), 22, IVORY)
+	centered(font, box.position + Vector2(51.0, 26.0), "%d마디" % (chart.first_measure + bar + 1), 22, IVORY)
 	for i in range(chart.beats_per_measure):
 		var point := Vector2(box.position.x + 108.0 + i * 33.0, center.y)
 		var active := floori(beat) - first == i
