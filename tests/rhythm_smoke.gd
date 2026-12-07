@@ -76,7 +76,11 @@ func test_rest_and_rewind() -> void:
 func test_chart() -> void:
 	for name in ["jingle", "carol"]:
 		var song: Chart = Chart.load_song("res://assets/audio/%s.json" % name)
-		check(song.duration_seconds >= 30.0 and song.duration_seconds <= 45.0, "Carol excerpt should have planned length")
+		if name == "jingle":
+			check(song.duration_seconds > 60.0, "Jingle Bells should have more than a minute of playable notes and rests")
+		else:
+			check(song.duration_seconds >= 30.0 and song.duration_seconds <= 45.0, "Deck the Halls should retain its planned length")
+			check(song.melody_sample.is_empty(), "Existing songs should retain their recorded melody")
 		var recording := load(song.song_audio) as AudioStream
 		check(recording != null and recording.get_length() > song.intro_seconds + song.duration_seconds, "Recording should cover intro and chart")
 		for i in range(1,song.entries.size()):
@@ -86,6 +90,65 @@ func test_chart() -> void:
 		check(song.rests.size() >= 1, "The carol should include a rest")
 	var jingle: Chart = Chart.load_song("res://assets/audio/jingle.json")
 	check(jingle.title == "징글벨" and jingle.notes.back().ticks == 8, "Jingle Bells should end with a four-beat hold")
+	var tone := load(jingle.melody_sample) as AudioStream
+	check(tone != null, "Jingle Bells needs a playable instrument sample")
+	if tone != null:
+		for note in jingle.notes:
+			var ratio := pow(2.0, (note.pitch - 60) / 12.0)
+			check(tone.get_length() / ratio > note.duration() + note.press_window, "The instrument sample should cover the full note")
+
+func test_player_melody(game) -> void:
+	game.music.stop()
+	var first: Chart.Entry = game.chart.notes[0]
+	var second: Chart.Entry = game.chart.notes[1]
+	var third: Chart.Entry = game.chart.notes[2]
+	var melody = game.melody
+	game.elapsed = first.start
+	game.press_lane(1, 21)
+	check(melody.held == [null, null], "A wrong-lane press must be silent")
+	game.press_lane(0, 20)
+	check(melody.held[0] == first and melody.voices[0].playing, "A right-lane press should play the first note")
+	check(is_equal_approx(melody.voices[0].pitch_scale, pow(2.0, 4.0 / 12.0)), "The first note should sound at the chart's E pitch")
+	var full_volume: float = melody.voices[0].volume_db
+	game.judge.release(20, first.start + 0.1)
+	check(melody.held[0] == null and melody.releases[0] != null, "An early lift should end the note immediately with a short fade")
+
+	game.elapsed = second.start
+	game.press_lane(1, 22)
+	game.elapsed = third.start - 0.09
+	game.press_lane(0, 23)
+	check(melody.held == [third, second], "A new input should work while the previous lane is held")
+	check(melody.voices[0].volume_db < full_volume, "An early press should sound softer than a well-timed press")
+	melody.advance(second.finish)
+	check(melody.held == [third, null], "A prolonged hold must stop sounding at the note's boundary")
+	game.judge.advance(second.finish + second.delivery_window + 0.01)
+	game.judge.release(22, second.finish + second.delivery_window + 0.02)
+	check(melody.held[0] == third, "An expired contact must not silence an overlapping melody note")
+
+	game.pause_game()
+	check(melody.held == [null, null] and not melody.voices[0].playing and not melody.voices[1].playing, "Pausing must stop all melody voices")
+	game.start_round("jingle")
+	game.music.stop()
+	var rest: Chart.Entry = game.chart.rests[0]
+	game.elapsed = rest.start + rest.duration() * 0.5
+	game.judge.advance(game.elapsed)
+	game.press_lane(0, 24)
+	game.press_lane(1, 25)
+	check(game.melody.held == [null, null], "Rests and missed notes should never trigger the melody")
+
+func test_long_village(game) -> void:
+	var village = game.village
+	var first: Chart.Entry = game.chart.notes[0]
+	var last: Chart.Entry = game.chart.notes.back()
+	check(village.houses.has(first.id) and not village.houses.has(last.id), "A long song should build only the approaching houses")
+	village.mark_landing(first.id, "perfect")
+	village.update_time(last.finish, last.id)
+	check(village.houses.has(last.id) and not village.houses.has(first.id), "The distant houses should become available when the song reaches them")
+	village.update_time(first.finish, first.id)
+	var window: StandardMaterial3D = village.houses[first.id]["window"]
+	check(is_equal_approx(window.emission_energy_multiplier, 0.95), "A re-created house should remember its delivery grade")
+	village.reset_lights({})
+	check(window.emission_energy_multiplier < 0.95, "Rewinding should clear the delivery grades being replayed")
 
 func test_scene() -> void:
 	var game = load("res://main.tscn").instantiate()
@@ -113,6 +176,8 @@ func test_scene() -> void:
 	check(game.judge.contacts.is_empty(),"Resuming must clear canceled touches")
 	game.next_button.pressed.emit()
 	check(game.round_id == "jingle" and game.chart.title == "징글벨", "Practice continuation should open Jingle Bells")
+	test_long_village(game)
+	test_player_melody(game)
 	game.start_round("practice")
 	var deadline := Time.get_ticks_msec() + 10500
 	while game.state != game.Run.COMPLETE and Time.get_ticks_msec() < deadline:

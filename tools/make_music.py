@@ -33,7 +33,26 @@ CAROL = REFRAIN + REFRAIN[:3] + [[(2, 60), (2, 59), (2, 60), (2, REST)]] + [
 PRACTICE = [[(8, 60)], [(1, 64), (1, 67), (2, REST), (4, 65)]]
 CAROL_CHORDS = [0, 0, 5, 0, 0, 0, 5, 0, 5, 0, 7, 7, 0, 0, 5, 7, 0]
 
-# The well-known chorus of J. Pierpont's Jingle Bells, arranged in C.
+# The traditional melody of J. Pierpont's Jingle Bells, arranged in C.
+JINGLE_VOICE = "jingle-tone"
+JINGLE_VERSE = [
+    [(2, 55), (2, 64), (2, 62), (2, 60)],
+    [(6, 55), (1, 55), (1, 55)],
+    [(2, 55), (2, 64), (2, 62), (2, 60)],
+    [(6, 57), (2, REST)],
+    [(2, 69), (2, 65), (2, 64), (2, 62)],
+    [(6, 59), (1, REST), (1, 59)],
+    [(2, 67), (2, 67), (2, 65), (2, 62)],
+    [(6, 64), (1, REST), (1, 55)],
+    [(2, 55), (2, 64), (2, 62), (2, 60)],
+    [(6, 55), (1, REST), (1, 55)],
+    [(2, 55), (2, 64), (2, 62), (2, 60)],
+    [(6, 57), (1, REST), (1, 57)],
+    [(2, 69), (2, 65), (2, 64), (2, 62)],
+    [(2, 67), (2, 67), (2, 67), (2, 67)],
+    [(2, 69), (2, 67), (2, 65), (2, 62)],
+    [(6, 60), (2, REST)],
+]
 JINGLE_PHRASE = [
     [(2, 64), (2, 64), (4, 64)],
     [(2, 64), (2, 64), (4, 64)],
@@ -42,14 +61,18 @@ JINGLE_PHRASE = [
     [(2, 65), (2, 65), (3, 65), (1, 65)],
     [(2, 65), (2, 64), (2, 64), (1, 64), (1, 64)],
 ]
-JINGLE = JINGLE_PHRASE + [
+JINGLE_ENDING = [(2, 67), (2, 67), (2, 65), (2, 62)]
+JINGLE_OPENING = JINGLE_PHRASE + [JINGLE_ENDING, [(4, 60), (4, REST)]]
+JINGLE_CHORUS = JINGLE_PHRASE + [
     [(2, 64), (2, 62), (2, 62), (2, 64)],
     [(4, 62), (4, 67)],
-] + JINGLE_PHRASE + [
-    [(2, 67), (2, 67), (2, 65), (2, 62)],
-    [(8, 60)],
-]
-JINGLE_CHORDS = [0, 0, 0, 0, 5, 0, 7, 7, 0, 0, 0, 0, 5, 0, 7, 0]
+] + JINGLE_PHRASE + [JINGLE_ENDING, [(8, 60)]]
+JINGLE = JINGLE_OPENING + JINGLE_VERSE + JINGLE_CHORUS
+JINGLE_CLOSING_CHORDS = [0, 0, 0, 0, 5, 0, 7, 0]
+JINGLE_CHORDS = (
+    JINGLE_CLOSING_CHORDS + [0, 0, 0, 5, 2, 7, 7, 0, 0, 0, 0, 5, 2, 0, 7, 0]
+    + [0, 0, 0, 0, 5, 0, 7, 7] + JINGLE_CLOSING_CHORDS
+)
 
 
 def synth(out, onset, length, midi, level, color, pan=0.0):
@@ -68,6 +91,13 @@ def synth(out, onset, length, midi, level, color, pan=0.0):
             + 0.13 * np.exp(-10 * t) * np.sin(3.0 * phase)
             + 0.09 * np.exp(-15 * t) * np.sin(4.07 * phase)
         ) * np.exp(-0.54 * t)
+    elif color == "lead":
+        tone = (
+            (0.53 + 0.30 * np.exp(-2.6 * t)) * np.sin(phase)
+            + (0.12 + 0.20 * np.exp(-7 * t)) * np.sin(2 * phase)
+            + 0.13 * np.exp(-12 * t) * np.sin(3 * phase)
+            + 0.08 * np.exp(-20 * t) * np.sin(4.07 * phase)
+        )
     elif color == "jingle":
         tone = (np.sin(2.31 * phase) + .38 * np.sin(3.43 * phase)) * np.exp(-33 * t)
     elif color == "bass":
@@ -89,8 +119,9 @@ def write_audio(name, audio):
         subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(wav), "-c:a", "libvorbis",
                         "-q:a", "5", str(OUT / f"{name}.ogg")], check=True)
 
-def build(name, title, bpm, measures, chords):
+def build(name, title, bpm, measures, chords, *, melody_sample=None):
     assert all(sum(length for length, _ in m) == 8 for m in measures)
+    assert len(measures) == len(chords)
     beat = 60.0 / bpm
     intro = 4
     audio = np.zeros((round((intro + 4*len(measures) + 2.5) * beat * RATE), 2))
@@ -99,30 +130,42 @@ def build(name, title, bpm, measures, chords):
     accompanied = name != "practice"
     for bar, measure in enumerate(measures):
         start = (intro + bar*4) * beat
-        cursor = start
-        for length, pitch in measure:
-            span = length * beat * .5
-            if pitch >= 0:
-                synth(audio, cursor, span, pitch, .50, "bell", .06)
-                if accompanied:
-                    synth(audio, cursor + .023, span*.76, pitch+12, .062, "bell", -.32)
-            cursor += span
+        if melody_sample is None:
+            cursor = start
+            for length, pitch in measure:
+                span = length * beat * .5
+                if pitch >= 0:
+                    synth(audio, cursor, span, pitch, .50, "bell", .06)
+                    if accompanied:
+                        synth(audio, cursor + .023, span*.76, pitch+12, .062, "bell", -.32)
+                cursor += span
         root = chords[bar]
+        sleigh_level = .054 if bar >= len(JINGLE_OPENING) + len(JINGLE_VERSE) else .036
         for j in range(4):
             onset = start + j*beat
             synth(audio, onset, .16, 79 if j == 0 else 75, .10 if accompanied else .18, "tick")
             if accompanied:
                 synth(audio, onset, beat*.91, 43 + root if j % 2 else 36 + root, .19, "bass", -.24)
-                synth(audio, onset + beat*.20, beat*.65, 60 + root + [0,4,7,4][j], .084, "bell", .42)
-            if name == "jingle":
-                synth(audio, onset + beat*.50, .14, 84, .041, "jingle", -.16 if j%2 else .16)
+                third = 3 if melody_sample and root == 2 else 4
+                arpeggio = [0, third, 7, third][j]
+                synth(audio, onset + beat*.20, beat*.65, 60 + root + arpeggio, .084, "bell", .42)
+            if melody_sample:
+                synth(audio, onset + beat*.50, .14, 84, sleigh_level, "jingle", -.16 if j % 2 else .16)
     # A quiet stereo tail, kept out of the attack.
     delay = round(.105 * RATE)
     audio[delay:, :] += audio[:-delay, ::-1] * .10
     write_audio(name, audio * (.78 / max(.78, np.max(np.abs(audio)))))
     chart = {"title": title, "audio": f"res://assets/audio/{name}.ogg", "bpm": bpm,
              "intro_beats": intro, "spans": [event for bar in measures for event in bar]}
+    if melody_sample:
+        chart["melody_sample"] = f"res://assets/audio/{melody_sample}.ogg"
     (OUT / f"{name}.json").write_text(json.dumps(chart, ensure_ascii=False, indent=2) + "\n")
+
+def build_jingle():
+    voice = np.zeros((round(4.5 * RATE), 2))
+    synth(voice, 0, 4.5, 60, .9, "lead")
+    write_audio(JINGLE_VOICE, voice)
+    build("jingle", "징글벨", 112, JINGLE, JINGLE_CHORDS, melody_sample=JINGLE_VOICE)
 
 def effects():
     for name, pitches, duration, level in [
@@ -138,6 +181,6 @@ def effects():
 
 if __name__ == "__main__":
     build("practice", "첫 배달 연습", 92, PRACTICE, [0,0])
-    build("jingle", "징글벨", 112, JINGLE, JINGLE_CHORDS)
+    build_jingle()
     build("carol", "아름답게 장식하세", 108, CAROL, CAROL_CHORDS)
     effects()

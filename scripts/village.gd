@@ -3,8 +3,11 @@ extends Node3D
 const Chart = preload("res://scripts/rhythm_chart.gd")
 const TRAVEL_PER_BEAT := 2.65
 const DELIVERY_DEPTH := 0.55
+const NEAR_LIMIT := 7.3
+const FAR_LIMIT := -49.0
 
 var houses: Dictionary = {}
+var landing_grades: Dictionary = {}
 var trees: Array[Node3D] = []
 var camera: Camera3D
 var chart: Chart
@@ -74,10 +77,9 @@ func configure(song: Chart) -> void:
 		remove_child(house["node"])
 		house["node"].queue_free()
 	houses.clear()
+	landing_grades.clear()
 	last_target = -1
 	current_target = -1
-	for note in chart.notes:
-		houses[note.id] = make_house(note)
 	update_time(-chart.intro_seconds, -1)
 
 func update_time(seconds: float, target_id: int) -> void:
@@ -87,13 +89,25 @@ func update_time(seconds: float, target_id: int) -> void:
 
 	if chart == null:
 		return
-	for note in chart.notes:
-		var house: Dictionary = houses[note.id]
-		var ahead := (note.finish - seconds) / chart.beat_seconds
-		var distance := DELIVERY_DEPTH - ahead * TRAVEL_PER_BEAT
-		var building: Node3D = house["node"]
-		building.position.z = distance
-		building.visible = distance > -49.0 and distance < 7.3
+	var first := first_house_after(seconds + (DELIVERY_DEPTH - NEAR_LIMIT) / TRAVEL_PER_BEAT * chart.beat_seconds)
+	var farthest := seconds + (DELIVERY_DEPTH - FAR_LIMIT) / TRAVEL_PER_BEAT * chart.beat_seconds
+	var visible_houses: Dictionary = {}
+	for index in range(first, chart.notes.size()):
+		var note := chart.notes[index]
+		if note.finish >= farthest:
+			break
+		if not houses.has(note.id):
+			houses[note.id] = make_house(note)
+			refresh_house(note.id)
+		var building: Node3D = houses[note.id]["node"]
+		building.position.z = DELIVERY_DEPTH - (note.finish - seconds) / chart.beat_seconds * TRAVEL_PER_BEAT
+		visible_houses[note.id] = true
+	for id in houses.keys():
+		if not visible_houses.has(id):
+			var building: Node3D = houses[id]["node"]
+			remove_child(building)
+			building.queue_free()
+			houses.erase(id)
 
 	if target_id != current_target:
 		last_target = current_target
@@ -101,11 +115,23 @@ func update_time(seconds: float, target_id: int) -> void:
 		refresh_house(last_target)
 		refresh_house(current_target)
 
+func first_house_after(time: float) -> int:
+	var low := 0
+	var high := chart.notes.size()
+	while low < high:
+		@warning_ignore("integer_division")
+		var middle := (low + high) / 2
+		if chart.notes[middle].finish <= time:
+			low = middle + 1
+		else:
+			high = middle
+	return low
+
 func refresh_house(id: int) -> void:
 	if not houses.has(id):
 		return
 	var house: Dictionary = houses[id]
-	var grade: String = house["grade"]
+	var grade: String = landing_grades.get(id, "")
 	var light: StandardMaterial3D = house["window"]
 	if grade == "perfect":
 		light.albedo_color = Color("#ffe4a0")
@@ -122,15 +148,16 @@ func refresh_house(id: int) -> void:
 	house["rim"].visible = grade.is_empty() and id == current_target
 
 func mark_landing(id: int, grade: String) -> void:
-	if houses.has(id):
-		houses[id]["grade"] = grade
-		refresh_house(id)
+	landing_grades[id] = grade
+	refresh_house(id)
 
 func reset_lights(result_history: Dictionary) -> void:
 	current_target = -1
 	last_target = -1
+	landing_grades.clear()
+	for id in result_history:
+		landing_grades[id] = result_history[id]["grade"]
 	for id in houses:
-		houses[id]["grade"] = result_history[id]["grade"] if result_history.has(id) else ""
 		refresh_house(id)
 
 func target_point(id: int, grade: String, drawing_size: Vector2) -> Vector2:
@@ -220,7 +247,7 @@ func make_house(note: Chart.Entry) -> Dictionary:
 	ground_node.scale = Vector3(width * 0.73, 1.0, depth * 0.81 + 0.25)
 	box(home, Vector3(0, 0.040, front + 0.27), Vector3(0.53, 0.075, 0.55), snow_material)
 	home.visible = false
-	return {"node": home, "chimney": landing, "snow_point": snow_point, "window": window, "rim": rim, "grade": ""}
+	return {"node": home, "chimney": landing, "snow_point": snow_point, "window": window, "rim": rim}
 
 func gable(parent: Node3D, width: float, height: float, ridge: float, front: float, surface: Material) -> void:
 	var mesh_builder := SurfaceTool.new()

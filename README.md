@@ -6,7 +6,7 @@
 
 1. Godot 4에서 루트의 **project.godot**를 엽니다.
 2. **F6**으로 메인 장면 또는 **F5**로 프로젝트를 실행합니다.
-3. **징글벨 연주**는 약 34초 분량의 후렴입니다. **첫 배달 연습**은 8박자, **아름답게 장식하세**는 약 38초입니다.
+3. **징글벨 연주**는 약 1분 26초입니다. 짧은 후렴으로 시작해 1절과 마지막 후렴을 연주합니다. **첫 배달 연습**은 8박자, **아름답게 장식하세**는 약 38초입니다.
 
 | 조작 | 입력 |
 | --- | --- |
@@ -15,6 +15,8 @@
 | 일시정지 · 이어 연주 | 화면 위 **Ⅱ** 버튼 또는 **Esc** |
 
 좌우 레인은 각각 판정합니다. 너무 늦게 떼면 시간이 끝난 음의 선물은 눈밭에 한 번만 떨어지고, 다른 레인의 입력은 이어집니다. 앱 전환이나 일시정지 후에는 해당 마디를 한 마디 예고 뒤 다시 연주합니다.
+
+징글벨에서는 반주 위에 직접 멜로디를 연주합니다. 맞는 레인의 음표를 누르면 해당 음이 울리고 손을 떼면 멈춥니다. 조금 일찍 또는 늦게 누른 음은 작게 들립니다. 쉼표나 놓친 음에서는 반주만 흐르고, 길게 누르고 있어도 음표 끝에서 소리가 멈춥니다.
 
 ## 개발과 확인
 
@@ -31,7 +33,7 @@ godot --headless --script res://tests/rhythm_smoke.gd
 
 ## 에셋
 
-- **음악** — 〈징글벨〉은 J. 피어폰트의 19세기 곡을 바탕으로 후렴을 편곡했습니다. [미국 의회도서관의 악보 기록](https://www.loc.gov/collections/american-sheet-music-1820-to-1860/articles-and-essays/greatest-hits-1820-60-variety-music-cavalcade/1850-to-1860/)
+- **음악** — 〈징글벨〉의 전통 멜로디를 바탕으로 게임용 반주와 연주용 종소리를 합성했습니다. [미국 의회도서관의 악보 기록](https://www.loc.gov/collections/american-sheet-music-1820-to-1860/articles-and-essays/greatest-hits-1820-60-variety-music-cavalcade/1850-to-1860/)
 - **음악** — 전통 웨일스 곡 *Nos Galan*의 멜로디를 바탕으로 이 게임의 〈아름답게 장식하세〉 음원과 음표 길이를 만들었습니다. [전통 멜로디 참고](https://abcnotation.com/tunePage?a=trillian.mit.edu/~jc/music/abc/mirror/granis.net/rlwalker/abc/deckthehalls/0000) · 프로젝트 음원은 도구로 직접 합성했습니다. 재생성은 Python, NumPy, FFmpeg가 설치된 환경에서 `python tools/make_music.py`를 실행합니다.
 - **그림** — 프로젝트의 도안을 참고해 제작한 눈 덮인 밤 배경과 산타 썰매 스프라이트를 사용했습니다.
 - **글꼴** — Noto Sans CJK KR을 서브셋으로 만든 Snowfield UI와 Noto Music을 사용합니다. [OFL 1.1](assets/fonts/OFL.txt)

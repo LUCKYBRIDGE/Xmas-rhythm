@@ -4,6 +4,7 @@ const Chart = preload("res://scripts/rhythm_chart.gd")
 const Judge = preload("res://scripts/rhythm_judge.gd")
 const Track = preload("res://scripts/track_view.gd")
 const Village = preload("res://scripts/village.gd")
+const Melody = preload("res://scripts/player_melody.gd")
 
 const UI_FONT = preload("res://assets/fonts/village-ui.otf")
 const SKY = preload("res://assets/art/winter-sky.webp")
@@ -27,6 +28,7 @@ var sky: TextureRect
 var santa: TextureRect
 var santa_material: ShaderMaterial
 var music: AudioStreamPlayer
+var melody: Melody
 var sounds: Array[AudioStreamPlayer] = []
 var next_player := 0
 var sfx: Dictionary = {}
@@ -108,6 +110,8 @@ func _ready() -> void:
 	music = AudioStreamPlayer.new()
 	music.volume_db = -3.0
 	add_child(music)
+	melody = Melody.new()
+	add_child(melody)
 	for i in range(8):
 		var player := AudioStreamPlayer.new()
 		add_child(player)
@@ -154,7 +158,7 @@ func build_interface() -> void:
 	var home := panel_body(menu)
 	var headline := label("산타의 선물 박자", 49, CREAM, true)
 	home.add_child(headline)
-	var intro := label("박자에 맞춰 누르고, 음이 끝날 때 손을 떼요.\n눈 내리는 마을에 선물을 배달해요.", 25, MUTED, true)
+	var intro := label("음표가 선에 닿을 때 누르고, 음이 끝날 때 떼요.\n음표를 눌러 징글벨을 연주해요.", 25, MUTED, true)
 	home.add_child(intro)
 	home.add_child(spacer(9))
 	var play_button := button("징글벨 연주", true)
@@ -191,6 +195,7 @@ func build_interface() -> void:
 func load_round(which: String) -> void:
 	round_id = which
 	chart = Chart.load_song("res://assets/audio/%s.json" % which)
+	melody.sample = load(chart.melody_sample) if not chart.melody_sample.is_empty() else null
 	judge = Judge.new(chart)
 	judge.resolved.connect(on_resolved)
 	track.chart = chart
@@ -294,6 +299,7 @@ func resume_game() -> void:
 
 func complete_round() -> void:
 	state = Run.COMPLETE
+	melody.stop()
 	music.stop()
 	count_label.hide()
 	pause_button.hide()
@@ -342,6 +348,7 @@ func _process(delta: float) -> void:
 			track.time = elapsed
 			track.update_effects(delta)
 			judge.advance(elapsed)
+			melody.advance(elapsed)
 			run_delivery_queue()
 			var next := find_target()
 			track.next_note_id = next
@@ -351,7 +358,8 @@ func _process(delta: float) -> void:
 				if gift["grade"] in ["near","perfect"]:
 					delivered += 1
 					tally.text = "%s    배달 %d" % [chart.title, delivered]
-				play_effect("snow" if gift["grade"] == "bad" else gift["grade"], -2.0)
+				var volume := -2.0 if melody.sample == null else -20.0
+				play_effect("snow" if gift["grade"] == "bad" else gift["grade"], volume)
 			count_label.text = str(ceili(-elapsed / chart.beat_seconds)) if elapsed < -0.04 else ""
 			if elapsed >= chart.duration_seconds + 1.02 and judge.results.size() == chart.notes.size():
 				complete_round()
@@ -386,8 +394,9 @@ func find_target() -> int:
 	return note.id if note.start - elapsed <= chart.beat_seconds * 1.65 else -1
 
 func on_resolved(result: Dictionary) -> void:
+	melody.release(result["lane"], result["id"])
 	queued.append(result)
-	if result["grade"] in ["perfect","near"]:
+	if melody.sample == null and result["grade"] in ["perfect","near"]:
 		play_effect("release", -10.0)
 
 func run_delivery_queue() -> void:
@@ -404,6 +413,7 @@ func run_delivery_queue() -> void:
 
 func stop_audio() -> void:
 	music.stop()
+	melody.stop()
 	for player in sounds:
 		player.stop()
 
@@ -458,10 +468,15 @@ func press_at(where: Vector2, contact: int) -> void:
 	get_viewport().set_input_as_handled()
 
 func press_lane(lane: int, contact: int) -> void:
-	var accepted := judge.press(lane,contact,reading())
+	var at := reading()
+	var accepted := judge.press(lane,contact,at)
 	track.touch(lane,accepted)
 	if accepted:
-		play_effect("tap", -13.0)
+		if melody.sample == null:
+			play_effect("tap", -13.0)
+		else:
+			var note: Chart.Entry = chart.entries[judge.contacts[contact]]
+			melody.play(note, at)
 
 func _notification(what: int) -> void:
 	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_APPLICATION_PAUSED] and is_node_ready():

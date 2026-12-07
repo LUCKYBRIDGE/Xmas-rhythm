@@ -4,6 +4,7 @@ class Entry:
 	var id: int
 	var tick: int
 	var ticks: int
+	var pitch: int
 	var lane: int
 	var start: float
 	var finish: float
@@ -22,6 +23,7 @@ var duration_seconds: float
 var intro_seconds: float
 var title: String
 var song_audio: String
+var melody_sample: String
 
 static func load_song(path: String):
 	var source := FileAccess.get_file_as_string(path)
@@ -33,6 +35,7 @@ static func load_data(data: Dictionary):
 	var chart = new()
 	chart.title = data["title"]
 	chart.song_audio = data["audio"]
+	chart.melody_sample = data.get("melody_sample", "")
 	chart.beat_seconds = 60.0 / float(data["bpm"])
 	chart.intro_seconds = float(data["intro_beats"]) * chart.beat_seconds
 	var tick := 0
@@ -43,7 +46,8 @@ static func load_data(data: Dictionary):
 		entry.id = chart.entries.size()
 		entry.tick = tick
 		entry.ticks = int(span[0])
-		entry.lane = -1 if int(span[1]) < 0 else lane
+		entry.pitch = int(span[1])
+		entry.lane = -1 if entry.pitch < 0 else lane
 		assert(entry.ticks > 0)
 		tick += entry.ticks
 		entry.start = chart.seconds_at_tick(entry.tick)
