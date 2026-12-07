@@ -30,8 +30,7 @@ func press(lane: int, contact: int, time: float) -> bool:
 		var offset := time - note.start
 		if offset < -0.150 - EPSILON:
 			break
-		if not results.has(note.id) and offset >= -note.press_window - EPSILON \
-				and offset <= note.late_press_window + EPSILON and absf(offset) < distance - EPSILON:
+		if not results.has(note.id) and in_press_window(note, time) and absf(offset) < distance - EPSILON:
 			chosen = note
 			distance = absf(offset)
 
@@ -39,8 +38,29 @@ func press(lane: int, contact: int, time: float) -> bool:
 		return false
 
 	contacts[contact] = chosen.id
-	active[lane] = {"id": chosen.id, "pressed": time}
+	active[lane] = {"id": chosen.id, "pressed": time,
+		"release_at": minf(chosen.silence_at, maxf(chosen.finish, time + chosen.rescue_hold()))}
 	return true
+
+func in_press_window(note: Chart.Entry, time: float) -> bool:
+	var offset := time - note.start
+	return offset >= -note.press_window - EPSILON and offset <= note.late_press_window + EPSILON
+
+func awaits_input(note: Chart.Entry, time: float) -> bool:
+	return note.lane >= 0 and not results.has(note.id) and not active.has(note.lane) \
+		and in_press_window(note, time) and not chart.rest_at(time)
+
+func lane_focus(lane: int, time: float) -> Chart.Entry:
+	if active.has(lane):
+		return chart.entries[active[lane]["id"]]
+	var track: Array = chart.lanes[lane]
+	for i in range(candidates[lane], track.size()):
+		var note: Chart.Entry = track[i]
+		if note.start > time + chart.beat_seconds * 1.1:
+			break
+		if not results.has(note.id) and time <= note.start + note.late_press_window + EPSILON:
+			return note
+	return null
 
 func release(contact: int, time: float) -> void:
 	if not contacts.has(contact):
@@ -53,8 +73,9 @@ func release(contact: int, time: float) -> void:
 
 	var note: Chart.Entry = chart.entries[id]
 	var pressed: float = active[note.lane]["pressed"]
-	if time > note.finish + note.delivery_window + EPSILON:
-		late(note, pressed)
+	var release_at: float = active[note.lane]["release_at"]
+	if time > release_at + note.delivery_window + EPSILON:
+		late(note, pressed, release_at)
 		return
 
 	var start_error := pressed - note.start
@@ -73,7 +94,7 @@ func release(contact: int, time: float) -> void:
 	else:
 		var needed_hold := clampf((note.finish - pressed) * 0.60, 0.035, 0.095)
 		var recovered := start_error > note.delivery_window + EPSILON \
-			and absf(end_error) <= note.delivery_window + EPSILON and time - pressed >= needed_hold
+			and absf(time - release_at) <= note.delivery_window + EPSILON and time - pressed >= needed_hold
 		if recovered:
 			grade = "okay"
 
@@ -101,8 +122,9 @@ func advance(time: float) -> void:
 		if active.has(lane):
 			var holding: Dictionary = active[lane]
 			var note: Chart.Entry = chart.entries[holding["id"]]
-			if time > note.finish + note.delivery_window + EPSILON:
-				late(note, holding["pressed"])
+			var release_at: float = holding["release_at"]
+			if time > release_at + note.delivery_window + EPSILON:
+				late(note, holding["pressed"], release_at)
 
 		var track: Array = chart.lanes[lane]
 		while candidates[lane] < track.size():
@@ -130,8 +152,8 @@ func rewind(time: float) -> void:
 func is_holding(note: Chart.Entry) -> bool:
 	return active.has(note.lane) and active[note.lane]["id"] == note.id
 
-func late(note: Chart.Entry, pressed: float) -> void:
-	var deadline := note.finish + note.delivery_window
+func late(note: Chart.Entry, pressed: float, release_at: float) -> void:
+	var deadline := release_at + note.delivery_window
 	finish(note, "bad", "late_release", deadline, {"start": pressed - note.start})
 
 func finish(note: Chart.Entry, grade: String, reason: String, at: float, errors: Dictionary = {}) -> void:

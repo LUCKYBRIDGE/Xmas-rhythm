@@ -74,7 +74,6 @@ var count_label: Label
 var pause_button: Button
 var vibration_button: Button
 var score_button: Button
-var tally: Label
 var delivery_tally: Label
 
 func _ready() -> void:
@@ -126,7 +125,7 @@ func _ready() -> void:
 	add_child(track)
 	track.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	score = Score.new()
-	score.position = Vector2(32, 118)
+	score.position = Vector2(32, 197)
 	score.size = Vector2(656, 132)
 	add_child(score)
 	score.hide()
@@ -158,13 +157,9 @@ func build_interface() -> void:
 	title_label.size = Vector2(500,49)
 	add_child(title_label)
 
-	tally = label("", 34, GOLD)
-	tally.position = Vector2(33, 65)
-	tally.size = Vector2(188, 51)
-	add_child(tally)
 	delivery_tally = label("", 18, MUTED)
-	delivery_tally.position = Vector2(230, 82)
-	delivery_tally.size = Vector2(105, 27)
+	delivery_tally.position = Vector2(35, 79)
+	delivery_tally.size = Vector2(220, 27)
 	add_child(delivery_tally)
 
 	pause_button = button("Ⅱ", false)
@@ -286,7 +281,6 @@ func show_menu() -> void:
 	menu.show()
 	intermission.hide()
 	title_label.hide()
-	tally.hide()
 	delivery_tally.hide()
 	pause_button.hide()
 	count_label.hide()
@@ -300,7 +294,6 @@ func show_play() -> void:
 	menu.hide()
 	intermission.hide()
 	title_label.show()
-	tally.show()
 	delivery_tally.show()
 	pause_button.show()
 	count_label.show()
@@ -335,7 +328,8 @@ func restart_point(at: float) -> float:
 	for note in chart.notes:
 		if note.start >= from:
 			break
-		if note.finish > from + 0.0001 or (not judge.results.has(note.id) and note.finish + note.delivery_window >= from):
+		var deadline := maxf(note.finish, note.start + note.late_press_window + note.rescue_hold()) + note.delivery_window
+		if note.finish > from + 0.0001 or (not judge.results.has(note.id) and deadline >= from):
 			return floorf(note.start / measure) * measure
 	return from
 
@@ -398,7 +392,6 @@ func grade_summary() -> String:
 	return "   ".join(items.slice(0, 3)) + "\n" + "   ".join(items.slice(3))
 
 func update_tally() -> void:
-	tally.text = "%d점" % song_progress.score
 	delivery_tally.text = "배달 %d" % delivered
 
 func hint_for_next_round() -> String:
@@ -443,7 +436,6 @@ func _process(delta: float) -> void:
 			melody.advance(elapsed)
 			run_delivery_queue()
 			var next := find_target()
-			track.next_note_id = next
 			village.update_time(minf(elapsed, chart.duration_seconds + 0.52), next)
 			for gift in track.advance_gifts():
 				village.mark_landing(gift["id"], gift["grade"], gift["fever"])
@@ -466,10 +458,12 @@ func _process(delta: float) -> void:
 func animate_flight(delta: float) -> void:
 	var coast := 1.0 if state != Run.MENU else 0.72
 	score_layout = move_toward(score_layout, float(score.visible), delta * 5.0)
+	var flight_height := 116.0 if state == Run.MENU else 162.0
+	var sleigh_size := 1.0 if state == Run.MENU else 0.88
 	santa.position = Vector2(223.5 + sin(ambient*1.35)*5.5*coast,
-		116.0 + score_layout * 82.0 + (sin(ambient*2.85)*5.8 + sin(ambient*4.2)*1.5)*coast)
+		flight_height + score_layout * 101.0 + (sin(ambient*2.85)*5.8 + sin(ambient*4.2)*1.5)*coast)
 	santa.rotation = sin(ambient*1.72) * 0.036 * coast
-	santa.scale = Vector2.ONE * (1.0 - score_layout * 0.30 + sin(ambient*2.45)*0.012)
+	santa.scale = Vector2.ONE * (sleigh_size - score_layout * 0.23 + sin(ambient*2.45)*0.012)
 	santa_material.set_shader_parameter("stride",ambient)
 	santa_material.set_shader_parameter("upgrade", 0.0 if state == Run.MENU else float(song_progress.sleigh_tier))
 	santa_material.set_shader_parameter("fever", state == Run.PLAYING and song_progress.fever_active(elapsed))
@@ -498,7 +492,6 @@ func on_resolved(result: Dictionary) -> void:
 	melody.release(result["lane"], result["id"])
 	queued.append(result)
 	song_progress.update(judge.results)
-	update_tally()
 	var grade: String = result["grade"]
 	if grade != "miss":
 		track.show_judgment(result)
@@ -561,9 +554,6 @@ func update_beat_vibration(at: float) -> void:
 func vibrate_beat() -> void:
 	if vibration_enabled and Time.get_ticks_msec() >= touch_vibration_until:
 		Input.vibrate_handheld(BEAT_VIBRATION_MS, 0.28)
-
-func vibrate_touch() -> void:
-	vibrate_feedback(TOUCH_VIBRATION_MS, 0.76)
 
 func vibrate_feedback(duration: int, strength: float) -> void:
 	if vibration_enabled:
@@ -629,18 +619,17 @@ func press_pad(pad: int, contact: int) -> void:
 	var at := reading()
 	pad_contacts[contact] = pad
 	track.pad_down[pad] += 1
-	vibrate_touch()
-	if pad == Track.REST_PAD:
-		track.touch(pad, chart.rest_at(at))
-		return
-	var accepted := judge.press(pad, contact, at)
+	var accepted := chart.rest_at(at) if pad == Track.REST_PAD else judge.press(pad, contact, at)
 	track.touch(pad, accepted)
-	if accepted:
-		if melody.sample == null:
-			play_effect("tap", -13.0)
-		else:
-			var note: Chart.Entry = chart.entries[judge.contacts[contact]]
-			melody.play(note, at)
+	vibrate_feedback(TOUCH_VIBRATION_MS if accepted else 12, 0.80 if accepted else 0.23)
+	if not accepted or pad == Track.REST_PAD:
+		return
+	var note: Chart.Entry = chart.entries[judge.contacts[contact]]
+	if melody.sample == null:
+		play_effect("tap", -9.5)
+	else:
+		melody.play(note, at, judge.active[pad]["release_at"])
+		play_effect("tap", -15.0, pow(2.0, (note.pitch - 64) / 12.0))
 
 func end_contact(contact: int, canceled := false) -> void:
 	if not pad_contacts.has(contact):

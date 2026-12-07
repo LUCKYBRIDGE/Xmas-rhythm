@@ -7,6 +7,7 @@ const SAMPLE_PITCH := 60
 var sample: AudioStream
 var voices: Array[AudioStreamPlayer] = []
 var held: Array[Chart.Entry] = [null, null]
+var release_times: Array[float] = [0.0, 0.0]
 var releases: Array[Tween] = [null, null]
 
 func _ready() -> void:
@@ -15,10 +16,11 @@ func _ready() -> void:
 		add_child(voice)
 		voices.append(voice)
 
-func play(note: Chart.Entry, at: float) -> void:
+func play(note: Chart.Entry, at: float, release_at: float) -> void:
 	var lane := note.lane
 	stop_voice(lane)
 	held[lane] = note
+	release_times[lane] = release_at
 	var voice := voices[lane]
 	voice.stream = sample
 	voice.pitch_scale = pow(2.0, (note.pitch - SAMPLE_PITCH) / 12.0)
@@ -26,7 +28,7 @@ func play(note: Chart.Entry, at: float) -> void:
 	var error := absf(at - note.start)
 	var tolerance := note.press_window if at < note.start else note.late_press_window
 	var softness := clampf(inverse_lerp(full_volume_window, tolerance, error), 0.0, 1.0)
-	voice.volume_db = lerpf(-5.0, -13.0, softness)
+	voice.volume_db = lerpf(-4.0, -10.0, softness)
 	voice.play()
 
 func release(lane: int, id: int) -> void:
@@ -42,7 +44,7 @@ func release(lane: int, id: int) -> void:
 func advance(at: float) -> void:
 	for lane in range(2):
 		var note := held[lane]
-		if note != null and at >= note.finish:
+		if note != null and at >= release_times[lane]:
 			release(lane, note.id)
 
 func stop() -> void:

@@ -11,9 +11,13 @@ class Entry:
 	var delivery_window: float
 	var press_window: float
 	var late_press_window: float
+	var silence_at := INF
 
 	func duration() -> float:
 		return finish - start
+
+	func rescue_hold() -> float:
+		return minf(0.085, duration() * 0.45)
 
 var entries: Array[Entry] = []
 var notes: Array[Entry] = []
@@ -55,7 +59,7 @@ static func load_data(data: Dictionary):
 		entry.finish = chart.seconds_at_tick(tick)
 		entry.delivery_window = minf(0.100, entry.duration() * 0.4)
 		entry.press_window = minf(0.150, entry.duration() * 0.6)
-		entry.late_press_window = minf(0.230, entry.duration() * 0.78)
+		entry.late_press_window = clampf(entry.duration() * 0.64, 0.360, 0.460)
 		chart.entries.append(entry)
 		if entry.lane == -1:
 			chart.rests.append(entry)
@@ -70,8 +74,21 @@ static func load_data(data: Dictionary):
 			var following: Entry = track[i + 1]
 			var separation := (following.start - preceding.start) * 0.5
 			preceding.press_window = minf(preceding.press_window, separation)
-			preceding.late_press_window = minf(preceding.late_press_window, separation)
 			following.press_window = minf(following.press_window, separation)
+			var gap := following.start - preceding.start
+			var recovery_room := gap - preceding.rescue_hold() - preceding.delivery_window - 0.008
+			preceding.late_press_window = minf(preceding.late_press_window,
+				maxf(0.0, minf(recovery_room, gap - following.press_window)))
+
+	var next_rest := INF
+	for i in range(chart.entries.size() - 1, -1, -1):
+		var entry: Entry = chart.entries[i]
+		if entry.lane == -1:
+			next_rest = entry.start
+		else:
+			entry.silence_at = next_rest
+			var rest_room := maxf(0.0, next_rest - entry.start - minf(0.040, entry.rescue_hold()))
+			entry.late_press_window = minf(entry.late_press_window, rest_room)
 
 	chart.duration_seconds = chart.seconds_at_tick(tick)
 	return chart

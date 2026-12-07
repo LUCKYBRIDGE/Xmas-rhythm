@@ -59,7 +59,7 @@ func test_windows() -> void:
 	check(j.results[1]["grade"] == "bad" and j.results[1]["reason"] == "short_hold", "50ms input must not succeed on a 250ms note")
 	check(is_equal_approx(j.results[1]["at"], 2.25), "Early failure effect waits for the chart end")
 	var missed := Judge.new(fixture())
-	missed.advance(0.231)
+	missed.advance(missed.chart.notes[0].late_press_window + 0.001)
 	check(missed.results[0]["grade"] == "miss" and missed.results[0]["at"] == 2.0, "Untouched note should resolve once and preserve visual timing")
 
 func test_late_press_grace() -> void:
@@ -72,6 +72,40 @@ func test_late_press_grace() -> void:
 	check(j.press(1, 12, 2.18), "The late window should also accept short notes")
 	j.release(12, 2.19)
 	check(j.results[1]["grade"] == "bad", "Late grace must not turn an immediate lift into a correct hold")
+
+	var short_note := j.chart.notes[2]
+	var at := short_note.finish + 0.025
+	check(j.chart.rest_at(at) and not j.press(short_note.lane, 13, at),
+		"A recovery window must stop when a rest begins")
+
+func test_visible_late_input(game) -> void:
+	game.start_round("practice")
+	game.music.stop()
+	var note: Chart.Entry = game.chart.notes[1]
+	var at := note.finish + 0.025
+	game.judge.advance(at)
+	game.elapsed = at
+	game.track.time = at
+	check(game.track.is_retained(note) and game.judge.awaits_input(note, at),
+		"An unresolved short box must remain playable even after its original end")
+	var bounds: Vector2 = game.track.span_bounds(note)
+	check(bounds.y == game.track.HIT and bounds.y - bounds.x >= 27.0,
+		"The late box must stay at the line at a readable height")
+	screen_touch(game, 31, game.track.pad_rect(note.lane).get_center(), true)
+	check(game.judge.is_holding(note), "Pressing the displayed lane must capture the retained box")
+	var release_at: float = game.judge.active[note.lane]["release_at"]
+	check(release_at > note.finish, "A recovered short note should have time to respond to a touch")
+	game.elapsed = release_at
+	screen_touch(game, 31, game.track.pad_rect(note.lane).get_center(), false)
+	check(game.judge.results[note.id]["grade"] == "okay", "Recovering a late box should preserve the delivery")
+
+	game.start_round("practice")
+	game.music.stop()
+	note = game.chart.notes[1]
+	game.track.time = note.start + note.late_press_window + 0.001
+	game.judge.advance(game.track.time)
+	check(not game.track.is_retained(note) and game.judge.results[note.id]["grade"] == "miss",
+		"The box and its input window should expire together")
 
 func test_judgment_grades() -> void:
 	var names := ["perfect", "great", "good", "okay", "bad"]
@@ -217,7 +251,7 @@ func test_player_melody(game) -> void:
 	game.press_pad(0, 24)
 	game.press_pad(1, 25)
 	game.press_at(game.track.pad_rect(game.track.REST_PAD).get_center(), 26)
-	check(game.track.hit_timers[game.track.REST_PAD] == 0.16 and not game.judge.contacts.has(26),
+	check(game.track.accepted_hits[game.track.REST_PAD] and not game.judge.contacts.has(26),
 		"The center control acknowledges a rest without judging it as a note")
 	check(game.melody.held == [null, null], "Rests and missed notes should never trigger the melody")
 
@@ -329,6 +363,7 @@ func test_scene() -> void:
 	check(game.round_id == "jingle" and game.chart.title == "징글벨", "Practice continuation should open Jingle Bells")
 	test_long_village(game)
 	test_player_melody(game)
+	test_visible_late_input(game)
 	test_last_delivery(game)
 	game.start_round("practice")
 	var deadline := Time.get_ticks_msec() + 10500
