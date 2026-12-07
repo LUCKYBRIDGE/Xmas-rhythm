@@ -17,11 +17,15 @@ const PAD_COLORS := [Color("#482f58"), Color("#2c4269")]
 const LANE_ACCENTS := [Color("#f0b0d8"), Color("#a5ddfa")]
 const HALF_WIDTH := 302.0
 const LOOK_AHEAD := 12.0
+const BOX_EXIT_SECONDS := 0.44
+const MIN_BOX_HEIGHT := 30.0
 const IVORY := Color("#fff4d8")
 const GOLD := Color("#ffd299")
 const LILAC := Color("#c8b6ed")
 const NIGHT := Color("#111632")
 const NOTE_INK := Color("#14121c")
+const NOTE_COLORS := [Color("#d1a5cc"), Color("#9fc9e8")]
+const HELD_FILL := Color("#d5a976")
 const NOTE_NAMES := {1: "8분", 2: "4분", 3: "점4분", 4: "2분", 6: "점2분", 8: "온"}
 const MUSIC_FONT = preload("res://assets/fonts/music.ttf")
 
@@ -35,6 +39,8 @@ var ambient := 0.0
 var village_mood := 0.0
 var gameplay := false
 var gifts: Array[Dictionary] = []
+var displayed_boxes: Dictionary = {}
+var departing_boxes: Dictionary = {}
 var notices: Array[Dictionary] = [{}, {}]
 var hit_timers: Array[float] = [0.0, 0.0]
 var accepted_hits: Array[bool] = [false, false]
@@ -69,6 +75,8 @@ func _ready() -> void:
 
 func clear_effects() -> void:
 	gifts.clear()
+	displayed_boxes.clear()
+	departing_boxes.clear()
 	notices = [{}, {}]
 	hit_timers.fill(0.0)
 	accepted_hits.fill(false)
@@ -88,6 +96,15 @@ func show_judgment(result: Dictionary) -> void:
 		if Grades.delivered(result["grade"]):
 			release_timers[lane] = 0.24
 
+func finish_box(note: Chart.Entry, missed := false) -> void:
+	var bounds: Vector2 = displayed_boxes.get(note.id, span_bounds(note))
+	displayed_boxes.erase(note.id)
+	if time > note.finish + BOX_EXIT_SECONDS:
+		return
+	bounds.x = minf(bounds.x, bounds.y - MIN_BOX_HEIGHT)
+	departing_boxes[note.id] = {"note": note, "bounds": bounds, "from": time,
+		"tail": maxf(time, note.finish), "missed": missed}
+
 func deliver(result: Dictionary, fever := false) -> void:
 	var grade: String = result["grade"]
 	if grade == "miss":
@@ -100,6 +117,9 @@ func deliver(result: Dictionary, fever := false) -> void:
 
 func update_effects(delta: float) -> void:
 	launch_timer = maxf(0.0, launch_timer - delta)
+	for id in departing_boxes.keys():
+		if time >= departing_boxes[id]["tail"] + BOX_EXIT_SECONDS:
+			departing_boxes.erase(id)
 	for pad in range(PAD_NAMES.size()):
 		hit_timers[pad] = maxf(0.0, hit_timers[pad] - delta)
 	for lane in range(2):
@@ -224,15 +244,14 @@ func draw_track() -> void:
 	var middle := size.x * 0.5
 	draw_colored_polygon(PackedVector2Array([Vector2(middle-side_top,distant), Vector2(middle+side_top,distant),
 		Vector2(middle+side_bottom,HIT), Vector2(middle-side_bottom,HIT)]), Color(0.10,0.13,0.26,0.77))
+	for box in departing_boxes.values():
+		draw_departing_box(box)
 	var approaching: Array[Chart.Entry] = []
 	var at_line: Array[Chart.Entry] = []
 	for note in chart.entries:
 		if note.start > time + LOOK_AHEAD * chart.beat_seconds:
 			break
 		if judge.results.has(note.id):
-			var result: Dictionary = judge.results[note.id]
-			if result["errors"].get("end", 0.0) < 0.0 and note.finish > time:
-				draw_released_span(note, result)
 			continue
 		var retained := is_retained(note)
 		if retained or judge.is_holding(note):
@@ -302,14 +321,33 @@ func draw_measure() -> void:
 func is_retained(note: Chart.Entry) -> bool:
 	return time >= note.start and judge.awaits_input(note, time)
 
-func draw_released_span(note: Chart.Entry, result: Dictionary) -> void:
-	var remaining := note.finish - time
-	var top := project_y(remaining / chart.beat_seconds)
-	var tint: Color = Grades.FEEDBACK[result["grade"]]["accent"]
-	var alpha := clampf(remaining / 0.12, 0.0, 1.0)
-	var points := corners(top, HIT, -1 if note.lane == 0 else 0, 0 if note.lane == 0 else 1)
-	draw_colored_polygon(points, Color(tint, alpha * 0.19))
-	draw_line(points[0], points[1], Color(tint, alpha * 0.69), 2.6, true)
+func departing_bounds(box: Dictionary) -> Vector2:
+	var from: float = box["from"]
+	var tail: float = box["tail"]
+	var bounds: Vector2 = box["bounds"]
+	var at_line := Vector2(HIT, HIT + 37.0)
+	if time < tail:
+		var remaining := (tail - time) / (tail - from)
+		var slide := smoothstep(from, minf(tail, from + 0.20), time)
+		return Vector2(lerpf(at_line.x, bounds.x, remaining), lerpf(bounds.y, at_line.y, slide))
+	var drift := clampf((time - tail) / BOX_EXIT_SECONDS, 0.0, 1.0) * 100.0
+	return (at_line if tail > from else bounds) + Vector2.ONE * drift
+
+func draw_departing_box(box: Dictionary) -> void:
+	var note: Chart.Entry = box["note"]
+	var bounds := departing_bounds(box)
+	var fade := 1.0 - smoothstep(0.04, BOX_EXIT_SECONDS, time - float(box["tail"]))
+	var blend := smoothstep(0.0, 0.12, time - float(box["from"]))
+	var base: Color = NOTE_COLORS[note.lane] if box["missed"] else HELD_FILL
+	var tint := base.lerp(Color("#aeb3d2"), blend * 0.72)
+	var points := corners(bounds.x, bounds.y, -1 if note.lane == 0 else 0, 0 if note.lane == 0 else 1)
+	draw_colored_polygon(points, Color(tint, fade * lerpf(0.86, 0.38, blend)))
+	points.append(points[0])
+	draw_polyline(points, Color(tint.lightened(0.32), fade * 0.86), 2.2, true)
+	if bounds.y - bounds.x >= MIN_BOX_HEIGHT and fade > 0.22:
+		var y := minf((bounds.x + bounds.y) * 0.5, bounds.x + 26.0)
+		var x := size.x * 0.5 + outer_at(y) * (-0.5 if note.lane == 0 else 0.5)
+		draw_note_caption(note, Vector2(x, y), 21, Color(IVORY, fade * 0.84), 13.0)
 
 func draw_span(note: Chart.Entry, emphasized: bool) -> void:
 	var bounds := span_bounds(note)
@@ -318,13 +356,14 @@ func draw_span(note: Chart.Entry, emphasized: bool) -> void:
 	if bottom - top < 0.8:
 		return
 	var holding := judge.is_holding(note)
-	var fill := Color("#d1a5cc") if note.lane == 0 else Color("#9fc9e8")
+	var fill: Color = NOTE_COLORS[note.lane] if note.lane >= 0 else Color("#8ebcb7")
 	var outline := Color("#efd3e8") if note.lane == 0 else Color("#d7edfc")
 	if note.lane < 0:
-		fill = Color("#8ebcb7")
 		outline = Color("#d2f7e6")
+	else:
+		displayed_boxes[note.id] = bounds
 	if holding:
-		fill = Color("#d5a976")
+		fill = HELD_FILL
 		outline = GOLD
 	elif emphasized:
 		fill = fill.lightened(0.13)
@@ -674,17 +713,23 @@ func draw_gift(where: Vector2, width: float, angle: float, tint: Color, ribbon: 
 
 func span_bounds(note: Chart.Entry) -> Vector2:
 	var drawing_time := note.start if is_retained(note) else time
-	if judge.is_holding(note) and time >= note.finish:
-		return Vector2(HIT - 44.0, HIT)
+	var holding := judge.is_holding(note)
+	if holding:
+		var pressed: float = judge.active[note.lane]["pressed"]
+		if pressed > note.start:
+			# Blend from the box that was still anchored at the line when tapped late.
+			drawing_time = lerpf(note.start, time, smoothstep(0.0, 0.12, time - pressed))
 	var far := minf(LOOK_AHEAD, (note.finish - drawing_time) / chart.beat_seconds)
 	var near := maxf(0.0, (note.start - drawing_time) / chart.beat_seconds)
-	return Vector2(project_y(far), project_y(near))
+	var bottom := project_y(near)
+	var top := project_y(far)
+	return Vector2(minf(top, bottom - MIN_BOX_HEIGHT) if holding else top, bottom)
 
 func project_y(depth: float) -> float:
 	return HORIZON + (HIT-HORIZON) / maxf(0.88,1.0+depth*0.18)
 
 func outer_at(y: float) -> float:
-	return HALF_WIDTH * (y - HORIZON) / (HIT - HORIZON)
+	return minf(size.x * 0.5 - 12.0, HALF_WIDTH * (y - HORIZON) / (HIT - HORIZON))
 
 func corners(top: float, bottom: float, left: int, right: int) -> PackedVector2Array:
 	var center := size.x*0.5

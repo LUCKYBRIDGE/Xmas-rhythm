@@ -363,6 +363,7 @@ func start_round(which: String, section: Dictionary = {}) -> void:
 	cursor = 0
 	delivered = 0
 	elapsed = -chart.intro_seconds
+	track.time = elapsed
 	timestamp = elapsed
 	last_haptic_beat = -roundi(chart.intro_seconds / chart.beat_seconds) - 1
 	soundtrack_offset = chart.backing_at
@@ -650,7 +651,7 @@ func _process(delta: float) -> void:
 			var beats := elapsed / chart.beat_seconds
 			show_count(ceili(-beats) if elapsed < -0.04 else 0, beats)
 			if elapsed >= chart.duration_seconds + 0.85 and judge.results.size() == chart.notes.size() \
-					and queued.is_empty() and track.gifts.is_empty():
+					and queued.is_empty() and track.gifts.is_empty() and track.departing_boxes.is_empty():
 				complete_round()
 	track.queue_redraw()
 	if score.visible:
@@ -705,15 +706,17 @@ func find_target() -> int:
 
 func on_resolved(result: Dictionary) -> void:
 	melody.release(result["lane"], result["id"])
+	var note: Chart.Entry = chart.entries[result["id"]]
+	var grade: String = result["grade"]
+	track.finish_box(note, grade == "miss")
 	queued.append(result)
 	song_progress.update(judge.results)
-	var grade: String = result["grade"]
 	if grade != "miss":
 		track.show_judgment(result)
 		var feedback: Dictionary = Grades.FEEDBACK[grade]
 		vibrate_feedback(feedback["pulse_ms"], 0.24 + int(feedback["rank"]) * 0.18)
 		if Grades.delivered(grade):
-			play_effect("release", -16.0, pow(2.0, (chart.entries[result["id"]].pitch - 71) / 12.0))
+			play_effect("release", -16.0, pow(2.0, (note.pitch - 71) / 12.0))
 
 func run_delivery_queue() -> void:
 	for i in range(queued.size() - 1,-1,-1):

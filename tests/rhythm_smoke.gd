@@ -163,19 +163,65 @@ func test_visible_late_input(game) -> void:
 		"The late box must stay at the line at a readable height")
 	screen_touch(game, 31, game.track.pad_rect(note.lane).get_center(), true)
 	check(game.judge.is_holding(note), "Pressing the displayed lane must capture the retained box")
+	check(game.track.span_bounds(note).is_equal_approx(bounds), "A late press should pick up the visible box without jumping")
 	var release_at: float = game.judge.active[note.lane]["release_at"]
 	check(release_at > note.finish, "A recovered short note should have time to respond to a touch")
 	game.elapsed = release_at
+	game.track.time = release_at
+	var held: Vector2 = game.track.span_bounds(note)
+	check(held.y - held.x >= game.track.MIN_BOX_HEIGHT, "A short held box must not collapse before a late release")
+	game.track.displayed_boxes[note.id] = held
 	screen_touch(game, 31, game.track.pad_rect(note.lane).get_center(), false)
 	check(game.judge.results[note.id]["grade"] == "okay", "Recovering a late box should preserve the delivery")
+	check(game.track.departing_bounds(game.track.departing_boxes[note.id]).is_equal_approx(held),
+		"A late release should ease out from the box the player saw")
 
 	game.start_round("practice")
 	game.music.stop()
 	note = game.chart.notes[1]
-	game.track.time = note.start + note.late_press_window + 0.001
+	var deadline := note.start + note.late_press_window
+	game.track.time = deadline
+	var last_visible: Vector2 = game.track.span_bounds(note)
+	game.track.displayed_boxes[note.id] = last_visible
+	game.track.time = deadline + 0.001
 	game.judge.advance(game.track.time)
 	check(not game.track.is_retained(note) and game.judge.results[note.id]["grade"] == "miss",
-		"The box and its input window should expire together")
+		"The input should expire even when its spent box remains visible")
+	var outgoing: Dictionary = game.track.departing_boxes[note.id]
+	check(game.track.departing_bounds(outgoing).is_equal_approx(last_visible), "A missed box must not disappear at its deadline")
+	game.track.time += 0.19
+	check(game.track.departing_bounds(outgoing).y > game.track.HIT, "A missed box should drift below the line")
+
+func test_early_release_box(game) -> void:
+	game.start_round("practice")
+	game.music.stop()
+	var track = game.track
+	var note: Chart.Entry = game.chart.notes[0]
+	game.elapsed = note.start
+	track.time = game.elapsed
+	var pad: Vector2 = track.pad_rect(note.lane).get_center()
+	screen_touch(game, 35, pad, true)
+	game.elapsed = note.start + note.duration() * 0.25
+	track.time = game.elapsed
+	var held: Vector2 = track.span_bounds(note)
+	track.displayed_boxes[note.id] = held
+	screen_touch(game, 35, pad, false)
+	check(game.judge.results[note.id]["grade"] == "bad", "An early lift should still report the real timing")
+	var box: Dictionary = track.departing_boxes[note.id]
+	check(track.departing_bounds(box).is_equal_approx(held), "A box must keep its outline immediately after an early lift")
+	var middle_at := lerpf(game.elapsed, note.finish, 0.5)
+	track.time = middle_at
+	track.update_effects(0.0)
+	var remaining: Vector2 = track.departing_bounds(box)
+	check(track.departing_boxes.has(note.id) and remaining.x > held.x and remaining.x < track.HIT and remaining.y > track.HIT,
+		"The remaining duration should pass the line at the original beat")
+	track.time = note.finish + 0.10
+	track.update_effects(0.0)
+	check(track.departing_boxes.has(note.id) and track.departing_bounds(box).x > track.HIT,
+		"The entire box should exit below the line without cutting off at note end")
+	track.time = note.finish + track.BOX_EXIT_SECONDS + 0.001
+	track.update_effects(0.0)
+	check(not track.departing_boxes.has(note.id), "Spent boxes must expire after their animation")
 
 func test_judgment_grades() -> void:
 	var names := ["perfect", "great", "good", "okay", "bad"]
@@ -484,6 +530,7 @@ func test_scene() -> void:
 	test_long_village(game)
 	test_player_melody(game)
 	test_visible_late_input(game)
+	test_early_release_box(game)
 	test_last_delivery(game)
 	test_excerpt_scene(game)
 	game.start_round("practice")
