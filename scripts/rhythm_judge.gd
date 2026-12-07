@@ -1,0 +1,125 @@
+extends RefCounted
+
+const Chart = preload("res://scripts/rhythm_chart.gd")
+const EPSILON := 0.000001
+
+signal resolved(result: Dictionary)
+
+var chart: Chart
+var results: Dictionary = {}
+var contacts: Dictionary = {}
+var active: Dictionary = {}
+var candidates: Array[int] = [0, 0]
+
+func _init(song: Chart) -> void:
+	chart = song
+
+func press(lane: int, contact: int, time: float) -> bool:
+	if lane < 0 or lane > 1 or contacts.has(contact):
+		return false
+	# A touch beginning during a rest cannot be carried forward to the next note.
+	contacts[contact] = -1
+	if chart.rest_at(time) or active.has(lane):
+		return false
+
+	var chosen: Chart.Entry = null
+	var distance := INF
+	var track: Array = chart.lanes[lane]
+	for i in range(candidates[lane], track.size()):
+		var note: Chart.Entry = track[i]
+		var error := absf(note.start - time)
+		if note.start - time > 0.150 + EPSILON:
+			break
+		if not results.has(note.id) and error <= note.press_window + EPSILON and error < distance - EPSILON:
+			chosen = note
+			distance = error
+
+	if chosen == null:
+		return false
+
+	contacts[contact] = chosen.id
+	active[lane] = {"id": chosen.id, "pressed": time}
+	return true
+
+func release(contact: int, time: float) -> void:
+	if not contacts.has(contact):
+		return
+
+	var id: int = contacts[contact]
+	contacts.erase(contact)
+	if id < 0 or results.has(id):
+		return
+
+	var note: Chart.Entry = chart.entries[id]
+	var pressed: float = active[note.lane]["pressed"]
+	if time > note.finish + note.delivery_window + EPSILON:
+		late(note, pressed)
+		return
+
+	var start_error := pressed - note.start
+	var end_error := time - note.finish
+	var held_error := time - pressed - note.duration()
+	var error := maxf(absf(start_error), maxf(absf(end_error), absf(held_error)))
+	var grade := "perfect" if error <= minf(0.045, note.delivery_window) + EPSILON else "near"
+
+	if error > note.delivery_window + EPSILON:
+		grade = "bad"
+
+	var reason := "aligned"
+	if grade != "perfect":
+		if absf(held_error) > maxf(absf(start_error), absf(end_error)) + EPSILON:
+			reason = "short_hold" if held_error < 0.0 else "long_hold"
+		elif absf(end_error) >= absf(start_error):
+			reason = "early_release" if end_error < 0.0 else "late_release"
+		else:
+			reason = "early_press" if start_error < 0.0 else "late_press"
+
+	var effect_at := maxf(time, note.finish) if grade == "bad" else time
+	finish(note, grade, reason, effect_at, {"start": start_error, "end": end_error, "hold": held_error})
+
+func advance(time: float) -> void:
+	for lane in range(2):
+		if active.has(lane):
+			var holding: Dictionary = active[lane]
+			var note: Chart.Entry = chart.entries[holding["id"]]
+			if time > note.finish + note.delivery_window + EPSILON:
+				late(note, holding["pressed"])
+
+		var track: Array = chart.lanes[lane]
+		while candidates[lane] < track.size():
+			var note: Chart.Entry = track[candidates[lane]]
+			if results.has(note.id):
+				candidates[lane] += 1
+			elif time > note.start + note.press_window + EPSILON and not is_holding(note):
+				finish(note, "miss", "no_input", note.finish)
+				candidates[lane] += 1
+			else:
+				break
+
+func rewind(time: float) -> void:
+	contacts.clear()
+	active.clear()
+	candidates = [0, 0]
+	for note in chart.notes:
+		if note.start >= time - EPSILON:
+			results.erase(note.id)
+	for lane in range(2):
+		var track: Array = chart.lanes[lane]
+		while candidates[lane] < track.size() and results.has(track[candidates[lane]].id):
+			candidates[lane] += 1
+
+func is_holding(note: Chart.Entry) -> bool:
+	return active.has(note.lane) and active[note.lane]["id"] == note.id
+
+func late(note: Chart.Entry, pressed: float) -> void:
+	var deadline := note.finish + note.delivery_window
+	finish(note, "bad", "late_release", deadline, {"start": pressed - note.start})
+
+func finish(note: Chart.Entry, grade: String, reason: String, at: float, errors: Dictionary = {}) -> void:
+	if results.has(note.id):
+		return
+	if is_holding(note):
+		active.erase(note.lane)
+	var result := {"id": note.id, "lane": note.lane, "grade": grade, "reason": reason, "at": at, "errors": errors}
+	results[note.id] = result
+	resolved.emit(result)

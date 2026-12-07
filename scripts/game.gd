@@ -1,0 +1,525 @@
+extends Control
+
+const Chart = preload("res://scripts/rhythm_chart.gd")
+const Judge = preload("res://scripts/rhythm_judge.gd")
+const Track = preload("res://scripts/track_view.gd")
+const Village = preload("res://scripts/village.gd")
+
+const UI_FONT = preload("res://assets/fonts/village-ui.otf")
+const SKY = preload("res://assets/art/winter-sky.webp")
+const SLEIGH = preload("res://assets/art/sleigh.webp")
+const SLEIGH_MOTION = preload("res://scripts/sleigh.gdshader")
+const VIEW := Vector2(720.0,1280.0)
+const CREAM := Color("#fff1d2")
+const MUTED := Color("#cfbee9")
+const GOLD := Color("#ffd299")
+const INDIGO := Color("#151534")
+const COUNTER_END := 4
+
+enum Run { MENU, PLAYING, PAUSED, COUNT_IN, COMPLETE }
+
+var state: Run = Run.MENU
+var chart: Chart
+var judge: Judge
+var village: Village
+var track: Track
+var sky: TextureRect
+var santa: TextureRect
+var santa_material: ShaderMaterial
+var music: AudioStreamPlayer
+var sounds: Array[AudioStreamPlayer] = []
+var next_player := 0
+var sfx: Dictionary = {}
+var round_id := "practice"
+var elapsed := -10.0
+var soundtrack_offset := 0.0
+var output_latency := 0.0
+var timestamp := -10.0
+var ambient := 0.0
+var count_started := 0
+var previous_count := 0
+var count_from := 0.0
+var delivered := 0
+var queued: Array[Dictionary] = []
+var cursor := 0
+var menu: PanelContainer
+var intermission: PanelContainer
+var intermission_title: Label
+var intermission_body: Label
+var next_button: Button
+var resume_button: Button
+var replay_button: Button
+var menu_button: Button
+var overlay: ColorRect
+var title_label: Label
+var count_label: Label
+var pause_button: Button
+var tally: Label
+
+func _ready() -> void:
+	var ui_theme := Theme.new()
+	ui_theme.default_font = UI_FONT
+	ui_theme.default_font_size = 24
+	theme = ui_theme
+	sky = TextureRect.new()
+	sky.texture = SKY
+	sky.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	sky.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	sky.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	sky.position = Vector2(-14,-18)
+	sky.size = VIEW + Vector2(28,36)
+	add_child(sky)
+
+	var world_window := SubViewportContainer.new()
+	world_window.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	world_window.stretch = true
+	world_window.stretch_shrink = 1
+	add_child(world_window)
+	world_window.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+
+	var space := SubViewport.new()
+	space.transparent_bg = true
+	space.own_world_3d = true
+	space.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	space.msaa_3d = Viewport.MSAA_2X
+	world_window.add_child(space)
+	village = Village.new()
+	space.add_child(village)
+
+	santa = TextureRect.new()
+	santa.texture = SLEIGH
+	santa.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	santa.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	santa.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	santa.size = Vector2(273,273)
+	santa.pivot_offset = santa.size * 0.52
+	santa.position = Vector2(223.5,116)
+	santa_material = ShaderMaterial.new()
+	santa_material.shader = SLEIGH_MOTION
+	santa.material = santa_material
+	add_child(santa)
+
+	track = Track.new()
+	track.font = UI_FONT
+	track.village = village
+	add_child(track)
+	track.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+
+	music = AudioStreamPlayer.new()
+	music.volume_db = -3.0
+	add_child(music)
+	for i in range(8):
+		var player := AudioStreamPlayer.new()
+		add_child(player)
+		sounds.append(player)
+	for name in ["tap","release","perfect","near","snow","count"]:
+		sfx[name] = load("res://assets/audio/%s.ogg" % name)
+
+	build_interface()
+	load_round("practice")
+	show_menu()
+
+func build_interface() -> void:
+	title_label = label("산타의 선물 박자", 29, CREAM)
+	title_label.position = Vector2(34,28)
+	title_label.size = Vector2(500,49)
+	add_child(title_label)
+
+	tally = label("", 21, MUTED)
+	tally.position = Vector2(36,80)
+	tally.size = Vector2(525,32)
+	add_child(tally)
+
+	pause_button = button("Ⅱ", false)
+	pause_button.position = Vector2(622,32)
+	pause_button.size = Vector2(63,57)
+	pause_button.pressed.connect(pause_game)
+	pause_button.tooltip_text = "일시정지"
+	add_child(pause_button)
+
+	count_label = label("", 62, CREAM, true)
+	count_label.position = Vector2(141,632)
+	count_label.size = Vector2(438,112)
+	count_label.add_theme_color_override("font_shadow_color", Color("#160f38"))
+	count_label.add_theme_constant_override("shadow_offset_y", 4)
+	add_child(count_label)
+
+	overlay = ColorRect.new()
+	overlay.color = Color(0.06,0.04,0.13,0.52)
+	overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(overlay)
+	overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+
+	menu = panel(520, 550)
+	var home := panel_body(menu)
+	var headline := label("산타의 선물 박자", 49, CREAM, true)
+	home.add_child(headline)
+	var intro := label("박자에 맞춰 누르고, 음이 끝날 때 손을 떼요.\n눈 내리는 마을에 선물을 배달해요.", 25, MUTED, true)
+	home.add_child(intro)
+	home.add_child(spacer(9))
+	var play_button := button("징글벨 연주", true)
+	play_button.pressed.connect(func(): start_round("jingle"))
+	home.add_child(play_button)
+	var practice_button := button("첫 배달 연습", false)
+	practice_button.pressed.connect(func(): start_round("practice"))
+	home.add_child(practice_button)
+	var carol_button := button("아름답게 장식하세", false)
+	carol_button.pressed.connect(func(): start_round("carol"))
+	home.add_child(carol_button)
+	var controls := label("휴대폰 왼쪽·오른쪽 터치   PC A · D", 17, MUTED, true)
+	home.add_child(controls)
+
+	intermission = panel(532,447)
+	var dialog := panel_body(intermission)
+	intermission_title = label("",41,CREAM,true)
+	dialog.add_child(intermission_title)
+	intermission_body = label("",24,MUTED,true)
+	dialog.add_child(intermission_body)
+	resume_button = button("이어 연주",true)
+	resume_button.pressed.connect(resume_game)
+	dialog.add_child(resume_button)
+	next_button = button("징글벨 연주",true)
+	next_button.pressed.connect(func(): start_round("jingle"))
+	dialog.add_child(next_button)
+	replay_button = button("다시 연주",true)
+	replay_button.pressed.connect(func(): start_round(round_id))
+	dialog.add_child(replay_button)
+	menu_button = button("처음으로",false)
+	menu_button.pressed.connect(show_menu)
+	dialog.add_child(menu_button)
+
+func load_round(which: String) -> void:
+	round_id = which
+	chart = Chart.load_song("res://assets/audio/%s.json" % which)
+	judge = Judge.new(chart)
+	judge.resolved.connect(on_resolved)
+	track.chart = chart
+	track.judge = judge
+	village.configure(chart)
+
+func start_round(which: String) -> void:
+	stop_audio()
+	load_round(which)
+	music.stream = load(chart.song_audio)
+	track.clear_effects()
+	queued.clear()
+	cursor = 0
+	delivered = 0
+	elapsed = -chart.intro_seconds
+	timestamp = elapsed
+	soundtrack_offset = chart.intro_seconds
+	output_latency = AudioServer.get_output_latency()
+	count_from = 0.0
+	tally.text = chart.title + "    배달 0"
+	show_play()
+	state = Run.PLAYING
+	music.play(0)
+
+func show_menu() -> void:
+	stop_audio()
+	state = Run.MENU
+	overlay.hide()
+	menu.show()
+	intermission.hide()
+	title_label.hide()
+	tally.hide()
+	pause_button.hide()
+	count_label.hide()
+	track.gameplay = false
+	track.clear_effects()
+	village.reset_lights({})
+
+func show_play() -> void:
+	overlay.hide()
+	menu.hide()
+	intermission.hide()
+	title_label.show()
+	tally.show()
+	pause_button.show()
+	count_label.show()
+	track.gameplay = true
+
+func pause_game() -> void:
+	if state != Run.PLAYING and state != Run.COUNT_IN:
+		return
+
+	if state == Run.PLAYING:
+		count_from = restart_point(maxf(elapsed, 0.0))
+	state = Run.PAUSED
+	stop_audio()
+	menu.hide()
+	overlay.show()
+	intermission.show()
+	pause_button.hide()
+	count_label.hide()
+	intermission_title.text = "잠시 쉬어요"
+	intermission_body.text = "한 마디를 세고 멈춘 구간부터 이어가요."
+	resume_button.show()
+	next_button.hide()
+	replay_button.show()
+	resume_button.grab_focus()
+
+func restart_point(at: float) -> float:
+	var measure := chart.beat_seconds * 4.0
+	var from := floorf(at / measure) * measure
+	for note in chart.notes:
+		if note.start >= from:
+			break
+		if note.finish > from + 0.0001 or (not judge.results.has(note.id) and note.finish + note.delivery_window >= from):
+			return floorf(note.start / measure) * measure
+	return from
+
+func resume_game() -> void:
+	if state != Run.PAUSED:
+		return
+	judge.rewind(count_from)
+	track.clear_effects()
+	queued.clear()
+	cursor = 0
+	while cursor < chart.notes.size() and chart.notes[cursor].start < count_from - 0.000001:
+		cursor += 1
+	village.reset_lights(judge.results)
+	delivered = 0
+	for result in judge.results.values():
+		if result["grade"] in ["near","perfect"]:
+			delivered += 1
+	tally.text = "%s    배달 %d" % [chart.title, delivered]
+	elapsed = count_from
+	timestamp = count_from
+	output_latency = AudioServer.get_output_latency()
+	count_started = Time.get_ticks_usec()
+	previous_count = 0
+	state = Run.COUNT_IN
+	show_play()
+
+func complete_round() -> void:
+	state = Run.COMPLETE
+	music.stop()
+	count_label.hide()
+	pause_button.hide()
+	overlay.show()
+	intermission.show()
+	intermission_title.text = "오늘 밤의 배달"
+	intermission_body.text = "%d집에 선물을 전했어요\n%s" % [delivered, hint_for_next_round()]
+	resume_button.hide()
+	next_button.visible = round_id == "practice"
+	replay_button.show()
+	(next_button if next_button.visible else replay_button).grab_focus()
+
+func hint_for_next_round() -> String:
+	for result in judge.results.values():
+		match result["reason"]:
+			"early_release","short_hold": return "긴 음은 빛이 끝까지 찰 때 떼어봐요."
+			"late_release","long_hold": return "판정선이 밝아지는 박자에 손을 떼어요."
+			"no_input": return "쉼표가 끝나면 다음 음을 눌러요."
+			"early_press","late_press": return "상자 앞끝이 금색 선에 닿을 때 눌러요."
+	return "음표의 길이를 잘 맞췄어요."
+
+func _process(delta: float) -> void:
+	if state != Run.PAUSED:
+		ambient += delta
+	animate_flight()
+	track.ambient = ambient
+
+	match state:
+		Run.MENU:
+			village.update_time(fposmod(ambient * 0.48, chart.duration_seconds + 4.0) - chart.intro_seconds, -1)
+		Run.COUNT_IN:
+			var progress := (Time.get_ticks_usec()-count_started) / 1000000.0
+			var beat := floori(progress/chart.beat_seconds)
+			if beat >= COUNTER_END:
+				music.play(soundtrack_offset + count_from)
+				state = Run.PLAYING
+			else:
+				var count := COUNTER_END - beat
+				count_label.text = str(count)
+				if previous_count != count:
+					play_effect("count", -2.0)
+					previous_count = count
+			village.update_time(elapsed, find_target())
+		Run.PLAYING:
+			elapsed = reading()
+			track.time = elapsed
+			track.update_effects(delta)
+			judge.advance(elapsed)
+			run_delivery_queue()
+			var next := find_target()
+			track.next_note_id = next
+			village.update_time(elapsed,next)
+			for gift in track.advance_gifts():
+				village.mark_landing(gift["id"],gift["grade"])
+				if gift["grade"] in ["near","perfect"]:
+					delivered += 1
+					tally.text = "%s    배달 %d" % [chart.title, delivered]
+				play_effect("snow" if gift["grade"] == "bad" else gift["grade"], -2.0)
+			count_label.text = str(ceili(-elapsed / chart.beat_seconds)) if elapsed < -0.04 else ""
+			if elapsed >= chart.duration_seconds + 1.02 and judge.results.size() == chart.notes.size():
+				complete_round()
+	track.queue_redraw()
+
+func animate_flight() -> void:
+	var coast := 1.0 if state != Run.MENU else 0.72
+	santa.position = Vector2(223.5 + sin(ambient*1.35)*5.5*coast,
+		116.0 + (sin(ambient*2.85)*5.8 + sin(ambient*4.2)*1.5)*coast)
+	santa.rotation = sin(ambient*1.72) * 0.036 * coast
+	santa.scale = Vector2(1.0+sin(ambient*2.45)*0.012,1.0+sin(ambient*2.45)*0.012)
+	santa_material.set_shader_parameter("stride",ambient)
+	sky.position = Vector2(-14.0 + sin(ambient*0.52)*6.0,-18.0 - sin(ambient*0.85)*5.0)
+	track.departure = santa.position + Vector2(santa.size.x*0.5,santa.size.y*0.92)
+
+func reading() -> float:
+	if not music.playing:
+		return elapsed
+	# Heard music time, between audio mixes. Render and judge share this clock.
+	var raw := music.get_playback_position() + AudioServer.get_time_since_last_mix() - output_latency - soundtrack_offset
+	timestamp = maxf(timestamp, raw)
+	return timestamp
+
+func find_target() -> int:
+	if chart == null:
+		return -1
+	while cursor < chart.notes.size() and judge.results.has(chart.notes[cursor].id):
+		cursor += 1
+	if cursor >= chart.notes.size():
+		return -1
+	var note: Chart.Entry = chart.notes[cursor]
+	return note.id if note.start - elapsed <= chart.beat_seconds * 1.65 else -1
+
+func on_resolved(result: Dictionary) -> void:
+	queued.append(result)
+	if result["grade"] in ["perfect","near"]:
+		play_effect("release", -10.0)
+
+func run_delivery_queue() -> void:
+	for i in range(queued.size() - 1,-1,-1):
+		var result := queued[i]
+		if elapsed < result["at"]:
+			continue
+		track.deliver(result)
+		if result["grade"] == "miss":
+			village.mark_landing(result["id"],"miss")
+		elif result["reason"] == "late_release" and result["grade"] == "bad":
+			track.notices[result["lane"]] = {"grade":"bad","reason":"late_release","until":elapsed+0.60}
+		queued.remove_at(i)
+
+func stop_audio() -> void:
+	music.stop()
+	for player in sounds:
+		player.stop()
+
+func play_effect(which: String, volume: float) -> void:
+	var player := sounds[next_player]
+	next_player = (next_player + 1) % sounds.size()
+	player.stream = sfx[which]
+	player.volume_db = volume
+	player.play()
+
+func _input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE:
+		if state in [Run.PLAYING,Run.COUNT_IN]:
+			pause_game()
+		elif state == Run.PAUSED:
+			resume_game()
+		get_viewport().set_input_as_handled()
+		return
+	if state != Run.PLAYING:
+		return
+	if event is InputEventScreenTouch:
+		if event.canceled:
+			pause_game()
+			return
+		if event.pressed:
+			press_at(event.position, event.index)
+		else:
+			judge.release(event.index,reading())
+	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		if event.pressed:
+			press_at(event.position,1000)
+		else:
+			judge.release(1000,reading())
+	elif event is InputEventKey and not event.echo:
+		var lane := -1
+		if event.physical_keycode in [KEY_A,KEY_LEFT]:
+			lane = 0
+		elif event.physical_keycode in [KEY_D,KEY_RIGHT]:
+			lane = 1
+		if lane != -1:
+			var key_id: int = 2000 + int(event.physical_keycode)
+			if event.pressed:
+				press_lane(lane,key_id)
+			else:
+				judge.release(key_id,reading())
+			get_viewport().set_input_as_handled()
+
+func press_at(where: Vector2, contact: int) -> void:
+	if where.y < 888.0 or where.y > VIEW.y:
+		return
+	press_lane(0 if where.x < VIEW.x*0.5 else 1,contact)
+	get_viewport().set_input_as_handled()
+
+func press_lane(lane: int, contact: int) -> void:
+	var accepted := judge.press(lane,contact,reading())
+	track.touch(lane,accepted)
+	if accepted:
+		play_effect("tap", -13.0)
+
+func _notification(what: int) -> void:
+	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_APPLICATION_PAUSED] and is_node_ready():
+		pause_game()
+
+func label(value: String, size_px: int, tint: Color, centered := false) -> Label:
+	var element := Label.new()
+	element.text = value
+	element.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	element.add_theme_font_size_override("font_size",size_px)
+	element.add_theme_color_override("font_color",tint)
+	element.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER if centered else HORIZONTAL_ALIGNMENT_LEFT
+	return element
+
+func button(value: String, primary: bool) -> Button:
+	var element := Button.new()
+	element.text = value
+	element.custom_minimum_size = Vector2(0,66)
+	element.add_theme_font_size_override("font_size",27)
+	element.add_theme_color_override("font_color",INDIGO if primary else CREAM)
+	element.add_theme_color_override("font_hover_color",INDIGO if primary else CREAM)
+	element.add_theme_color_override("font_pressed_color",INDIGO if primary else CREAM)
+	element.add_theme_color_override("font_focus_color",INDIGO if primary else CREAM)
+	element.add_theme_stylebox_override("normal",panel_style(GOLD if primary else Color("#392e57"),Color("#eac89a") if primary else Color("#756098"),16))
+	element.add_theme_stylebox_override("hover",panel_style(Color("#ffe7b7") if primary else Color("#50406f"),CREAM,16))
+	element.add_theme_stylebox_override("pressed",panel_style(Color("#dca465") if primary else Color("#55416b"),GOLD,16))
+	element.add_theme_stylebox_override("focus",panel_style(Color.TRANSPARENT,GOLD,16))
+	return element
+
+func panel(y: float, height: float) -> PanelContainer:
+	var element := PanelContainer.new()
+	element.position = Vector2(47.0,y)
+	element.size = Vector2(626.0,height)
+	element.add_theme_stylebox_override("panel",panel_style(Color(0.08,0.07,0.20,0.94),Color("#8b73ab"),27))
+	add_child(element)
+	return element
+
+func panel_body(element: PanelContainer) -> VBoxContainer:
+	var margin := MarginContainer.new()
+	for edge in ["left","right","top","bottom"]:
+		margin.add_theme_constant_override("margin_"+edge,26 if edge in ["left","right"] else 23)
+	element.add_child(margin)
+	var box := VBoxContainer.new()
+	box.alignment = BoxContainer.ALIGNMENT_CENTER
+	box.add_theme_constant_override("separation",19)
+	margin.add_child(box)
+	return box
+
+func panel_style(color: Color, border: Color, radius: int) -> StyleBoxFlat:
+	var style := StyleBoxFlat.new()
+	style.bg_color = color
+	style.border_color = border
+	style.set_border_width_all(2)
+	style.set_corner_radius_all(radius)
+	return style
+
+func spacer(height: float) -> Control:
+	var element := Control.new()
+	element.custom_minimum_size.y = height
+	element.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return element

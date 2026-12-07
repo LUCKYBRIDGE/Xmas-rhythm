@@ -1,0 +1,286 @@
+extends Node3D
+
+const Chart = preload("res://scripts/rhythm_chart.gd")
+const TRAVEL_PER_BEAT := 2.65
+const DELIVERY_DEPTH := 0.55
+
+var houses: Dictionary = {}
+var trees: Array[Node3D] = []
+var camera: Camera3D
+var chart: Chart
+var current_target: int = -1
+var last_target: int = -1
+var palette: Dictionary = {}
+var shutters: Array[Material] = []
+var snow_material: Material
+var bark: Material
+
+func _ready() -> void:
+	palette["snow"] = material(Color("#dbe1fa"))
+	palette["shade_snow"] = material(Color("#a2b1d5"))
+	palette["wood"] = material(Color("#423047"))
+	palette["trim"] = material(Color("#b18972"))
+	palette["roof"] = material(Color("#50384f"))
+	palette["mortar"] = material(Color("#d6aa9c"))
+	palette["brick"] = material(Color("#8f5256"))
+	palette["leaf"] = material(Color("#164750"))
+	palette["wreath"] = material(Color("#3a6e52"))
+	palette["berry"] = material(Color("#b14c62"))
+	palette["dark"] = material(Color("#211d36"))
+	snow_material = palette["snow"]
+	bark = palette["wood"]
+	shutters = [material(Color("#476f7e")), material(Color("#945269")), material(Color("#947254")), material(Color("#547264"))]
+
+	var environment := WorldEnvironment.new()
+	var atmosphere := Environment.new()
+	atmosphere.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	atmosphere.ambient_light_color = Color("#a5afd7")
+	atmosphere.ambient_light_energy = 0.88
+	environment.environment = atmosphere
+	add_child(environment)
+
+	var moon := DirectionalLight3D.new()
+	moon.rotation_degrees = Vector3(-38.0, -35.0, 0)
+	moon.light_color = Color("#e3e1ff")
+	moon.light_energy = 0.77
+	add_child(moon)
+
+	var fill := DirectionalLight3D.new()
+	fill.rotation_degrees = Vector3(-26.0, 150.0, 0)
+	fill.light_color = Color("#ffcaba")
+	fill.light_energy = 0.25
+	add_child(fill)
+
+	camera = Camera3D.new()
+	camera.position = Vector3(0, 6.7, 10.1)
+	camera.fov = 43.0
+	camera.far = 105.0
+	add_child(camera)
+	camera.look_at(Vector3(0, 0.2, -11.0))
+	camera.make_current()
+
+	var random := RandomNumberGenerator.new()
+	random.seed = 1983
+	for i in range(24):
+		var tree := make_tree()
+		tree.scale *= random.randf_range(0.65, 1.5)
+		tree.position.x = (-1 if i % 2 == 0 else 1) * random.randf_range(4.8, 8.9)
+		tree.rotation.y = random.randf_range(0, TAU)
+		trees.append(tree)
+
+func configure(song: Chart) -> void:
+	chart = song
+	for house in houses.values():
+		remove_child(house["node"])
+		house["node"].queue_free()
+	houses.clear()
+	last_target = -1
+	current_target = -1
+	for note in chart.notes:
+		houses[note.id] = make_house(note)
+	update_time(-chart.intro_seconds, -1)
+
+func update_time(seconds: float, target_id: int) -> void:
+	var beat := seconds / chart.beat_seconds if chart != null else 0.0
+	for i in range(trees.size()):
+		trees[i].position.z = 8.0 - fposmod(i * 2.24 - beat * TRAVEL_PER_BEAT, 54.0)
+
+	if chart == null:
+		return
+	for note in chart.notes:
+		var house: Dictionary = houses[note.id]
+		var ahead := (note.finish - seconds) / chart.beat_seconds
+		var distance := DELIVERY_DEPTH - ahead * TRAVEL_PER_BEAT
+		var building: Node3D = house["node"]
+		building.position.z = distance
+		building.visible = distance > -49.0 and distance < 7.3
+
+	if target_id != current_target:
+		last_target = current_target
+		current_target = target_id
+		refresh_house(last_target)
+		refresh_house(current_target)
+
+func refresh_house(id: int) -> void:
+	if not houses.has(id):
+		return
+	var house: Dictionary = houses[id]
+	var grade: String = house["grade"]
+	var light: StandardMaterial3D = house["window"]
+	if grade == "perfect":
+		light.albedo_color = Color("#ffe4a0")
+		light.emission_energy_multiplier = 0.95
+	elif grade == "near":
+		light.albedo_color = Color("#f8be76")
+		light.emission_energy_multiplier = 0.55
+	elif grade in ["bad", "miss"]:
+		light.albedo_color = Color("#977664")
+		light.emission_energy_multiplier = 0.11
+	else:
+		light.albedo_color = Color("#d6a377") if id == current_target else Color("#bc8d75")
+		light.emission_energy_multiplier = 0.31 if id == current_target else 0.16
+	house["rim"].visible = grade.is_empty() and id == current_target
+
+func mark_landing(id: int, grade: String) -> void:
+	if houses.has(id):
+		houses[id]["grade"] = grade
+		refresh_house(id)
+
+func reset_lights(result_history: Dictionary) -> void:
+	current_target = -1
+	last_target = -1
+	for id in houses:
+		houses[id]["grade"] = result_history[id]["grade"] if result_history.has(id) else ""
+		refresh_house(id)
+
+func target_point(id: int, grade: String, drawing_size: Vector2) -> Vector2:
+	if not houses.has(id):
+		return Vector2(drawing_size.x * 0.5, drawing_size.y * 0.81)
+	var house: Dictionary = houses[id]
+	var point: Node3D = house["snow_point"] if grade == "bad" else house["chimney"]
+	var viewport_size := get_viewport().get_visible_rect().size
+	if viewport_size.x < 1.0 or viewport_size.y < 1.0:
+		return Vector2(drawing_size.x * 0.5, drawing_size.y * 0.81)
+	return camera.unproject_position(point.global_position) * drawing_size / viewport_size
+
+func make_house(note: Chart.Entry) -> Dictionary:
+	var home := Node3D.new()
+	home.position.x = -1.57 if note.lane == 0 else 1.57
+	home.position.x += sin(note.id * 2.6) * 0.12
+	home.scale = Vector3.ONE * 0.61
+	home.rotation.y = deg_to_rad(8.0 if note.lane == 0 else -8.0) + sin(note.id) * 0.08
+	add_child(home)
+
+	var width := minf(1.48 + note.ticks * 0.17, 2.95)
+	var height := 1.09 + sin(note.id * 1.4) * 0.12
+	var depth := 1.23 + note.ticks * 0.10
+	var front := depth * 0.5
+	var roof_angle := deg_to_rad(37.0 + note.id % 3 * 3.5)
+	var half_width := width * 0.60
+	var slant := half_width / cos(roof_angle)
+	var ridge := height + tan(roof_angle) * half_width
+	var wall: Material = shutters[note.id % shutters.size()]
+	var window := material(Color("#c5a078"))
+	window.emission_enabled = true
+	window.emission = Color("#ec873b")
+	window.emission_energy_multiplier = 0.17
+
+	box(home, Vector3(0, height * 0.5, 0), Vector3(width, height, depth), wall)
+	box(home, Vector3(0, 0.085, 0), Vector3(width * 1.045, 0.19, depth * 1.05), palette["brick"])
+	gable(home, width, height, ridge - 0.05, front, wall)
+	for side in [-1, 1]:
+		var siding := box(home, Vector3(side * half_width * 0.5, (ridge + height) * 0.5, 0), Vector3(slant, 0.16, depth + 0.29), palette["roof"])
+		siding.rotation.z = -side * roof_angle
+		var snow := box(home, siding.position + Vector3(0, 0.08, 0), Vector3(slant + 0.055, 0.13, depth + 0.31), snow_material)
+		snow.rotation.z = siding.rotation.z
+		box(home, Vector3(side * width * 0.478, height * 0.51, front + 0.018), Vector3(0.062, height, 0.051), palette["wood"])
+		for i in range(4):
+			var eave := box(home, Vector3(side * (0.13 + i * 0.17) * half_width, ridge - (0.16 + i * 0.15) * (ridge - height), front + 0.142),
+				Vector3(0.20, 0.034, 0.035), palette["shade_snow"])
+			eave.rotation.z = -side * roof_angle
+		make_window(home, Vector3(side * width * 0.319, height * 0.58, front), window, minf(width * 0.20, 0.49), 0.39)
+
+	make_window(home, Vector3(0.0, height + (ridge-height) * 0.41, front), window, 0.34, 0.30)
+	box(home, Vector3(0, 0.365, front + 0.018), Vector3(0.40, 0.69, 0.068), palette["trim"])
+	box(home, Vector3(0, 0.365, front + 0.062), Vector3(0.34, 0.62, 0.023), palette["wood"])
+	box(home, Vector3(0.0, 0.731, front + 0.115), Vector3(0.51, 0.056, 0.27), snow_material)
+	box(home, Vector3(0.115, 0.32, front + 0.086), Vector3(0.03, 0.03, 0.025), palette["trim"])
+	var wreath := TorusMesh.new()
+	wreath.inner_radius = 0.064
+	wreath.outer_radius = 0.101
+	wreath.rings = 12
+	wreath.ring_segments = 8
+	var wreath_node := mesh(home, wreath, Vector3(0, 0.51, front + 0.087), palette["wreath"])
+	wreath_node.rotation.x = PI * 0.5
+	box(home, Vector3(0.0, 0.443, front + 0.108), Vector3(0.06, 0.035, 0.025), palette["berry"])
+
+	var chimney_x := width * 0.29
+	var chimney_y := ridge - 0.08
+	var chimney_z := front * 0.41
+	box(home, Vector3(chimney_x, chimney_y, chimney_z), Vector3(0.35, 0.71, 0.35), palette["brick"])
+	for i in range(4):
+		box(home, Vector3(chimney_x, chimney_y - 0.28 + i * 0.16, chimney_z + 0.178), Vector3(0.35, 0.013, 0.014), palette["mortar"])
+	box(home, Vector3(chimney_x, chimney_y + 0.34, chimney_z), Vector3(0.44, 0.085, 0.43), snow_material)
+	box(home, Vector3(chimney_x, chimney_y + 0.385, chimney_z), Vector3(0.27, 0.009, 0.26), palette["dark"])
+	var landing := point(home, Vector3(chimney_x, chimney_y + 0.395, chimney_z))
+	var lo := palette["trim"].duplicate() as StandardMaterial3D
+	lo.emission_enabled = true
+	lo.emission = Color("#ffbd65")
+	lo.emission_energy_multiplier = 0.83
+	var rim := box(home, Vector3(chimney_x, chimney_y + 0.35, chimney_z), Vector3(0.45, 0.031, 0.44), lo)
+	rim.visible = false
+	var snow_point := point(home, Vector3(-width * 0.50, 0.32, front + 0.49))
+
+	var ground := CylinderMesh.new()
+	ground.top_radius = 1.0
+	ground.bottom_radius = 1.0
+	ground.height = 0.12
+	ground.radial_segments = 18
+	var ground_node := mesh(home, ground, Vector3(0, -0.024, 0), palette["shade_snow"])
+	ground_node.scale = Vector3(width * 0.73, 1.0, depth * 0.81 + 0.25)
+	box(home, Vector3(0, 0.040, front + 0.27), Vector3(0.53, 0.075, 0.55), snow_material)
+	home.visible = false
+	return {"node": home, "chimney": landing, "snow_point": snow_point, "window": window, "rim": rim, "grade": ""}
+
+func gable(parent: Node3D, width: float, height: float, ridge: float, front: float, surface: Material) -> void:
+	var mesh_builder := SurfaceTool.new()
+	mesh_builder.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for z in [-front, front]:
+		var top := Vector3(0, ridge, z)
+		var left := Vector3(-width * 0.5, height, z)
+		var right := Vector3(width * 0.5, height, z)
+		for v in ([left, top, right] if z > 0 else [right, top, left]):
+			mesh_builder.add_vertex(v)
+	mesh_builder.generate_normals()
+	mesh(parent, mesh_builder.commit(), Vector3.ZERO, surface)
+
+func make_window(parent: Node3D, where: Vector3, glow: Material, w: float, h: float) -> void:
+	box(parent, where + Vector3(0, 0, 0.018), Vector3(w + 0.095, h + 0.09, 0.055), palette["wood"])
+	box(parent, where + Vector3(0, 0, 0.052), Vector3(w, h, 0.016), glow)
+	box(parent, where + Vector3(0, 0, 0.064), Vector3(0.027, h, 0.012), palette["trim"])
+	box(parent, where + Vector3(0, 0, 0.064), Vector3(w, 0.026, 0.012), palette["trim"])
+	box(parent, where + Vector3(0, h * 0.52, 0.056), Vector3(w + 0.11, 0.035, 0.11), snow_material)
+
+func make_tree() -> Node3D:
+	var root := Node3D.new()
+	add_child(root)
+	box(root, Vector3(0,0.28,0), Vector3(0.16,0.56,0.16), bark)
+	for i in range(3):
+		var radius := 0.73 - i * 0.145
+		var cone := CylinderMesh.new()
+		cone.top_radius = 0.018
+		cone.bottom_radius = radius
+		cone.height = 0.91
+		cone.radial_segments = 9
+		mesh(root, cone, Vector3(0, 0.65 + i * 0.46, 0), palette["leaf"])
+		var cap := cone.duplicate() as CylinderMesh
+		cap.bottom_radius *= 0.66
+		cap.height *= 0.73
+		mesh(root, cap, Vector3(0, 0.84 + i * 0.46, 0), snow_material)
+	return root
+
+func point(parent: Node3D, where: Vector3) -> Node3D:
+	var marker := Marker3D.new()
+	marker.position = where
+	parent.add_child(marker)
+	return marker
+
+func box(parent: Node3D, where: Vector3, dimensions: Vector3, surface: Material) -> MeshInstance3D:
+	var shape := BoxMesh.new()
+	shape.size = dimensions
+	return mesh(parent, shape, where, surface)
+
+func mesh(parent: Node3D, shape: Mesh, where: Vector3, surface: Material) -> MeshInstance3D:
+	var model := MeshInstance3D.new()
+	model.mesh = shape
+	model.material_override = surface
+	model.position = where
+	model.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(model)
+	return model
+
+func material(tint: Color) -> StandardMaterial3D:
+	var surface := StandardMaterial3D.new()
+	surface.albedo_color = tint
+	surface.roughness = 0.93
+	return surface
