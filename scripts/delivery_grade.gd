@@ -5,7 +5,7 @@ const FEEDBACK := {
 	"miss": {"label": "놓쳤어요", "accent": Color("#b9bfd6"), "rank": -1},
 	"bad": {"label": "별로예요", "accent": Color("#f3aab7"), "wrap": Color("#826379"),
 		"rank": 0, "flight": 0.45, "settle": 0.38, "pulse_ms": 10, "sound": "snow"},
-	"okay": {"label": "보통", "accent": Color("#edbf92"), "wrap": Color("#b98268"),
+	"okay": {"label": "괜찮아요", "accent": Color("#edbf92"), "wrap": Color("#b98268"),
 		"rank": 1, "flight": 0.40, "settle": 0.43, "pulse_ms": 19, "sound": "okay"},
 	"good": {"label": "좋아요", "accent": Color("#9be6c7"), "wrap": Color("#287d63"),
 		"rank": 2, "flight": 0.37, "settle": 0.46, "pulse_ms": 28, "sound": "good"},

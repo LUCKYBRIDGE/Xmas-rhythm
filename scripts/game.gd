@@ -75,6 +75,7 @@ var pause_button: Button
 var vibration_button: Button
 var score_button: Button
 var tally: Label
+var delivery_tally: Label
 
 func _ready() -> void:
 	var ui_theme := Theme.new()
@@ -157,10 +158,14 @@ func build_interface() -> void:
 	title_label.size = Vector2(500,49)
 	add_child(title_label)
 
-	tally = label("", 21, MUTED)
-	tally.position = Vector2(36,80)
-	tally.size = Vector2(525,32)
+	tally = label("", 34, GOLD)
+	tally.position = Vector2(33, 65)
+	tally.size = Vector2(188, 51)
 	add_child(tally)
+	delivery_tally = label("", 18, MUTED)
+	delivery_tally.position = Vector2(230, 82)
+	delivery_tally.size = Vector2(105, 27)
+	add_child(delivery_tally)
 
 	pause_button = button("Ⅱ", false)
 	pause_button.position = Vector2(622,32)
@@ -282,6 +287,7 @@ func show_menu() -> void:
 	intermission.hide()
 	title_label.hide()
 	tally.hide()
+	delivery_tally.hide()
 	pause_button.hide()
 	count_label.hide()
 	track.gameplay = false
@@ -295,6 +301,7 @@ func show_play() -> void:
 	intermission.hide()
 	title_label.show()
 	tally.show()
+	delivery_tally.show()
 	pause_button.show()
 	count_label.show()
 	track.gameplay = true
@@ -391,7 +398,8 @@ func grade_summary() -> String:
 	return "   ".join(items.slice(0, 3)) + "\n" + "   ".join(items.slice(3))
 
 func update_tally() -> void:
-	tally.text = "배달 %d   점수 %d" % [delivered, song_progress.score]
+	tally.text = "%d점" % song_progress.score
+	delivery_tally.text = "배달 %d" % delivered
 
 func hint_for_next_round() -> String:
 	for result in judge.results.values():

@@ -85,10 +85,10 @@ func test_judgment_grades() -> void:
 
 func test_fever() -> void:
 	var spans: Array = []
-	for i in range(32):
+	for i in range(28):
 		spans.append([2, 60])
 	spans.append([2, -1])
-	for i in range(24):
+	for i in range(28):
 		spans.append([2, 60])
 	var song: Chart = Chart.load_data({"bpm":120, "intro_beats":4, "title":"fixture", "audio":"", "spans":spans})
 	var progress := Progress.new(song)
@@ -96,33 +96,46 @@ func test_fever() -> void:
 	results[1] = {"grade":"good"}
 	progress.update(results)
 	check(progress.combo == 0, "A release out of chart order must wait for the preceding note")
-	for i in range(24):
+	for i in range(8):
 		results[i] = {"grade":"good"}
 	progress.update(results)
-	check(progress.combo == 24 and progress.sleigh_tier == 2 and progress.score == 24 * 70,
-		"Good judgments should build the combo, upgrade the sleigh and add score")
-	check(progress.fever_start == 12.0 and progress.fever_end == 14.0, "Fever should run for four beats from the next bar")
-	check(not progress.fever_note(song.notes[23]) and progress.fever_note(song.notes[27]),
-		"Only the four notes ending in the fever bar should qualify, including its final beat")
-	for i in range(24, 28):
-		results[i] = {"grade":"perfect"}
+	check(progress.combo == 8 and progress.sleigh_tier == 1 and progress.score == 578 and progress.charge == 17,
+		"The eighth success should upgrade the sleigh, increase score and charge faster")
+	for i in range(8, 27):
+		results[i] = {"grade":"good"}
 	progress.update(results)
-	check(progress.combo == 32 and progress.score == 24 * 70 + 8 * 100, "Fever should double both score and combo")
+	check(progress.combo == 27 and progress.charge == 98 and progress.score == 2454 and not progress.fever_active(13.5),
+		"A long streak should build the meter and points before fever starts")
+	results[27] = {"grade":"good", "at":14.0}
+	progress.update(results)
+	check(progress.combo == 29 and progress.sleigh_tier == 2 and progress.score == 2664 and progress.gauge(14.0) == 1.0,
+		"Filling the gauge should immediately double the triggering delivery")
+	check(progress.fever_start == 14.0 and progress.fever_end == 16.5,
+		"Fever should last four played beats and pause its countdown through the rest")
+	check(progress.gauge(14.25) == 1.0 and is_equal_approx(progress.gauge(15.0), 0.75),
+		"The active gauge should drain only during the four played beats")
+	check(not progress.fever_note(song.notes[26]) and progress.fever_note(song.notes[31]),
+		"Only the triggering delivery and the notes ending inside fever should be doubled")
+	for i in range(28, 32):
+		results[song.notes[i].id] = {"grade":"perfect"}
+	progress.update(results)
+	check(progress.combo == 37 and progress.score == 3864, "Fever should double the accumulated combo bonus and combo increment")
 	var rebuilt := Progress.new(song)
 	rebuilt.update(results)
 	check(rebuilt.combo == progress.combo and rebuilt.score == progress.score and rebuilt.fever_start == progress.fever_start,
 		"Rebuilding after a pause must preserve the same score and fever window")
-	for entry in song.notes.slice(28):
+	for entry in song.notes.slice(32):
 		results[entry.id] = {"grade":"great"}
 	progress.update(results)
-	check(progress.combo == 60 and progress.fever_start == 12.0 and not progress.fever_active(14.0),
+	check(progress.combo == 61 and progress.fever_start == 14.0 and progress.gauge(16.5) == 0.0,
 		"Rests preserve a streak and fever must not activate a second time")
 	results.clear()
 	results[0] = {"grade":"great"}
 	results[1] = {"grade":"okay"}
 	var reset := Progress.new(song)
 	reset.update(results)
-	check(reset.combo == 0 and reset.score == 130, "A rim delivery earns points and ends the combo")
+	check(reset.combo == 0 and reset.score == 130 and reset.charge == 3,
+		"A rim delivery earns points and ends the combo while preserving the charge")
 
 func test_rest_and_rewind() -> void:
 	var j := Judge.new(fixture())

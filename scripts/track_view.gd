@@ -59,8 +59,6 @@ func _ready() -> void:
 	combo_style.border_color = Color("#b2a4d8")
 	combo_style.set_border_width_all(2)
 	combo_style.set_corner_radius_all(15)
-	fever_style.bg_color = Color("#3c2b34f4")
-	fever_style.border_color = Color("#ffcf74")
 	fever_style.set_border_width_all(2)
 	fever_style.set_corner_radius_all(16)
 
@@ -141,22 +139,49 @@ func draw_sleigh_trail() -> void:
 func draw_combo_hud() -> void:
 	if song_progress == null:
 		return
+	var bonus := song_progress.combo_bonus_percent()
+	var rank_rect := Rect2(19.0, 415.0, 169.0, 70.0)
+	var tint := GOLD if bonus > 0 else IVORY
+	draw_style_box(combo_style, rank_rect)
+	centered(font, rank_rect.get_center() + Vector2(0, 9.0 if bonus == 0 else -1.0),
+		"%d 콤보" % song_progress.combo, 27, tint)
+	if bonus > 0:
+		centered(font, rank_rect.get_center() + Vector2(0, 23.0), "점수 +%d%%" % bonus, 18, GOLD)
+	draw_fever_gauge()
+
+func draw_fever_gauge() -> void:
 	var fever := song_progress.fever_active(time)
-	if song_progress.combo > 0:
-		var tint := GOLD if song_progress.sleigh_tier > 0 else IVORY
-		var rank_rect := Rect2(19.0, 416.0, 170.0, 56.0)
-		draw_style_box(combo_style, rank_rect)
-		centered(font, rank_rect.get_center() + Vector2(0, 9.0), "%d 콤보" % song_progress.combo, 29, tint)
+	var fraction := song_progress.gauge(time)
+	var spent := song_progress.fever_trigger_note >= 0 and time >= song_progress.fever_end
+	var frame := Rect2(size.x * 0.5 - 142.0, 417.0, 284.0, 76.0)
+	var tint := GOLD if fever or fraction >= 0.80 else Color("#9de1ec")
+	if spent:
+		tint = Color("#c1b8d0")
+	fever_style.bg_color = Color("#3c2b34f4") if fever else Color("#202a46f0")
+	fever_style.border_color = tint if fever else tint.darkened(0.30)
+	draw_style_box(fever_style, frame)
+	var caption := "피버 ×2" if fever else "피버"
+	var amount := "%d%%" % roundi(fraction * 100.0)
 	if fever:
-		var frame := Rect2(size.x * 0.5 - 124.0, 435.0, 248.0, 64.0)
-		draw_style_box(fever_style, frame)
-		centered(font, frame.get_center() + Vector2(0, 3.0), "피버  ×2", 32, GOLD)
-		var remaining := (song_progress.fever_end - time) / chart.beat_seconds
-		for beat in range(Progress.FEVER_BEATS):
-			var bar := Rect2(frame.position.x + 27.0 + 50.0 * beat, frame.end.y - 13.0, 43.0, 4.0)
-			draw_rect(bar, Color(1.0,0.78,0.51,0.24))
-			bar.size.x *= clampf(remaining - beat, 0.0, 1.0)
-			draw_rect(bar, GOLD)
+		var remaining_beats := ceili(fraction * song_progress.fever_play_time / chart.beat_seconds - 0.00001)
+		amount = "%d박" % maxi(1, remaining_beats)
+	elif spent:
+		amount = "완료"
+	var text_y := frame.position.y + 32.0
+	draw_string(font, Vector2(frame.position.x + 16.0, text_y), caption, HORIZONTAL_ALIGNMENT_LEFT, -1, 25, tint)
+	var amount_width := font.get_string_size(amount, HORIZONTAL_ALIGNMENT_LEFT, -1, 22).x
+	draw_string(font, Vector2(frame.end.x - 16.0 - amount_width, text_y), amount, HORIZONTAL_ALIGNMENT_LEFT, -1, 22, IVORY)
+	var bar := Rect2(frame.position.x + 16.0, frame.position.y + 47.0, frame.size.x - 32.0, 14.0)
+	draw_rect(bar, Color("#121b30"))
+	var fill := Rect2(bar.position, Vector2(bar.size.x * fraction, bar.size.y))
+	if fill.size.x > 0.0:
+		draw_rect(fill, tint.darkened(0.12))
+		draw_line(fill.position + Vector2(0, 2.0), fill.position + Vector2(fill.size.x, 2.0),
+			Color(tint.lightened(0.46), 0.72), 2.0, true)
+	var count := Progress.FEVER_BEATS if fever else 5
+	for segment in range(1, count):
+		var x := bar.position.x + bar.size.x * segment / count
+		draw_line(Vector2(x, bar.position.y), Vector2(x, bar.end.y), Color(0.08, 0.12, 0.21, 0.58), 2.0, true)
 
 func draw_track() -> void:
 	var distant := project_y(LOOK_AHEAD)
