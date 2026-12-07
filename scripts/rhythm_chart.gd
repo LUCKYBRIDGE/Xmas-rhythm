@@ -10,6 +10,7 @@ class Entry:
 	var finish: float
 	var delivery_window: float
 	var press_window: float
+	var late_press_window: float
 
 	func duration() -> float:
 		return finish - start
@@ -54,6 +55,7 @@ static func load_data(data: Dictionary):
 		entry.finish = chart.seconds_at_tick(tick)
 		entry.delivery_window = minf(0.100, entry.duration() * 0.4)
 		entry.press_window = minf(0.150, entry.duration() * 0.6)
+		entry.late_press_window = minf(0.230, entry.duration() * 0.78)
 		chart.entries.append(entry)
 		if entry.lane == -1:
 			chart.rests.append(entry)
@@ -68,6 +70,7 @@ static func load_data(data: Dictionary):
 			var following: Entry = track[i + 1]
 			var separation := (following.start - preceding.start) * 0.5
 			preceding.press_window = minf(preceding.press_window, separation)
+			preceding.late_press_window = minf(preceding.late_press_window, separation)
 			following.press_window = minf(following.press_window, separation)
 
 	chart.duration_seconds = chart.seconds_at_tick(tick)

@@ -27,12 +27,13 @@ func press(lane: int, contact: int, time: float) -> bool:
 	var track: Array = chart.lanes[lane]
 	for i in range(candidates[lane], track.size()):
 		var note: Chart.Entry = track[i]
-		var error := absf(note.start - time)
-		if note.start - time > 0.150 + EPSILON:
+		var offset := time - note.start
+		if offset < -0.150 - EPSILON:
 			break
-		if not results.has(note.id) and error <= note.press_window + EPSILON and error < distance - EPSILON:
+		if not results.has(note.id) and offset >= -note.press_window - EPSILON \
+				and offset <= note.late_press_window + EPSILON and absf(offset) < distance - EPSILON:
 			chosen = note
-			distance = error
+			distance = absf(offset)
 
 	if chosen == null:
 		return false
@@ -63,7 +64,10 @@ func release(contact: int, time: float) -> void:
 	var grade := "perfect" if error <= minf(0.045, note.delivery_window) + EPSILON else "near"
 
 	if error > note.delivery_window + EPSILON:
-		grade = "bad"
+		var needed_hold := clampf((note.finish - pressed) * 0.60, 0.035, 0.095)
+		var recovered := start_error > note.delivery_window + EPSILON \
+			and absf(end_error) <= note.delivery_window + EPSILON and time - pressed >= needed_hold
+		grade = "near" if recovered else "bad"
 
 	var reason := "aligned"
 	if grade != "perfect":
@@ -76,6 +80,13 @@ func release(contact: int, time: float) -> void:
 
 	var effect_at := maxf(time, note.finish) if grade == "bad" else time
 	finish(note, grade, reason, effect_at, {"start": start_error, "end": end_error, "hold": held_error})
+
+func cancel(contact: int, time: float) -> void:
+	var id: int = contacts.get(contact, -1)
+	contacts.erase(contact)
+	if id >= 0 and not results.has(id):
+		var note: Chart.Entry = chart.entries[id]
+		finish(note, "miss", "canceled", maxf(note.finish, time))
 
 func advance(time: float) -> void:
 	for lane in range(2):
@@ -90,7 +101,7 @@ func advance(time: float) -> void:
 			var note: Chart.Entry = track[candidates[lane]]
 			if results.has(note.id):
 				candidates[lane] += 1
-			elif time > note.start + note.press_window + EPSILON and not is_holding(note):
+			elif time > note.start + note.late_press_window + EPSILON and not is_holding(note):
 				finish(note, "miss", "no_input", note.finish)
 				candidates[lane] += 1
 			else:

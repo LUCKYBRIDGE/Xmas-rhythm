@@ -24,7 +24,8 @@ func play(note: Chart.Entry, at: float) -> void:
 	voice.pitch_scale = pow(2.0, (note.pitch - SAMPLE_PITCH) / 12.0)
 	var full_volume_window := minf(0.045, note.delivery_window)
 	var error := absf(at - note.start)
-	var softness := clampf(inverse_lerp(full_volume_window, note.press_window, error), 0.0, 1.0)
+	var tolerance := note.press_window if at < note.start else note.late_press_window
+	var softness := clampf(inverse_lerp(full_volume_window, tolerance, error), 0.0, 1.0)
 	voice.volume_db = lerpf(-5.0, -13.0, softness)
 	voice.play()
 

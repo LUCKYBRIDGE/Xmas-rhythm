@@ -20,6 +20,7 @@ func fixture() -> Chart:
 func run() -> void:
 	test_handover()
 	test_windows()
+	test_late_press_grace()
 	test_rest_and_rewind()
 	test_chart()
 	await test_scene()
@@ -54,8 +55,19 @@ func test_windows() -> void:
 	check(j.results[1]["grade"] == "bad" and j.results[1]["reason"] == "short_hold", "50ms input must not succeed on a 250ms note")
 	check(is_equal_approx(j.results[1]["at"], 2.25), "Early failure effect waits for the chart end")
 	var missed := Judge.new(fixture())
-	missed.advance(0.151)
+	missed.advance(0.231)
 	check(missed.results[0]["grade"] == "miss" and missed.results[0]["at"] == 2.0, "Untouched note should resolve once and preserve visual timing")
+
+func test_late_press_grace() -> void:
+	var j := Judge.new(fixture())
+	j.advance(0.18)
+	check(not j.results.has(0) and j.press(0, 11, 0.18), "A slightly late start should still play")
+	j.release(11, 2.0)
+	check(j.results[0]["grade"] == "near", "A late start with the right ending should still deliver")
+	j.advance(2.18)
+	check(j.press(1, 12, 2.18), "The late window should also accept short notes")
+	j.release(12, 2.19)
+	check(j.results[1]["grade"] == "bad", "Late grace must not turn an immediate lift into a correct hold")
 
 func test_rest_and_rewind() -> void:
 	var j := Judge.new(fixture())
@@ -104,25 +116,27 @@ func test_player_melody(game) -> void:
 	var third: Chart.Entry = game.chart.notes[2]
 	var melody = game.melody
 	game.elapsed = first.start
-	game.press_lane(1, 21)
+	game.press_pad(1, 21)
 	check(melody.held == [null, null], "A wrong-lane press must be silent")
-	game.press_lane(0, 20)
+	game.press_pad(0, 20)
 	check(melody.held[0] == first and melody.voices[0].playing, "A right-lane press should play the first note")
 	check(is_equal_approx(melody.voices[0].pitch_scale, pow(2.0, 4.0 / 12.0)), "The first note should sound at the chart's E pitch")
 	var full_volume: float = melody.voices[0].volume_db
-	game.judge.release(20, first.start + 0.1)
+	game.elapsed = first.start + 0.1
+	game.end_contact(20)
 	check(melody.held[0] == null and melody.releases[0] != null, "An early lift should end the note immediately with a short fade")
 
 	game.elapsed = second.start
-	game.press_lane(1, 22)
+	game.press_pad(1, 22)
 	game.elapsed = third.start - 0.09
-	game.press_lane(0, 23)
+	game.press_pad(0, 23)
 	check(melody.held == [third, second], "A new input should work while the previous lane is held")
 	check(melody.voices[0].volume_db < full_volume, "An early press should sound softer than a well-timed press")
 	melody.advance(second.finish)
 	check(melody.held == [third, null], "A prolonged hold must stop sounding at the note's boundary")
 	game.judge.advance(second.finish + second.delivery_window + 0.01)
-	game.judge.release(22, second.finish + second.delivery_window + 0.02)
+	game.elapsed = second.finish + second.delivery_window + 0.02
+	game.end_contact(22)
 	check(melody.held[0] == third, "An expired contact must not silence an overlapping melody note")
 
 	game.pause_game()
@@ -132,8 +146,11 @@ func test_player_melody(game) -> void:
 	var rest: Chart.Entry = game.chart.rests[0]
 	game.elapsed = rest.start + rest.duration() * 0.5
 	game.judge.advance(game.elapsed)
-	game.press_lane(0, 24)
-	game.press_lane(1, 25)
+	game.press_pad(0, 24)
+	game.press_pad(1, 25)
+	game.press_at(game.track.pad_rect(game.track.REST_PAD).get_center(), 26)
+	check(game.track.hit_timers[game.track.REST_PAD] == 0.16 and not game.judge.contacts.has(26),
+		"The center control acknowledges a rest without judging it as a note")
 	check(game.melody.held == [null, null], "Rests and missed notes should never trigger the melody")
 
 func test_long_village(game) -> void:
@@ -151,11 +168,12 @@ func test_long_village(game) -> void:
 	village.reset_lights({})
 	check(window.emission_energy_multiplier < 0.95, "Rewinding should clear the delivery grades being replayed")
 
-func screen_touch(game, contact: int, where: Vector2, pressed: bool) -> void:
+func screen_touch(game, contact: int, where: Vector2, pressed: bool, canceled := false) -> void:
 	var event := InputEventScreenTouch.new()
 	event.index = contact
 	event.position = where
 	event.pressed = pressed
+	event.canceled = canceled
 	game._input(event)
 
 func test_touch_area(game) -> void:
@@ -163,6 +181,9 @@ func test_touch_area(game) -> void:
 	game.elapsed = game.chart.notes[0].start
 	screen_touch(game, 8, Vector2(80, 520), true)
 	check(not game.judge.contacts.has(8), "A finger above the playable area must not trigger a note")
+	var left: Rect2 = game.track.pad_rect(0)
+	screen_touch(game, 9, Vector2(left.end.x + 5.0, left.get_center().y), true)
+	check(not game.pad_contacts.has(9), "The gap between two pads must not trigger either control")
 	screen_touch(game, 4, Vector2(80, 650), true)
 	check(game.judge.active.has(0), "Touching the left lane above the old hit zone must now work")
 	game.elapsed = game.chart.notes[0].finish
@@ -184,6 +205,27 @@ func test_touch_area(game) -> void:
 		"The gift must land at the moving chimney of the house that received it")
 	check(game.track.gift_position(gift["origin"], target, -16.0, 1.0).is_equal_approx(target),
 		"The visible path must end at exactly the same chimney")
+	game.elapsed = game.chart.notes[2].start
+	screen_touch(game, 6, Vector2(80, 1210), true)
+	screen_touch(game, 5, Vector2(80, 1210), false, true)
+	check(game.judge.results[1]["reason"] == "canceled" and game.judge.active.has(0) and game.state == game.Run.PLAYING,
+		"Canceling one finger must neither pause nor release the other finger")
+
+func test_last_delivery(game) -> void:
+	game.start_round("practice")
+	game.music.stop()
+	var last: Chart.Entry = game.chart.notes.back()
+	game.elapsed = last.start
+	game.judge.advance(last.start)
+	game.press_pad(last.lane, 42)
+	game.elapsed = last.finish
+	game.end_contact(42)
+	game.backing_finished = true
+	game._process(1.1)
+	check(game.state == game.Run.PLAYING and game.delivered == 1 and game.track.gifts.size() == 1,
+		"The final gift must land, score, and remain visible after the backing track ends")
+	game._process(0.56)
+	check(game.state == game.Run.COMPLETE, "Results should appear after the last landing is visible")
 
 func test_scene() -> void:
 	var game = load("res://main.tscn").instantiate()
@@ -219,6 +261,7 @@ func test_scene() -> void:
 	check(game.round_id == "jingle" and game.chart.title == "징글벨", "Practice continuation should open Jingle Bells")
 	test_long_village(game)
 	test_player_melody(game)
+	test_last_delivery(game)
 	game.start_round("practice")
 	var deadline := Time.get_ticks_msec() + 10500
 	while game.state != game.Run.COMPLETE and Time.get_ticks_msec() < deadline:

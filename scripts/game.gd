@@ -5,6 +5,7 @@ const Judge = preload("res://scripts/rhythm_judge.gd")
 const Track = preload("res://scripts/track_view.gd")
 const Village = preload("res://scripts/village.gd")
 const Melody = preload("res://scripts/player_melody.gd")
+const Score = preload("res://scripts/score_view.gd")
 
 const UI_FONT = preload("res://assets/fonts/village-ui.otf")
 const SKY = preload("res://assets/art/winter-sky.webp")
@@ -16,6 +17,9 @@ const MUTED := Color("#cfbee9")
 const GOLD := Color("#ffd299")
 const INDIGO := Color("#151534")
 const COUNTER_END := 4
+const SETTINGS_PATH := "user://settings.cfg"
+const BEAT_VIBRATION_MS := 13
+const TOUCH_VIBRATION_MS := 36
 
 enum Run { MENU, PLAYING, PAUSED, COUNT_IN, COMPLETE }
 
@@ -24,10 +28,14 @@ var chart: Chart
 var judge: Judge
 var village: Village
 var track: Track
+var score: Score
+var score_visible := false
+var score_layout := 0.0
 var sky: TextureRect
 var santa: TextureRect
 var santa_material: ShaderMaterial
 var music: AudioStreamPlayer
+var backing_finished := false
 var melody: Melody
 var sounds: Array[AudioStreamPlayer] = []
 var next_player := 0
@@ -44,6 +52,10 @@ var count_from := 0.0
 var delivered := 0
 var queued: Array[Dictionary] = []
 var cursor := 0
+var pad_contacts: Dictionary = {}
+var vibration_enabled := true
+var last_haptic_beat := 0
+var touch_vibration_until := 0
 var menu: PanelContainer
 var intermission: PanelContainer
 var intermission_title: Label
@@ -56,6 +68,8 @@ var overlay: ColorRect
 var title_label: Label
 var count_label: Label
 var pause_button: Button
+var vibration_button: Button
+var score_button: Button
 var tally: Label
 
 func _ready() -> void:
@@ -106,8 +120,14 @@ func _ready() -> void:
 	track.village = village
 	add_child(track)
 	track.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	score = Score.new()
+	score.position = Vector2(32, 118)
+	score.size = Vector2(656, 132)
+	add_child(score)
+	score.hide()
 
 	music = AudioStreamPlayer.new()
+	music.finished.connect(func(): backing_finished = true)
 	music.volume_db = -3.0
 	add_child(music)
 	melody = Melody.new()
@@ -119,6 +139,10 @@ func _ready() -> void:
 	for name in ["tap","release","perfect","near","snow","count"]:
 		sfx[name] = load("res://assets/audio/%s.ogg" % name)
 
+	var settings := ConfigFile.new()
+	if settings.load(SETTINGS_PATH) == OK:
+		vibration_enabled = settings.get_value("accessibility", "vibration", true)
+		score_visible = settings.get_value("accessibility", "score", false)
 	build_interface()
 	load_round("practice")
 	show_menu()
@@ -141,6 +165,23 @@ func build_interface() -> void:
 	pause_button.tooltip_text = "일시정지"
 	add_child(pause_button)
 
+	vibration_button = button("", false)
+	vibration_button.position = Vector2(466, 32)
+	vibration_button.size = Vector2(134, 66)
+	vibration_button.focus_mode = Control.FOCUS_NONE
+	vibration_button.add_theme_font_size_override("font_size", 20)
+	vibration_button.text = "진동 켬" if vibration_enabled else "진동 끔"
+	vibration_button.pressed.connect(toggle_vibration)
+	add_child(vibration_button)
+
+	score_button = button("악보 켬" if score_visible else "악보", false)
+	score_button.position = Vector2(337, 32)
+	score_button.size = Vector2(117, 66)
+	score_button.focus_mode = Control.FOCUS_NONE
+	score_button.add_theme_font_size_override("font_size", 20)
+	score_button.pressed.connect(toggle_score)
+	add_child(score_button)
+
 	count_label = label("", 62, CREAM, true)
 	count_label.position = Vector2(141,632)
 	count_label.size = Vector2(438,112)
@@ -158,7 +199,7 @@ func build_interface() -> void:
 	var home := panel_body(menu)
 	var headline := label("산타의 선물 박자", 49, CREAM, true)
 	home.add_child(headline)
-	var intro := label("음표가 선에 닿을 때 누르고, 음이 끝날 때 떼요.\n음표를 눌러 징글벨을 연주해요.", 25, MUTED, true)
+	var intro := label("음표가 선에 닿을 때 누르고, 음이 끝날 때 떼요.\n쉼표는 쉬거나 가운데를 눌러요.", 25, MUTED, true)
 	home.add_child(intro)
 	home.add_child(spacer(9))
 	var play_button := button("징글벨 연주", true)
@@ -170,7 +211,7 @@ func build_interface() -> void:
 	var carol_button := button("아름답게 장식하세", false)
 	carol_button.pressed.connect(func(): start_round("carol"))
 	home.add_child(carol_button)
-	var controls := label("휴대폰 왼쪽·오른쪽 터치   PC A · D", 17, MUTED, true)
+	var controls := label("왼쪽 · 쉼표 · 오른쪽      PC A · Space · D", 17, MUTED, true)
 	home.add_child(controls)
 
 	intermission = panel(532,447)
@@ -200,11 +241,13 @@ func load_round(which: String) -> void:
 	judge.resolved.connect(on_resolved)
 	track.chart = chart
 	track.judge = judge
+	score.chart = chart
 	village.configure(chart)
 
 func start_round(which: String) -> void:
 	stop_audio()
 	load_round(which)
+	backing_finished = false
 	music.stream = load(chart.song_audio)
 	track.clear_effects()
 	queued.clear()
@@ -212,6 +255,7 @@ func start_round(which: String) -> void:
 	delivered = 0
 	elapsed = -chart.intro_seconds
 	timestamp = elapsed
+	last_haptic_beat = -roundi(chart.intro_seconds / chart.beat_seconds) - 1
 	soundtrack_offset = chart.intro_seconds
 	output_latency = AudioServer.get_output_latency()
 	count_from = 0.0
@@ -231,6 +275,7 @@ func show_menu() -> void:
 	pause_button.hide()
 	count_label.hide()
 	track.gameplay = false
+	score.hide()
 	track.clear_effects()
 	village.reset_lights({})
 
@@ -243,6 +288,7 @@ func show_play() -> void:
 	pause_button.show()
 	count_label.show()
 	track.gameplay = true
+	score.visible = score_visible
 
 func pause_game() -> void:
 	if state != Run.PLAYING and state != Run.COUNT_IN:
@@ -257,6 +303,7 @@ func pause_game() -> void:
 	intermission.show()
 	pause_button.hide()
 	count_label.hide()
+	score.hide()
 	intermission_title.text = "잠시 쉬어요"
 	intermission_body.text = "한 마디를 세고 멈춘 구간부터 이어가요."
 	resume_button.show()
@@ -294,15 +341,18 @@ func resume_game() -> void:
 	output_latency = AudioServer.get_output_latency()
 	count_started = Time.get_ticks_usec()
 	previous_count = 0
+	last_haptic_beat = roundi(count_from / chart.beat_seconds) - 1
 	state = Run.COUNT_IN
 	show_play()
 
 func complete_round() -> void:
 	state = Run.COMPLETE
+	clear_controls()
 	melody.stop()
 	music.stop()
 	count_label.hide()
 	pause_button.hide()
+	score.hide()
 	overlay.show()
 	intermission.show()
 	intermission_title.text = "오늘 밤의 배달"
@@ -324,7 +374,7 @@ func hint_for_next_round() -> String:
 func _process(delta: float) -> void:
 	if state != Run.PAUSED:
 		ambient += delta
-	animate_flight()
+	animate_flight(delta)
 	track.ambient = ambient
 
 	match state:
@@ -334,6 +384,7 @@ func _process(delta: float) -> void:
 			var progress := (Time.get_ticks_usec()-count_started) / 1000000.0
 			var beat := floori(progress/chart.beat_seconds)
 			if beat >= COUNTER_END:
+				backing_finished = false
 				music.play(soundtrack_offset + count_from)
 				state = Run.PLAYING
 			else:
@@ -341,10 +392,12 @@ func _process(delta: float) -> void:
 				count_label.text = str(count)
 				if previous_count != count:
 					play_effect("count", -2.0)
+					vibrate_beat()
 					previous_count = count
 			village.update_time(elapsed, find_target())
 		Run.PLAYING:
-			elapsed = reading()
+			elapsed = elapsed + delta if backing_finished else reading()
+			update_beat_vibration(elapsed)
 			track.time = elapsed
 			track.update_effects(delta)
 			judge.advance(elapsed)
@@ -352,7 +405,7 @@ func _process(delta: float) -> void:
 			run_delivery_queue()
 			var next := find_target()
 			track.next_note_id = next
-			village.update_time(elapsed,next)
+			village.update_time(minf(elapsed, chart.duration_seconds + 0.52), next)
 			for gift in track.advance_gifts():
 				village.mark_landing(gift["id"],gift["grade"])
 				if gift["grade"] in ["near","perfect"]:
@@ -361,19 +414,24 @@ func _process(delta: float) -> void:
 				var volume := -2.0 if melody.sample == null else -20.0
 				play_effect("snow" if gift["grade"] == "bad" else gift["grade"], volume)
 			count_label.text = str(ceili(-elapsed / chart.beat_seconds)) if elapsed < -0.04 else ""
-			if elapsed >= chart.duration_seconds + 1.02 and judge.results.size() == chart.notes.size():
+			if elapsed >= chart.duration_seconds + 0.85 and judge.results.size() == chart.notes.size() \
+					and queued.is_empty() and track.gifts.is_empty():
 				complete_round()
 	track.queue_redraw()
+	if score.visible:
+		score.time = elapsed
+		score.queue_redraw()
 
-func animate_flight() -> void:
+func animate_flight(delta: float) -> void:
 	var coast := 1.0 if state != Run.MENU else 0.72
+	score_layout = move_toward(score_layout, float(score.visible), delta * 5.0)
 	santa.position = Vector2(223.5 + sin(ambient*1.35)*5.5*coast,
-		116.0 + (sin(ambient*2.85)*5.8 + sin(ambient*4.2)*1.5)*coast)
+		116.0 + score_layout * 82.0 + (sin(ambient*2.85)*5.8 + sin(ambient*4.2)*1.5)*coast)
 	santa.rotation = sin(ambient*1.72) * 0.036 * coast
-	santa.scale = Vector2(1.0+sin(ambient*2.45)*0.012,1.0+sin(ambient*2.45)*0.012)
+	santa.scale = Vector2.ONE * (1.0 - score_layout * 0.30 + sin(ambient*2.45)*0.012)
 	santa_material.set_shader_parameter("stride",ambient)
 	sky.position = Vector2(-14.0 + sin(ambient*0.52)*6.0,-18.0 - sin(ambient*0.85)*5.0)
-	track.departure = santa.position + Vector2(santa.size.x*0.5,santa.size.y*0.92)
+	track.departure = santa.get_transform() * Vector2(santa.size.x*0.5, santa.size.y*0.92)
 
 func reading() -> float:
 	if not music.playing:
@@ -412,10 +470,54 @@ func run_delivery_queue() -> void:
 		queued.remove_at(i)
 
 func stop_audio() -> void:
+	clear_controls()
 	music.stop()
 	melody.stop()
 	for player in sounds:
 		player.stop()
+
+func clear_controls() -> void:
+	pad_contacts.clear()
+	track.pad_down.fill(0)
+	touch_vibration_until = 0
+	if vibration_enabled:
+		Input.vibrate_handheld(0)
+
+func toggle_vibration() -> void:
+	vibration_enabled = not vibration_enabled
+	if not vibration_enabled:
+		Input.vibrate_handheld(0)
+	touch_vibration_until = 0
+	vibration_button.text = "진동 켬" if vibration_enabled else "진동 끔"
+	var settings := ConfigFile.new()
+	settings.load(SETTINGS_PATH)
+	settings.set_value("accessibility", "vibration", vibration_enabled)
+	settings.save(SETTINGS_PATH)
+
+func toggle_score() -> void:
+	score_visible = not score_visible
+	score_button.text = "악보 켬" if score_visible else "악보"
+	score.visible = score_visible and state in [Run.PLAYING, Run.COUNT_IN]
+	var settings := ConfigFile.new()
+	settings.load(SETTINGS_PATH)
+	settings.set_value("accessibility", "score", score_visible)
+	settings.save(SETTINGS_PATH)
+
+func update_beat_vibration(at: float) -> void:
+	var beat := floori((at + 0.0001) / chart.beat_seconds)
+	if beat <= last_haptic_beat or at >= chart.duration_seconds:
+		return
+	last_haptic_beat = beat
+	vibrate_beat()
+
+func vibrate_beat() -> void:
+	if vibration_enabled and Time.get_ticks_msec() >= touch_vibration_until:
+		Input.vibrate_handheld(BEAT_VIBRATION_MS, 0.28)
+
+func vibrate_touch() -> void:
+	if vibration_enabled:
+		touch_vibration_until = Time.get_ticks_msec() + TOUCH_VIBRATION_MS
+		Input.vibrate_handheld(TOUCH_VIBRATION_MS, 0.76)
 
 func play_effect(which: String, volume: float) -> void:
 	var player := sounds[next_player]
@@ -435,49 +537,72 @@ func _input(event: InputEvent) -> void:
 	if state != Run.PLAYING:
 		return
 	if event is InputEventScreenTouch:
-		if event.canceled:
-			pause_game()
-			return
-		if event.pressed:
+		if event.pressed and not event.canceled:
 			press_at(event.position, event.index)
 		else:
-			judge.release(event.index,reading())
+			end_contact(event.index, event.canceled)
+	elif event is InputEventScreenDrag and pad_contacts.has(event.index):
+		get_viewport().set_input_as_handled()
 	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 		if event.pressed:
 			press_at(event.position,1000)
 		else:
-			judge.release(1000,reading())
+			end_contact(1000)
 	elif event is InputEventKey and not event.echo:
-		var lane := -1
+		var pad := -1
 		if event.physical_keycode in [KEY_A,KEY_LEFT]:
-			lane = 0
+			pad = 0
 		elif event.physical_keycode in [KEY_D,KEY_RIGHT]:
-			lane = 1
-		if lane != -1:
+			pad = 1
+		elif event.physical_keycode == KEY_SPACE:
+			pad = Track.REST_PAD
+		if pad != -1:
 			var key_id: int = 2000 + int(event.physical_keycode)
 			if event.pressed:
-				press_lane(lane,key_id)
+				press_pad(pad, key_id)
 			else:
-				judge.release(key_id,reading())
+				end_contact(key_id)
 			get_viewport().set_input_as_handled()
 
 func press_at(where: Vector2, contact: int) -> void:
-	var bounds := Rect2(Vector2(0.0, Track.TOUCH_TOP), Vector2(size.x, size.y - Track.TOUCH_TOP))
-	if not bounds.has_point(where):
+	var pad := track.pad_at(where)
+	if pad < 0:
 		return
-	press_lane(0 if where.x < size.x * 0.5 else 1, contact)
+	press_pad(pad, contact)
 	get_viewport().set_input_as_handled()
 
-func press_lane(lane: int, contact: int) -> void:
+func press_pad(pad: int, contact: int) -> void:
+	if pad_contacts.has(contact):
+		return
 	var at := reading()
-	var accepted := judge.press(lane,contact,at)
-	track.touch(lane,accepted)
+	pad_contacts[contact] = pad
+	track.pad_down[pad] += 1
+	vibrate_touch()
+	if pad == Track.REST_PAD:
+		track.touch(pad, chart.rest_at(at))
+		return
+	var accepted := judge.press(pad, contact, at)
+	track.touch(pad, accepted)
 	if accepted:
 		if melody.sample == null:
 			play_effect("tap", -13.0)
 		else:
 			var note: Chart.Entry = chart.entries[judge.contacts[contact]]
 			melody.play(note, at)
+
+func end_contact(contact: int, canceled := false) -> void:
+	if not pad_contacts.has(contact):
+		return
+	var pad: int = pad_contacts[contact]
+	pad_contacts.erase(contact)
+	track.pad_down[pad] -= 1
+	if pad != Track.REST_PAD:
+		var at := reading()
+		if canceled:
+			judge.cancel(contact, at)
+		else:
+			judge.release(contact, at)
+	get_viewport().set_input_as_handled()
 
 func _notification(what: int) -> void:
 	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_APPLICATION_PAUSED] and is_node_ready():

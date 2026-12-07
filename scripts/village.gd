@@ -5,6 +5,7 @@ const TRAVEL_PER_BEAT := 2.65
 const DELIVERY_DEPTH := 0.55
 const NEAR_LIMIT := 7.3
 const FAR_LIMIT := -49.0
+const HOUSE_PROFILES := [Vector3(1.00, 1.08, 39.0), Vector3(0.88, 1.39, 45.0), Vector3(1.17, 0.88, 30.0)]
 
 var houses: Dictionary = {}
 var landing_grades: Dictionary = {}
@@ -133,6 +134,9 @@ func refresh_house(id: int) -> void:
 	if not houses.has(id):
 		return
 	var house: Dictionary = houses[id]
+	var pulse: Tween = house.get("pulse")
+	if pulse != null:
+		pulse.kill()
 	var grade: String = landing_grades.get(id, "")
 	var light: StandardMaterial3D = house["window"]
 	if grade == "perfect":
@@ -152,6 +156,15 @@ func refresh_house(id: int) -> void:
 func mark_landing(id: int, grade: String) -> void:
 	landing_grades[id] = grade
 	refresh_house(id)
+	if not houses.has(id) or grade not in ["perfect", "near"]:
+		return
+	var house: Dictionary = houses[id]
+	var light: StandardMaterial3D = house["window"]
+	var steady := light.emission_energy_multiplier
+	light.emission_energy_multiplier = 2.35 if grade == "perfect" else 1.25
+	var pulse: Tween = house["node"].create_tween()
+	pulse.tween_property(light, "emission_energy_multiplier", steady, 0.46).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	house["pulse"] = pulse
 
 func reset_lights(result_history: Dictionary) -> void:
 	current_target = -1
@@ -183,11 +196,13 @@ func make_house(note: Chart.Entry) -> Dictionary:
 	home.rotation.y = deg_to_rad(8.0 if note.lane == 0 else -8.0) + sin(note.id) * 0.08
 	add_child(home)
 
-	var width := minf(1.48 + note.ticks * 0.17, 2.95)
-	var height := 1.09 + sin(note.id * 1.4) * 0.12
+	var form := note.id % HOUSE_PROFILES.size()
+	var profile: Vector3 = HOUSE_PROFILES[form]
+	var width := minf((1.48 + note.ticks * 0.17) * profile.x, 3.13)
+	var height := profile.y + sin(note.id * 1.4) * 0.05
 	var depth := 1.23 + note.ticks * 0.10
 	var front := depth * 0.5
-	var roof_angle := deg_to_rad(37.0 + note.id % 3 * 3.5)
+	var roof_angle := deg_to_rad(profile.z)
 	var half_width := width * 0.60
 	var slant := half_width / cos(roof_angle)
 	var ridge := height + tan(roof_angle) * half_width
@@ -217,6 +232,12 @@ func make_house(note: Chart.Entry) -> Dictionary:
 	box(home, Vector3(0, 0.365, front + 0.062), Vector3(0.34, 0.62, 0.023), palette["wood"])
 	box(home, Vector3(0.0, 0.731, front + 0.115), Vector3(0.51, 0.056, 0.27), snow_material)
 	box(home, Vector3(0.115, 0.32, front + 0.086), Vector3(0.03, 0.03, 0.025), palette["trim"])
+	if form == 1:
+		box(home, Vector3(0.0, height * 0.88, front + 0.035), Vector3(width, 0.07, 0.09), palette["trim"])
+	elif form == 2:
+		for side in [-1, 1]:
+			box(home, Vector3(side * width * 0.29, 0.14, front + 0.12), Vector3(width * 0.23, 0.13, 0.22), palette["trim"])
+		box(home, Vector3(0, height * 0.92, front + 0.18), Vector3(width * 0.87, 0.07, 0.38), snow_material)
 	var wreath := TorusMesh.new()
 	wreath.inner_radius = 0.064
 	wreath.outer_radius = 0.101
