@@ -182,6 +182,14 @@ func target_point(id: int, grade: String, drawing_size: Vector2) -> Vector2:
 	match grade:
 		"okay": point = house["rim_point"]
 		"bad": point = house["snow_point"]
+	return project_point(point, drawing_size)
+
+func window_point(id: int, drawing_size: Vector2) -> Vector2:
+	if not houses.has(id):
+		return Vector2(drawing_size.x * 0.5, drawing_size.y * 0.81)
+	return project_point(houses[id]["welcome"], drawing_size)
+
+func project_point(point: Node3D, drawing_size: Vector2) -> Vector2:
 	var viewport_size := get_viewport().get_visible_rect().size
 	if viewport_size.x < 1.0 or viewport_size.y < 1.0:
 		return Vector2(drawing_size.x * 0.5, drawing_size.y * 0.81)
@@ -263,6 +271,7 @@ func make_house(note: Chart.Entry) -> Dictionary:
 	var rim := box(home, Vector3(chimney_x, chimney_y + 0.35, chimney_z), Vector3(0.45, 0.031, 0.44), lo)
 	rim.visible = false
 	var snow_point := point(home, Vector3(-width * 0.50, 0.32, front + 0.49))
+	var welcome := point(home, Vector3(0.0, height * 0.80, front + 0.11))
 
 	var ground := CylinderMesh.new()
 	ground.top_radius = 1.0
@@ -274,7 +283,7 @@ func make_house(note: Chart.Entry) -> Dictionary:
 	box(home, Vector3(0, 0.040, front + 0.27), Vector3(0.53, 0.075, 0.55), snow_material)
 	batch_boxes(home, rim)
 	return {"node": home, "chimney": landing, "rim_point": rim_point, "snow_point": snow_point,
-		"window": window, "rim": rim}
+		"window": window, "welcome": welcome, "rim": rim}
 
 func batch_boxes(home: Node3D, rim: MeshInstance3D) -> void:
 	var batches: Dictionary = {}

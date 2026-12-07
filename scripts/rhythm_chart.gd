@@ -12,6 +12,7 @@ class Entry:
 	var press_window: float
 	var late_press_window: float
 	var silence_at := INF
+	var next_press_at := INF
 
 	func duration() -> float:
 		return finish - start
@@ -19,11 +20,17 @@ class Entry:
 	func rescue_hold() -> float:
 		return minf(0.085, duration() * 0.45)
 
+	func release_deadline(release_at: float) -> float:
+		var grace := minf(0.250, duration() * 0.72)
+		return maxf(release_at, minf(next_press_at, release_at + grace))
+
 var entries: Array[Entry] = []
 var notes: Array[Entry] = []
 var lanes: Array = [[], []]
 var rests: Array[Entry] = []
 var beat_seconds: float
+var beats_per_measure: int
+var beat_unit: int
 var duration_seconds: float
 var intro_seconds: float
 var title: String
@@ -42,6 +49,9 @@ static func load_data(data: Dictionary):
 	chart.song_audio = data["audio"]
 	chart.melody_sample = data.get("melody_sample", "")
 	chart.beat_seconds = 60.0 / float(data["bpm"])
+	var meter: Array = data.get("meter", [4, 4])
+	chart.beats_per_measure = int(meter[0])
+	chart.beat_unit = int(meter[1])
 	chart.intro_seconds = float(data["intro_beats"]) * chart.beat_seconds
 	var tick := 0
 	var lane := 0
@@ -75,7 +85,11 @@ static func load_data(data: Dictionary):
 			var separation := (following.start - preceding.start) * 0.5
 			preceding.press_window = minf(preceding.press_window, separation)
 			following.press_window = minf(following.press_window, separation)
+		for i in range(track.size() - 1):
+			var preceding: Entry = track[i]
+			var following: Entry = track[i + 1]
 			var gap := following.start - preceding.start
+			preceding.next_press_at = following.start - following.press_window
 			var recovery_room := gap - preceding.rescue_hold() - preceding.delivery_window - 0.008
 			preceding.late_press_window = minf(preceding.late_press_window,
 				maxf(0.0, minf(recovery_room, gap - following.press_window)))
@@ -95,6 +109,9 @@ static func load_data(data: Dictionary):
 
 func seconds_at_tick(tick: int) -> float:
 	return tick * beat_seconds * 0.5
+
+func measure_seconds() -> float:
+	return beats_per_measure * beat_seconds
 
 func rest_at(time: float) -> bool:
 	for rest in rests:

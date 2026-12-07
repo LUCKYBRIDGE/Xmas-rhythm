@@ -1,6 +1,7 @@
 extends RefCounted
 
 const Chart = preload("res://scripts/rhythm_chart.gd")
+const Grades = preload("res://scripts/delivery_grade.gd")
 const EPSILON := 0.000001
 
 signal resolved(result: Dictionary)
@@ -74,29 +75,22 @@ func release(contact: int, time: float) -> void:
 	var note: Chart.Entry = chart.entries[id]
 	var pressed: float = active[note.lane]["pressed"]
 	var release_at: float = active[note.lane]["release_at"]
-	if time > release_at + note.delivery_window + EPSILON:
+	if time > note.release_deadline(release_at) + EPSILON:
 		late(note, pressed, release_at)
 		return
 
 	var start_error := pressed - note.start
 	var end_error := time - note.finish
 	var held_error := time - pressed - note.duration()
-	var error := maxf(absf(start_error), maxf(absf(end_error), absf(held_error)))
-	var grade := "bad"
-	if error <= note.delivery_window * 0.36 + EPSILON:
-		grade = "perfect"
-	elif error <= note.delivery_window * 0.62 + EPSILON:
-		grade = "great"
-	elif error <= note.delivery_window * 0.85 + EPSILON:
-		grade = "good"
-	elif error <= note.delivery_window + EPSILON:
-		grade = "okay"
-	else:
-		var needed_hold := clampf((note.finish - pressed) * 0.60, 0.035, 0.095)
-		var recovered := start_error > note.delivery_window + EPSILON \
-			and absf(time - release_at) <= note.delivery_window + EPSILON and time - pressed >= needed_hold
-		if recovered:
-			grade = "okay"
+	var accuracy := timing_accuracy(note, maxf(absf(start_error),
+		maxf(absf(end_error), absf(held_error) * 0.78)))
+	var needed_hold := clampf((note.finish - pressed) * 0.60, 0.035, 0.095)
+	if start_error > note.delivery_window + EPSILON and time - pressed >= needed_hold:
+		var recovery_accuracy := timing_accuracy(note, absf(time - release_at))
+		accuracy = maxf(accuracy, minf(79.0, recovery_accuracy))
+	elif time - pressed < minf(note.rescue_hold() * 0.50, needed_hold):
+		accuracy = minf(accuracy, 59.0)
+	var grade := Grades.for_accuracy(accuracy)
 
 	var reason := "aligned"
 	if grade != "perfect":
@@ -108,7 +102,14 @@ func release(contact: int, time: float) -> void:
 			reason = "early_press" if start_error < 0.0 else "late_press"
 
 	var effect_at := maxf(time, note.finish) if grade == "bad" else time
-	finish(note, grade, reason, effect_at, {"start": start_error, "end": end_error, "hold": held_error})
+	finish(note, grade, reason, effect_at, accuracy, {"start": start_error, "end": end_error, "hold": held_error})
+
+func timing_accuracy(note: Chart.Entry, error: float) -> float:
+	var dead_zone := minf(0.016, note.delivery_window * 0.20)
+	var scale := maxf(0.24, note.duration() * 0.70)
+	scale = minf(scale, 0.460)
+	# Round down to tenths so the displayed score and the threshold always agree.
+	return floorf(clampf(100.0 - maxf(0.0, error - dead_zone) / scale * 100.0, 0.0, 100.0) * 10.0 + EPSILON) / 10.0
 
 func cancel(contact: int, time: float) -> void:
 	var id: int = contacts.get(contact, -1)
@@ -123,7 +124,7 @@ func advance(time: float) -> void:
 			var holding: Dictionary = active[lane]
 			var note: Chart.Entry = chart.entries[holding["id"]]
 			var release_at: float = holding["release_at"]
-			if time > release_at + note.delivery_window + EPSILON:
+			if time > note.release_deadline(release_at) + EPSILON:
 				late(note, holding["pressed"], release_at)
 
 		var track: Array = chart.lanes[lane]
@@ -152,15 +153,24 @@ func rewind(time: float) -> void:
 func is_holding(note: Chart.Entry) -> bool:
 	return active.has(note.lane) and active[note.lane]["id"] == note.id
 
-func late(note: Chart.Entry, pressed: float, release_at: float) -> void:
-	var deadline := release_at + note.delivery_window
-	finish(note, "bad", "late_release", deadline, {"start": pressed - note.start})
+func song_accuracy() -> float:
+	var total := 0.0
+	for result in results.values():
+		total += float(result["accuracy"])
+	return floorf(total * 10.0 / maxi(1, chart.notes.size()) + EPSILON) / 10.0
 
-func finish(note: Chart.Entry, grade: String, reason: String, at: float, errors: Dictionary = {}) -> void:
+func late(note: Chart.Entry, pressed: float, release_at: float) -> void:
+	var deadline := note.release_deadline(release_at)
+	var error := maxf(absf(pressed - note.start), maxf(0.0, deadline - note.finish))
+	var accuracy := minf(59.0, timing_accuracy(note, error))
+	finish(note, "bad", "late_release", deadline, accuracy, {"start": pressed - note.start})
+
+func finish(note: Chart.Entry, grade: String, reason: String, at: float, accuracy := 0.0, errors: Dictionary = {}) -> void:
 	if results.has(note.id):
 		return
 	if is_holding(note):
 		active.erase(note.lane)
-	var result := {"id": note.id, "lane": note.lane, "grade": grade, "reason": reason, "at": at, "errors": errors}
+	var result := {"id": note.id, "lane": note.lane, "grade": grade, "reason": reason,
+		"at": at, "accuracy": accuracy, "errors": errors}
 	results[note.id] = result
 	resolved.emit(result)

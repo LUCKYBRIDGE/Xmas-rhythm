@@ -53,7 +53,7 @@ func test_windows() -> void:
 	check(j.press(0, 1, 0.0), "First note accepted")
 	j.advance(2.100)
 	j.release(1, 2.100)
-	check(j.results[0]["grade"] == "okay", "Exact inclusive late boundary must succeed")
+	check(j.results[0]["grade"] == "good", "A 100 ms late release should preserve the delivery")
 	check(j.press(1, 2, 2.100), "Late but associated short note accepted")
 	j.release(2, 2.150)
 	check(j.results[1]["grade"] == "bad" and j.results[1]["reason"] == "short_hold", "50ms input must not succeed on a 250ms note")
@@ -109,13 +109,19 @@ func test_visible_late_input(game) -> void:
 
 func test_judgment_grades() -> void:
 	var names := ["perfect", "great", "good", "okay", "bad"]
-	var offsets := [0.0, 0.045, 0.074, 0.093, 0.160]
+	var offsets := [0.030, 0.054, 0.090, 0.150, 0.205]
+	var cutoffs := [95.0, 90.0, 80.0, 60.0, 59.9]
 	for i in range(names.size()):
 		var j := Judge.new(fixture())
 		j.press(0, 11, 0.0)
 		j.release(11, 2.0 - offsets[i])
 		check(j.results[0]["grade"] == names[i], "Release offset should map to %s" % names[i])
+		check(Grades.for_accuracy(cutoffs[i]) == names[i], "The exact grade threshold should match %s" % names[i])
 		check(Grades.delivered(names[i]) == (i < names.size() - 1), "Delivery counts must match the grade")
+		if i == 0:
+			check(j.results[0]["accuracy"] < 100.0, "A slightly early release should still receive the highest grade")
+			check(j.song_accuracy() > 24.0 and j.song_accuracy() < 25.0,
+				"The overall percentage counts unplayed notes as zero without a combo bonus")
 
 func test_fever() -> void:
 	var spans: Array = []
@@ -188,28 +194,28 @@ func test_rest_and_rewind() -> void:
 	check(j.press(1, 3, 2.0), "Replay can reuse the finger id")
 
 func test_chart() -> void:
-	for name in ["jingle", "carol"]:
+	for name in ["jingle", "carol", "practice"]:
 		var song: Chart = Chart.load_song("res://assets/audio/%s.json" % name)
 		if name == "jingle":
 			check(song.duration_seconds > 60.0, "Jingle Bells should have more than a minute of playable notes and rests")
-		else:
+		elif name == "carol":
 			check(song.duration_seconds >= 30.0 and song.duration_seconds <= 45.0, "Deck the Halls should retain its planned length")
-			check(song.melody_sample.is_empty(), "Existing songs should retain their recorded melody")
+		check(song.beats_per_measure == 4 and song.beat_unit == 4, "The meter shown in the briefing must match the chart")
+		var tone := load(song.melody_sample) as AudioStream
+		check(tone != null, "Every song must have a player-controlled lead instrument")
 		var recording := load(song.song_audio) as AudioStream
 		check(recording != null and recording.get_length() > song.intro_seconds + song.duration_seconds, "Recording should cover intro and chart")
 		for i in range(1,song.entries.size()):
 			check(is_equal_approx(song.entries[i - 1].finish, song.entries[i].start), "Every adjacent entry must share its beat boundary")
 		for i in range(1, song.notes.size()):
 			check(song.notes[i - 1].lane != song.notes[i].lane,"Notes should alternate left and right")
+		if tone != null:
+			for note in song.notes:
+				var ratio := pow(2.0, (note.pitch - 60) / 12.0)
+				check(tone.get_length() / ratio > note.duration() + note.press_window, "Each instrument sample should cover the full note")
 		check(song.rests.size() >= 1, "The carol should include a rest")
 	var jingle: Chart = Chart.load_song("res://assets/audio/jingle.json")
 	check(jingle.title == "징글벨" and jingle.notes.back().ticks == 8, "Jingle Bells should end with a four-beat hold")
-	var tone := load(jingle.melody_sample) as AudioStream
-	check(tone != null, "Jingle Bells needs a playable instrument sample")
-	if tone != null:
-		for note in jingle.notes:
-			var ratio := pow(2.0, (note.pitch - 60) / 12.0)
-			check(tone.get_length() / ratio > note.duration() + note.press_window, "The instrument sample should cover the full note")
 
 func test_player_melody(game) -> void:
 	game.music.stop()
@@ -236,8 +242,8 @@ func test_player_melody(game) -> void:
 	check(melody.voices[0].volume_db < full_volume, "An early press should sound softer than a well-timed press")
 	melody.advance(second.finish)
 	check(melody.held == [third, null], "A prolonged hold must stop sounding at the note's boundary")
-	game.judge.advance(second.finish + second.delivery_window + 0.01)
-	game.elapsed = second.finish + second.delivery_window + 0.02
+	game.judge.advance(second.release_deadline(second.finish) + 0.01)
+	game.elapsed = second.release_deadline(second.finish) + 0.02
 	game.end_contact(22)
 	check(melody.held[0] == third, "An expired contact must not silence an overlapping melody note")
 
@@ -250,10 +256,18 @@ func test_player_melody(game) -> void:
 	game.judge.advance(game.elapsed)
 	game.press_pad(0, 24)
 	game.press_pad(1, 25)
-	game.press_at(game.track.pad_rect(game.track.REST_PAD).get_center(), 26)
-	check(game.track.accepted_hits[game.track.REST_PAD] and not game.judge.contacts.has(26),
-		"The center control acknowledges a rest without judging it as a note")
+	game.press_at(Vector2(360.0, 1220.0), 26)
+	check(not game.pad_contacts.has(26), "The gap between the two controls has no action")
 	check(game.melody.held == [null, null], "Rests and missed notes should never trigger the melody")
+	for name in ["carol", "practice"]:
+		game.start_round(name)
+		game.music.stop()
+		var note: Chart.Entry = game.chart.notes[0]
+		game.elapsed = note.start
+		game.press_pad(note.lane, 27)
+		check(game.melody.held[note.lane] == note and is_equal_approx(
+			game.melody.voices[note.lane].pitch_scale, pow(2.0, (note.pitch - 60) / 12.0)),
+			"All song buttons must trigger the pitch from their own score")
 
 func test_long_village(game) -> void:
 	var village = game.village
@@ -307,6 +321,8 @@ func test_touch_area(game) -> void:
 		"The gift must land at the moving chimney of the house that received it")
 	check(game.track.gift_position(gift["origin"], target, -16.0, 1.0).is_equal_approx(target),
 		"The visible path must end at exactly the same chimney")
+	check(game.track.gift_width(0.78, 4, true) > 3.0 * game.track.gift_width(0.0, 4, false),
+		"A gift should visibly grow during its flight")
 	game.elapsed = game.chart.notes[2].start
 	screen_touch(game, 6, Vector2(80, 1210), true)
 	screen_touch(game, 5, Vector2(80, 1210), false, true)
@@ -327,7 +343,8 @@ func test_last_delivery(game) -> void:
 	check(game.state == game.Run.PLAYING and game.delivered == 1 and game.track.gifts.size() == 1,
 		"The final gift must land, score, and remain visible after the backing track ends")
 	game._process(0.56)
-	check(game.state == game.Run.COMPLETE, "Results should appear after the last landing is visible")
+	check(game.state == game.Run.COMPLETE and game.result_art.visible and game.track.result_rank >= 0,
+		"Animated results should appear after the last landing is visible")
 
 func test_scene() -> void:
 	var game = load("res://main.tscn").instantiate()
@@ -360,7 +377,11 @@ func test_scene() -> void:
 	game.resume_game()
 	check(game.judge.contacts.is_empty(),"Resuming must clear canceled touches")
 	game.next_button.pressed.emit()
-	check(game.round_id == "jingle" and game.chart.title == "징글벨", "Practice continuation should open Jingle Bells")
+	check(game.state == game.Run.BRIEFING and game.briefing_view.notes == [1, 2, 3, 4, 6, 8] and
+		game.briefing_view.rests == [1, 2, 4] and not game.music.playing, "The briefing must show the chart's actual notes, rests and meter before any audio")
+	game.start_button.pressed.emit()
+	check(game.round_id == "jingle" and game.chart.title == "징글벨" and is_equal_approx(game.elapsed, -game.chart.measure_seconds()),
+		"Starting Jingle Bells should begin one measure before the first playable note")
 	test_long_village(game)
 	test_player_melody(game)
 	test_visible_late_input(game)

@@ -20,3 +20,14 @@ static func delivered(grade: String) -> bool:
 
 static func keeps_combo(grade: String) -> bool:
 	return FEEDBACK.get(grade, {}).get("rank", -1) >= 2
+
+static func for_accuracy(percent: float) -> String:
+	if percent >= 95.0:
+		return "perfect"
+	if percent >= 90.0:
+		return "great"
+	if percent >= 80.0:
+		return "good"
+	if percent >= 60.0:
+		return "okay"
+	return "bad"

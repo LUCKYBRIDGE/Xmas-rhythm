@@ -28,7 +28,7 @@ func play(note: Chart.Entry, at: float, release_at: float) -> void:
 	var error := absf(at - note.start)
 	var tolerance := note.press_window if at < note.start else note.late_press_window
 	var softness := clampf(inverse_lerp(full_volume_window, tolerance, error), 0.0, 1.0)
-	voice.volume_db = lerpf(-4.0, -10.0, softness)
+	voice.volume_db = lerpf(-2.0, -8.0, softness)
 	voice.play()
 
 func release(lane: int, id: int) -> void:

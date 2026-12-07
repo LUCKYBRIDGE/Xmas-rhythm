@@ -5,7 +5,6 @@ const UI_FONT = preload("res://assets/fonts/village-ui.otf")
 const MUSIC_FONT = preload("res://assets/fonts/music.ttf")
 const LINE_STEP := 10.0
 const BOTTOM_LINE := 92.0
-const TICKS_PER_BAR := 8
 const NATURAL_STEPS := [0, 0, 1, 1, 2, 3, 3, 4, 4, 5, 5, 6]
 const BLACK_KEYS := [1, 3, 6, 8, 10]
 const E4_STEP := 37
@@ -31,16 +30,17 @@ func _draw() -> void:
 	draw_style_box(panel, Rect2(Vector2.ZERO, size))
 	var left := 82.0
 	var bar_width := (size.x - left - 19.0) * 0.5
+	var bar_ticks := chart.beats_per_measure * 2
 	var total_ticks := roundi(chart.duration_seconds * 2.0 / chart.beat_seconds)
 	var current_tick := clampf(time * 2.0 / chart.beat_seconds, 0.0, total_ticks)
-	var last_bar := maxi(0, ceili(total_ticks / float(TICKS_PER_BAR)) - 1)
-	var first_bar := mini(floori(current_tick / TICKS_PER_BAR), maxi(0, last_bar - 1))
+	var last_bar := maxi(0, ceili(total_ticks / float(bar_ticks)) - 1)
+	var first_bar := mini(floori(current_tick / bar_ticks), maxi(0, last_bar - 1))
 	for i in range(5):
 		var y := BOTTOM_LINE - i * LINE_STEP
 		draw_line(Vector2(18.0, y), Vector2(size.x - 19.0, y), Color(0.83, 0.78, 0.91, 0.43), 1.2, true)
 	draw_string(MUSIC_FONT, Vector2(23.0, BOTTOM_LINE + 7.0), String.chr(0x1D11E), HORIZONTAL_ALIGNMENT_LEFT, -1, 37, INK)
-	draw_string(UI_FONT, Vector2(57.0, BOTTOM_LINE - 23.0), "4", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, INK)
-	draw_string(UI_FONT, Vector2(57.0, BOTTOM_LINE - 3.0), "4", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, INK)
+	draw_string(UI_FONT, Vector2(57.0, BOTTOM_LINE - 23.0), str(chart.beats_per_measure), HORIZONTAL_ALIGNMENT_LEFT, -1, 18, INK)
+	draw_string(UI_FONT, Vector2(57.0, BOTTOM_LINE - 3.0), str(chart.beat_unit), HORIZONTAL_ALIGNMENT_LEFT, -1, 18, INK)
 	for offset in range(2):
 		var bar := first_bar + offset
 		var x := left + offset * bar_width
@@ -50,14 +50,15 @@ func _draw() -> void:
 		draw_line(Vector2(edge, BOTTOM_LINE - 4.0 * LINE_STEP), Vector2(edge, BOTTOM_LINE), INK, 1.1, true)
 
 func draw_bar(bar: int, current_tick: float, x: float, width: float) -> void:
-	var start_tick := bar * TICKS_PER_BAR
-	var end_tick := start_tick + TICKS_PER_BAR
+	var bar_ticks := chart.beats_per_measure * 2
+	var start_tick := bar * bar_ticks
+	var end_tick := start_tick + bar_ticks
 	var local_tick := current_tick - start_tick
 	var usable := width - 30.0
 	draw_string(UI_FONT, Vector2(x + 8.0, 24.0), "%d마디" % (bar+1), HORIZONTAL_ALIGNMENT_LEFT, -1, 17,
-		GOLD if local_tick >= 0.0 and local_tick < TICKS_PER_BAR else INK)
-	if local_tick >= 0.0 and local_tick < TICKS_PER_BAR:
-		var position := x + 17.0 + local_tick / TICKS_PER_BAR * usable
+		GOLD if local_tick >= 0.0 and local_tick < bar_ticks else INK)
+	if local_tick >= 0.0 and local_tick < bar_ticks:
+		var position := x + 17.0 + local_tick / bar_ticks * usable
 		draw_line(Vector2(position, 33.0), Vector2(position, 118.0), Color(1.0, 0.78, 0.38, 0.36), 2.5, true)
 
 	var accidentals: Dictionary = {}
@@ -66,7 +67,7 @@ func draw_bar(bar: int, current_tick: float, x: float, width: float) -> void:
 			continue
 		if entry.tick >= end_tick:
 			break
-		var note_x := x + 17.0 + (entry.tick - start_tick) / float(TICKS_PER_BAR) * usable
+		var note_x := x + 17.0 + (entry.tick - start_tick) / float(bar_ticks) * usable
 		var playing := time >= entry.start and time < entry.finish
 		var color := GOLD if playing else INK
 		if entry.pitch < 0:

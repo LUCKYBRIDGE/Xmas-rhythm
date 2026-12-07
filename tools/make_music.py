@@ -35,6 +35,7 @@ CAROL_CHORDS = [0, 0, 5, 0, 0, 0, 5, 0, 5, 0, 7, 7, 0, 0, 5, 7, 0]
 
 # The traditional melody of J. Pierpont's Jingle Bells, arranged in C.
 JINGLE_VOICE = "jingle-tone"
+CAROL_VOICE = "carol-tone"
 JINGLE_VERSE = [
     [(2, 55), (2, 64), (2, 62), (2, 60)],
     [(6, 55), (1, 55), (1, 55)],
@@ -98,6 +99,13 @@ def synth(out, onset, length, midi, level, color, pan=0.0):
             + 0.13 * np.exp(-12 * t) * np.sin(3 * phase)
             + 0.08 * np.exp(-20 * t) * np.sin(4.07 * phase)
         )
+    elif color == "chime":
+        tone = (
+            (0.72 + 0.19 * np.exp(-2.7 * t)) * np.sin(phase)
+            + 0.24 * np.exp(-5 * t) * np.sin(2 * phase)
+            + 0.12 * np.exp(-11 * t) * np.sin(3 * phase)
+            + 0.08 * np.exp(-19 * t) * np.sin(5.04 * phase)
+        )
     elif color == "jingle":
         tone = (np.sin(2.31 * phase) + .38 * np.sin(3.43 * phase)) * np.exp(-33 * t)
     elif color == "bass":
@@ -107,6 +115,29 @@ def synth(out, onset, length, midi, level, color, pan=0.0):
     signal = tone * attack * release * level
     out[start:start+count, 0] += signal * np.sqrt((1.0-pan) / 2)
     out[start:start+count, 1] += signal * np.sqrt((1.0+pan) / 2)
+
+
+def clap_sample():
+    count = round(.11 * RATE)
+    rng = np.random.default_rng(144)
+    noise = rng.normal(0, 1, count + 9)
+    bright = np.convolve(noise, np.ones(3) / 3, mode="valid")[3:3+count] - np.convolve(
+        noise, np.ones(9) / 9, mode="valid")[:count]
+    t = np.arange(count) / RATE
+    envelope = np.zeros(count)
+    for delay, decay, level in [(0, .004, .52), (.008, .005, .72), (.017, .022, .90)]:
+        age = np.maximum(0, t - delay)
+        envelope += level * np.minimum(age / .0018, 1) * np.exp(-age / decay)
+    signal = bright * envelope * np.clip((.11 - t) / .022, 0, 1)
+    signal /= np.max(np.abs(signal))
+    return np.column_stack((signal, signal))
+
+
+def place_clap(out, onset, sample, level):
+    start = round(onset * RATE)
+    end = min(len(out), start + len(sample))
+    out[start:end] += sample[:end-start] * level
+
 
 def write_audio(name, audio):
     with tempfile.TemporaryDirectory() as directory:
@@ -119,58 +150,56 @@ def write_audio(name, audio):
         subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(wav), "-c:a", "libvorbis",
                         "-q:a", "5", str(OUT / f"{name}.ogg")], check=True)
 
-def build(name, title, bpm, measures, chords, *, melody_sample=None):
+def build(name, title, bpm, measures, chords, *, melody_sample):
     assert all(sum(length for length, _ in m) == 8 for m in measures)
     assert len(measures) == len(chords)
     beat = 60.0 / bpm
     intro = 4
     audio = np.zeros((round((intro + 4*len(measures) + 2.5) * beat * RATE), 2))
+    clap = clap_sample()
     for j in range(intro):
-        synth(audio, j*beat, .18, 83 if j == 0 else 76, .25, "tick")
+        place_clap(audio, j * beat, clap, .28 if j == 0 else .21)
     accompanied = name != "practice"
-    for bar, measure in enumerate(measures):
+    for bar, root in enumerate(chords):
         start = (intro + bar*4) * beat
-        if melody_sample is None:
-            cursor = start
-            for length, pitch in measure:
-                span = length * beat * .5
-                if pitch >= 0:
-                    synth(audio, cursor, span, pitch, .50, "bell", .06)
-                    if accompanied:
-                        synth(audio, cursor + .023, span*.76, pitch+12, .062, "bell", -.32)
-                cursor += span
-        root = chords[bar]
         sleigh_level = .054 if bar >= len(JINGLE_OPENING) + len(JINGLE_VERSE) else .036
         for j in range(4):
             onset = start + j*beat
-            synth(audio, onset, .16, 79 if j == 0 else 75, .10 if accompanied else .18, "tick")
+            place_clap(audio, onset, clap, .22 if j == 0 else .16)
             if accompanied:
                 synth(audio, onset, beat*.91, 43 + root if j % 2 else 36 + root, .19, "bass", -.24)
-                third = 3 if melody_sample and root == 2 else 4
+                third = 3 if root == 2 else 4
                 arpeggio = [0, third, 7, third][j]
                 synth(audio, onset + beat*.20, beat*.65, 60 + root + arpeggio, .084, "bell", .42)
-            if melody_sample:
+            if name == "jingle":
                 synth(audio, onset + beat*.50, .14, 84, sleigh_level, "jingle", -.16 if j % 2 else .16)
     # A quiet stereo tail, kept out of the attack.
     delay = round(.105 * RATE)
     audio[delay:, :] += audio[:-delay, ::-1] * .10
     write_audio(name, audio * (.78 / max(.78, np.max(np.abs(audio)))))
     chart = {"title": title, "audio": f"res://assets/audio/{name}.ogg", "bpm": bpm,
-             "intro_beats": intro, "spans": [event for bar in measures for event in bar]}
-    if melody_sample:
-        chart["melody_sample"] = f"res://assets/audio/{melody_sample}.ogg"
+             "intro_beats": intro, "meter": [4, 4], "spans": [event for bar in measures for event in bar]}
+    chart["melody_sample"] = f"res://assets/audio/{melody_sample}.ogg"
     (OUT / f"{name}.json").write_text(json.dumps(chart, ensure_ascii=False, indent=2) + "\n")
 
-def build_jingle():
+def build_voice(name, color):
     voice = np.zeros((round(4.5 * RATE), 2))
-    synth(voice, 0, 4.5, 60, .9, "lead")
-    write_audio(JINGLE_VOICE, voice)
+    synth(voice, 0, 4.5, 60, .9, color)
+    write_audio(name, voice)
+
+
+def build_songs():
+    build_voice(JINGLE_VOICE, "lead")
+    build_voice(CAROL_VOICE, "chime")
+    build("practice", "첫 배달 연습", 92, PRACTICE, [0, 0], melody_sample=JINGLE_VOICE)
     build("jingle", "징글벨", 112, JINGLE, JINGLE_CHORDS, melody_sample=JINGLE_VOICE)
+    build("carol", "아름답게 장식하세", 108, CAROL, CAROL_CHORDS, melody_sample=CAROL_VOICE)
+    write_audio("count", clap_sample() * .26)
 
 def effects():
     for name, pitches, duration, level in [
         ("tap", [76], .09, .12), ("release", [83], .13, .11),
-        ("snow", [43], .17, .15), ("count", [78], .13, .18)
+        ("snow", [43], .17, .15)
     ]:
         out = np.zeros((round(duration*RATE),2))
         for i,pitch in enumerate(pitches):
@@ -193,7 +222,5 @@ def delivery_effects():
         write_audio(name, out)
 
 if __name__ == "__main__":
-    build("practice", "첫 배달 연습", 92, PRACTICE, [0,0])
-    build_jingle()
-    build("carol", "아름답게 장식하세", 108, CAROL, CAROL_CHORDS)
+    build_songs()
     effects()

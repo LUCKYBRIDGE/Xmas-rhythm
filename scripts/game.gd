@@ -6,24 +6,25 @@ const Track = preload("res://scripts/track_view.gd")
 const Village = preload("res://scripts/village.gd")
 const Melody = preload("res://scripts/player_melody.gd")
 const Score = preload("res://scripts/score_view.gd")
+const Briefing = preload("res://scripts/briefing_view.gd")
 const Grades = preload("res://scripts/delivery_grade.gd")
 const Progress = preload("res://scripts/song_progress.gd")
 
 const UI_FONT = preload("res://assets/fonts/village-ui.otf")
 const SKY = preload("res://assets/art/winter-sky.webp")
 const SLEIGH = preload("res://assets/art/sleigh.webp")
+const RESULT_ART = preload("res://assets/art/santa-delivery-result.webp")
 const SLEIGH_MOTION = preload("res://scripts/sleigh.gdshader")
 const VIEW := Vector2(720.0,1280.0)
 const CREAM := Color("#fff1d2")
 const MUTED := Color("#cfbee9")
 const GOLD := Color("#ffd299")
 const INDIGO := Color("#151534")
-const COUNTER_END := 4
 const SETTINGS_PATH := "user://settings.cfg"
 const BEAT_VIBRATION_MS := 13
 const TOUCH_VIBRATION_MS := 36
 
-enum Run { MENU, PLAYING, PAUSED, COUNT_IN, COMPLETE }
+enum Run { MENU, PLAYING, PAUSED, COUNT_IN, COMPLETE, BRIEFING }
 
 var state: Run = Run.MENU
 var chart: Chart
@@ -36,6 +37,7 @@ var score_layout := 0.0
 var song_progress: Progress
 var sky: TextureRect
 var santa: TextureRect
+var result_art: TextureRect
 var santa_material: ShaderMaterial
 var music: AudioStreamPlayer
 var backing_finished := false
@@ -60,6 +62,11 @@ var vibration_enabled := true
 var last_haptic_beat := 0
 var touch_vibration_until := 0
 var menu: PanelContainer
+var briefing_panel: PanelContainer
+var briefing_title: Label
+var briefing_view: Briefing
+var briefing_song := "jingle"
+var start_button: Button
 var intermission: PanelContainer
 var intermission_title: Label
 var intermission_body: Label
@@ -119,6 +126,17 @@ func _ready() -> void:
 	santa.material = santa_material
 	add_child(santa)
 
+	result_art = TextureRect.new()
+	result_art.texture = RESULT_ART
+	result_art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	result_art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	result_art.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	result_art.position = Vector2(0.0, 92.0)
+	result_art.size = Vector2(720.0, 480.0)
+	result_art.pivot_offset = result_art.size * 0.5
+	result_art.hide()
+	add_child(result_art)
+
 	track = Track.new()
 	track.font = UI_FONT
 	track.village = village
@@ -132,7 +150,7 @@ func _ready() -> void:
 
 	music = AudioStreamPlayer.new()
 	music.finished.connect(func(): backing_finished = true)
-	music.volume_db = -3.0
+	music.volume_db = -5.0
 	add_child(music)
 	melody = Melody.new()
 	add_child(melody)
@@ -189,6 +207,7 @@ func build_interface() -> void:
 	count_label = label("", 62, CREAM, true)
 	count_label.position = Vector2(141,632)
 	count_label.size = Vector2(438,112)
+	count_label.pivot_offset = count_label.size * 0.5
 	count_label.add_theme_color_override("font_shadow_color", Color("#160f38"))
 	count_label.add_theme_constant_override("shadow_offset_y", 4)
 	add_child(count_label)
@@ -203,20 +222,35 @@ func build_interface() -> void:
 	var home := panel_body(menu)
 	var headline := label("산타의 선물 박자", 49, CREAM, true)
 	home.add_child(headline)
-	var intro := label("음표가 선에 닿을 때 누르고, 음이 끝날 때 떼요.\n쉼표는 쉬거나 가운데를 눌러요.", 25, MUTED, true)
+	var intro := label("음표가 선에 닿을 때 누르고, 음이 끝날 때 떼요.\n쉼표가 오면 양손을 떼고 쉬어요.", 25, MUTED, true)
 	home.add_child(intro)
 	home.add_child(spacer(9))
 	var play_button := button("징글벨 연주", true)
-	play_button.pressed.connect(func(): start_round("jingle"))
+	play_button.pressed.connect(func(): show_briefing("jingle"))
 	home.add_child(play_button)
 	var practice_button := button("첫 배달 연습", false)
-	practice_button.pressed.connect(func(): start_round("practice"))
+	practice_button.pressed.connect(func(): show_briefing("practice"))
 	home.add_child(practice_button)
 	var carol_button := button("아름답게 장식하세", false)
-	carol_button.pressed.connect(func(): start_round("carol"))
+	carol_button.pressed.connect(func(): show_briefing("carol"))
 	home.add_child(carol_button)
-	var controls := label("왼쪽 · 쉼표 · 오른쪽      PC A · Space · D", 17, MUTED, true)
+	var controls := label("왼쪽 · 오른쪽      PC A · D", 17, MUTED, true)
 	home.add_child(controls)
+
+	briefing_panel = panel(330, 0)
+	var briefing_box := panel_body(briefing_panel)
+	briefing_box.add_theme_constant_override("separation", 13)
+	briefing_title = label("", 39, CREAM, true)
+	briefing_box.add_child(briefing_title)
+	briefing_view = Briefing.new()
+	briefing_box.add_child(briefing_view)
+	start_button = button("연주 시작", true)
+	start_button.pressed.connect(func(): start_round(briefing_song))
+	briefing_box.add_child(start_button)
+	var back := button("곡 선택", false)
+	back.pressed.connect(show_menu)
+	briefing_box.add_child(back)
+	briefing_panel.hide()
 
 	intermission = panel(498, 515)
 	var dialog := panel_body(intermission)
@@ -231,10 +265,10 @@ func build_interface() -> void:
 	resume_button.pressed.connect(resume_game)
 	dialog.add_child(resume_button)
 	next_button = button("징글벨 연주",true)
-	next_button.pressed.connect(func(): start_round("jingle"))
+	next_button.pressed.connect(func(): show_briefing("jingle"))
 	dialog.add_child(next_button)
 	replay_button = button("다시 연주",true)
-	replay_button.pressed.connect(func(): start_round(round_id))
+	replay_button.pressed.connect(func(): show_briefing(round_id))
 	dialog.add_child(replay_button)
 	menu_button = button("처음으로",false)
 	menu_button.pressed.connect(show_menu)
@@ -243,7 +277,7 @@ func build_interface() -> void:
 func load_round(which: String) -> void:
 	round_id = which
 	chart = Chart.load_song("res://assets/audio/%s.json" % which)
-	melody.sample = load(chart.melody_sample) if not chart.melody_sample.is_empty() else null
+	melody.sample = load(chart.melody_sample) if not chart.melody_sample.is_empty() else preload("res://assets/audio/jingle-tone.ogg")
 	judge = Judge.new(chart)
 	judge.resolved.connect(on_resolved)
 	song_progress = Progress.new(chart)
@@ -252,6 +286,31 @@ func load_round(which: String) -> void:
 	track.song_progress = song_progress
 	score.chart = chart
 	village.configure(chart)
+
+func show_briefing(which: String) -> void:
+	stop_audio()
+	briefing_song = which
+	var song: Chart = Chart.load_song("res://assets/audio/%s.json" % which)
+	briefing_title.text = song.title
+	briefing_view.configure(song)
+	briefing_panel.position.y = 304.0
+	briefing_panel.reset_size()
+	briefing_panel.size.x = 626.0
+	briefing_panel.show()
+	menu.hide()
+	intermission.hide()
+	result_art.hide()
+	title_label.hide()
+	delivery_tally.hide()
+	pause_button.hide()
+	count_label.hide()
+	score.hide()
+	overlay.color.a = 0.52
+	overlay.show()
+	track.gameplay = false
+	track.clear_effects()
+	state = Run.BRIEFING
+	start_button.grab_focus()
 
 func start_round(which: String) -> void:
 	stop_audio()
@@ -279,7 +338,9 @@ func show_menu() -> void:
 	state = Run.MENU
 	overlay.hide()
 	menu.show()
+	briefing_panel.hide()
 	intermission.hide()
+	result_art.hide()
 	title_label.hide()
 	delivery_tally.hide()
 	pause_button.hide()
@@ -292,7 +353,9 @@ func show_menu() -> void:
 func show_play() -> void:
 	overlay.hide()
 	menu.hide()
+	briefing_panel.hide()
 	intermission.hide()
+	result_art.hide()
 	title_label.show()
 	delivery_tally.show()
 	pause_button.show()
@@ -309,7 +372,10 @@ func pause_game() -> void:
 	state = Run.PAUSED
 	stop_audio()
 	menu.hide()
+	overlay.color.a = 0.52
 	overlay.show()
+	intermission.position.y = 498.0
+	intermission.size.y = 515.0
 	intermission.show()
 	pause_button.hide()
 	count_label.hide()
@@ -323,12 +389,13 @@ func pause_game() -> void:
 	resume_button.grab_focus()
 
 func restart_point(at: float) -> float:
-	var measure := chart.beat_seconds * 4.0
+	var measure := chart.measure_seconds()
 	var from := floorf(at / measure) * measure
 	for note in chart.notes:
 		if note.start >= from:
 			break
-		var deadline := maxf(note.finish, note.start + note.late_press_window + note.rescue_hold()) + note.delivery_window
+		var release_at := minf(note.silence_at, maxf(note.finish, note.start + note.late_press_window + note.rescue_hold()))
+		var deadline := note.release_deadline(release_at)
 		if note.finish > from + 0.0001 or (not judge.results.has(note.id) and deadline >= from):
 			return floorf(note.start / measure) * measure
 	return from
@@ -368,12 +435,32 @@ func complete_round() -> void:
 	music.stop()
 	count_label.hide()
 	pause_button.hide()
+	title_label.hide()
+	delivery_tally.hide()
 	score.hide()
+	track.gameplay = false
+	overlay.color.a = 0.14
 	overlay.show()
+	intermission.position.y = 568.0
+	intermission.size.y = 605.0
 	intermission.show()
-	intermission_title.text = "오늘 밤의 배달"
-	intermission_body.text = "%d집 배달   %d점   최대 %d 콤보\n%s" % [
-		delivered, song_progress.score, song_progress.best_combo, hint_for_next_round()]
+	var accuracy := judge.song_accuracy()
+	var grade := Grades.for_accuracy(accuracy)
+	var summary: Dictionary = Grades.FEEDBACK[grade]
+	track.result_rank = summary["rank"]
+	track.result_started = ambient
+	intermission_title.text = "마을이 반짝여요!" if track.result_rank >= 3 else "산타의 배달 일지"
+	intermission_body.text = "%s · 정확도 %.1f%%\n%d / %d집 배달   %d점   최대 %d 콤보\n%s" % [
+		summary["label"], accuracy, delivered, chart.notes.size(), song_progress.score,
+		song_progress.best_combo, hint_for_next_round()]
+	result_art.show()
+	result_art.modulate.a = 0.0
+	result_art.scale = Vector2.ONE * 1.06
+	var reveal := create_tween().set_parallel(true)
+	reveal.tween_property(result_art, "modulate:a", 1.0, 0.34)
+	reveal.tween_property(result_art, "scale", Vector2.ONE, 0.85).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	if track.result_rank >= 1:
+		play_effect(summary["sound"], -7.0)
 	intermission_grades.text = grade_summary()
 	intermission_grades.show()
 	resume_button.hide()
@@ -410,18 +497,18 @@ func _process(delta: float) -> void:
 	track.ambient = ambient
 
 	match state:
-		Run.MENU:
+		Run.MENU, Run.BRIEFING:
 			village.update_time(fposmod(ambient * 0.48, chart.duration_seconds + 4.0) - chart.intro_seconds, -1)
 		Run.COUNT_IN:
 			var progress := (Time.get_ticks_usec()-count_started) / 1000000.0
 			var beat := floori(progress/chart.beat_seconds)
-			if beat >= COUNTER_END:
+			if beat >= chart.beats_per_measure:
 				backing_finished = false
 				music.play(soundtrack_offset + count_from)
 				state = Run.PLAYING
 			else:
-				var count := COUNTER_END - beat
-				count_label.text = str(count)
+				var count := chart.beats_per_measure - beat
+				show_count(count, progress / chart.beat_seconds)
 				if previous_count != count:
 					play_effect("count", -2.0)
 					vibrate_beat()
@@ -445,8 +532,9 @@ func _process(delta: float) -> void:
 				update_tally()
 				var pitch: int = chart.entries[gift["id"]].pitch
 				var pitch_scale := 1.0 if grade == "bad" else pow(2.0, (pitch - 60) / 12.0)
-				play_effect(Grades.FEEDBACK[grade]["sound"], -13.0 if grade == "bad" else -7.0, pitch_scale)
-			count_label.text = str(ceili(-elapsed / chart.beat_seconds)) if elapsed < -0.04 else ""
+				play_effect(Grades.FEEDBACK[grade]["sound"], -14.0 if grade == "bad" else -9.5, pitch_scale)
+			var beats := elapsed / chart.beat_seconds
+			show_count(ceili(-beats) if elapsed < -0.04 else 0, beats)
 			if elapsed >= chart.duration_seconds + 0.85 and judge.results.size() == chart.notes.size() \
 					and queued.is_empty() and track.gifts.is_empty():
 				complete_round()
@@ -455,13 +543,18 @@ func _process(delta: float) -> void:
 		score.time = elapsed
 		score.queue_redraw()
 
+func show_count(count: int, beat: float) -> void:
+	count_label.text = str(count) if count > 0 else ""
+	count_label.scale = Vector2.ONE * (1.0 + 0.15 * (1.0 - smoothstep(0.02, 0.44, fposmod(beat, 1.0))))
+
 func animate_flight(delta: float) -> void:
 	var coast := 1.0 if state != Run.MENU else 0.72
 	score_layout = move_toward(score_layout, float(score.visible), delta * 5.0)
 	var flight_height := 116.0 if state == Run.MENU else 162.0
 	var sleigh_size := 1.0 if state == Run.MENU else 0.88
+	var recoil := smoothstep(0.0, 0.16, track.launch_timer)
 	santa.position = Vector2(223.5 + sin(ambient*1.35)*5.5*coast,
-		flight_height + score_layout * 101.0 + (sin(ambient*2.85)*5.8 + sin(ambient*4.2)*1.5)*coast)
+		flight_height + score_layout * 101.0 + (sin(ambient*2.85)*5.8 + sin(ambient*4.2)*1.5)*coast - recoil * 6.0)
 	santa.rotation = sin(ambient*1.72) * 0.036 * coast
 	santa.scale = Vector2.ONE * (sleigh_size - score_layout * 0.23 + sin(ambient*2.45)*0.012)
 	santa_material.set_shader_parameter("stride",ambient)
@@ -497,8 +590,8 @@ func on_resolved(result: Dictionary) -> void:
 		track.show_judgment(result)
 		var feedback: Dictionary = Grades.FEEDBACK[grade]
 		vibrate_feedback(feedback["pulse_ms"], 0.24 + int(feedback["rank"]) * 0.18)
-	if melody.sample == null and Grades.delivered(grade):
-		play_effect("release", -10.0)
+		if Grades.delivered(grade):
+			play_effect("release", -16.0, pow(2.0, (chart.entries[result["id"]].pitch - 71) / 12.0))
 
 func run_delivery_queue() -> void:
 	for i in range(queued.size() - 1,-1,-1):
@@ -574,6 +667,8 @@ func _input(event: InputEvent) -> void:
 			pause_game()
 		elif state == Run.PAUSED:
 			resume_game()
+		elif state == Run.BRIEFING:
+			show_menu()
 		get_viewport().set_input_as_handled()
 		return
 	if state != Run.PLAYING:
@@ -596,8 +691,6 @@ func _input(event: InputEvent) -> void:
 			pad = 0
 		elif event.physical_keycode in [KEY_D,KEY_RIGHT]:
 			pad = 1
-		elif event.physical_keycode == KEY_SPACE:
-			pad = Track.REST_PAD
 		if pad != -1:
 			var key_id: int = 2000 + int(event.physical_keycode)
 			if event.pressed:
@@ -619,17 +712,15 @@ func press_pad(pad: int, contact: int) -> void:
 	var at := reading()
 	pad_contacts[contact] = pad
 	track.pad_down[pad] += 1
-	var accepted := chart.rest_at(at) if pad == Track.REST_PAD else judge.press(pad, contact, at)
+	var accepted := judge.press(pad, contact, at)
 	track.touch(pad, accepted)
-	vibrate_feedback(TOUCH_VIBRATION_MS if accepted else 12, 0.80 if accepted else 0.23)
-	if not accepted or pad == Track.REST_PAD:
+	if not chart.rest_at(at):
+		vibrate_feedback(TOUCH_VIBRATION_MS if accepted else 12, 0.80 if accepted else 0.23)
+	if not accepted:
 		return
 	var note: Chart.Entry = chart.entries[judge.contacts[contact]]
-	if melody.sample == null:
-		play_effect("tap", -9.5)
-	else:
-		melody.play(note, at, judge.active[pad]["release_at"])
-		play_effect("tap", -15.0, pow(2.0, (note.pitch - 64) / 12.0))
+	melody.play(note, at, judge.active[pad]["release_at"])
+	play_effect("tap", -14.0, pow(2.0, (note.pitch - 64) / 12.0))
 
 func end_contact(contact: int, canceled := false) -> void:
 	if not pad_contacts.has(contact):
@@ -637,12 +728,11 @@ func end_contact(contact: int, canceled := false) -> void:
 	var pad: int = pad_contacts[contact]
 	pad_contacts.erase(contact)
 	track.pad_down[pad] -= 1
-	if pad != Track.REST_PAD:
-		var at := reading()
-		if canceled:
-			judge.cancel(contact, at)
-		else:
-			judge.release(contact, at)
+	var at := reading()
+	if canceled:
+		judge.cancel(contact, at)
+	else:
+		judge.release(contact, at)
 	get_viewport().set_input_as_handled()
 
 func _notification(what: int) -> void:

@@ -3,6 +3,10 @@
   "audio": "res://assets/audio/practice.ogg",
   "bpm": 92,
   "intro_beats": 4,
+  "meter": [
+    4,
+    4
+  ],
   "spans": [
     [
       8,
@@ -24,5 +28,6 @@
       4,
       65
     ]
-  ]
+  ],
+  "melody_sample": "res://assets/audio/jingle-tone.ogg"
 }

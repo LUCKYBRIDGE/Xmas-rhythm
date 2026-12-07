@@ -3,6 +3,10 @@
   "audio": "res://assets/audio/carol.ogg",
   "bpm": 108,
   "intro_beats": 4,
+  "meter": [
+    4,
+    4
+  ],
   "spans": [
     [
       3,
@@ -288,5 +292,6 @@
       8,
       60
     ]
-  ]
+  ],
+  "melody_sample": "res://assets/audio/carol-tone.ogg"
 }

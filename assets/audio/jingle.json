@@ -3,6 +3,10 @@
   "audio": "res://assets/audio/jingle.ogg",
   "bpm": 112,
   "intro_beats": 4,
+  "meter": [
+    4,
+    4
+  ],
   "spans": [
     [
       2,
