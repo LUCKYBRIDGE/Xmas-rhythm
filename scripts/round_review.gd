@@ -7,25 +7,48 @@ static func suggested_section(chart: Chart, results: Dictionary) -> Dictionary:
 	var bars := chart.measure_count()
 	if bars <= 2:
 		return {}
-	var accuracies := PackedFloat64Array()
-	var counts := PackedInt32Array()
-	accuracies.resize(bars)
-	counts.resize(bars)
-	for note in chart.notes:
-		var bar := floori(float(note.tick) / (chart.beats_per_measure * 2))
-		accuracies[bar] += results.get(note.id, {}).get("accuracy", 0.0)
-		counts[bar] += 1
+	var stats := measure_stats(chart, results)
 	var chosen: Dictionary = {}
 	var lowest := 95.0
 	for bar in range(bars - 1):
-		var count := counts[bar] + counts[bar + 1]
+		var count: int = stats[bar]["notes"] + stats[bar + 1]["notes"]
 		if count == 0:
 			continue
-		var accuracy := (accuracies[bar] + accuracies[bar + 1]) / count
+		var accuracy: float = (stats[bar]["sum"] + stats[bar + 1]["sum"]) / count
 		if accuracy < lowest - EPSILON and chart.has_clear_barline(bar) and chart.has_clear_barline(bar + 2):
 			lowest = accuracy
 			chosen = {"from": bar, "until": bar + 2, "baseline": floorf(accuracy * 10.0 + EPSILON) / 10.0}
 	return chosen
+
+static func measure_stats(chart: Chart, results: Dictionary = {}) -> Array[Dictionary]:
+	var stats: Array[Dictionary] = []
+	for bar in range(chart.measure_count()):
+		stats.append({"sum": 0.0, "notes": 0, "judged": 0})
+	for note in chart.notes:
+		var bar := floori(float(note.tick) / (chart.beats_per_measure * 2))
+		stats[bar]["notes"] += 1
+		if results.has(note.id):
+			stats[bar]["sum"] += float(results[note.id]["accuracy"])
+			stats[bar]["judged"] += 1
+	return stats
+
+static func measure_accuracy(chart: Chart, results: Dictionary) -> Dictionary:
+	var scores: Dictionary = {}
+	var stats := measure_stats(chart, results)
+	for bar in range(stats.size()):
+		var count: int = stats[bar]["notes"]
+		if count > 0 and count == stats[bar]["judged"]:
+			scores[chart.first_measure + bar] = floorf(float(stats[bar]["sum"]) * 10.0 / count + EPSILON) / 10.0
+	return scores
+
+static func section_for_bar(chart: Chart, bar: int) -> Dictionary:
+	var from := bar
+	var until := bar + 1
+	while not chart.has_clear_barline(from):
+		from -= 1
+	while not chart.has_clear_barline(until):
+		until += 1
+	return {"from": from, "until": until}
 
 static func main_issue(chart: Chart, results: Dictionary) -> Dictionary:
 	var weight: Dictionary = {}

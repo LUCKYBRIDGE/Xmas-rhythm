@@ -11,6 +11,7 @@ const Grades = preload("res://scripts/delivery_grade.gd")
 const Progress = preload("res://scripts/song_progress.gd")
 const Review = preload("res://scripts/round_review.gd")
 const Records = preload("res://scripts/delivery_records.gd")
+const DeliveryRoute = preload("res://scripts/delivery_route.gd")
 
 const UI_FONT = preload("res://assets/fonts/village-ui.otf")
 const SKY = preload("res://assets/art/winter-sky.webp")
@@ -77,6 +78,11 @@ var briefing_record: Label
 var briefing_view: Briefing
 var briefing_song := "jingle"
 var start_button: Button
+var briefing_map_button: Button
+var map_panel: PanelContainer
+var route_view: DeliveryRoute
+var map_start: Button
+var map_song := ""
 var intermission: PanelContainer
 var intermission_title: Label
 var intermission_body: Label
@@ -86,6 +92,7 @@ var next_button: Button
 var resume_button: Button
 var replay_button: Button
 var section_button: Button
+var result_map_button: Button
 var menu_button: Button
 var overlay: ColorRect
 var title_label: Label
@@ -264,9 +271,17 @@ func build_interface() -> void:
 	start_button = button("연주 시작", true)
 	start_button.pressed.connect(func(): start_round(briefing_song))
 	briefing_box.add_child(start_button)
+	var song_actions := HBoxContainer.new()
+	song_actions.add_theme_constant_override("separation", 12)
+	briefing_box.add_child(song_actions)
+	briefing_map_button = button("배달 지도", false)
+	briefing_map_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	briefing_map_button.pressed.connect(show_route_map)
+	song_actions.add_child(briefing_map_button)
 	var back := button("곡 선택", false)
+	back.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	back.pressed.connect(show_menu)
-	briefing_box.add_child(back)
+	song_actions.add_child(back)
 	briefing_panel.hide()
 
 	intermission = panel(498, 515)
@@ -303,9 +318,32 @@ func build_interface() -> void:
 	replay_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	replay_button.pressed.connect(retry_song)
 	actions.add_child(replay_button)
+	var exit_actions := HBoxContainer.new()
+	exit_actions.add_theme_constant_override("separation", 12)
+	dialog.add_child(exit_actions)
+	result_map_button = button("배달 지도", false)
+	result_map_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	result_map_button.pressed.connect(show_route_map)
+	exit_actions.add_child(result_map_button)
 	menu_button = button("처음으로",false)
+	menu_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	menu_button.pressed.connect(show_menu)
-	dialog.add_child(menu_button)
+	exit_actions.add_child(menu_button)
+
+	map_panel = panel(180, 0)
+	var map_body := panel_body(map_panel)
+	map_body.add_theme_constant_override("separation", 13)
+	map_body.add_child(label("배달 지도", 41, CREAM, true))
+	route_view = DeliveryRoute.new()
+	route_view.route_selected.connect(on_route_selected)
+	map_body.add_child(route_view)
+	map_start = button("이 마디 연습", true)
+	map_start.pressed.connect(practice_from_map)
+	map_body.add_child(map_start)
+	var map_back := button("돌아가기", false)
+	map_back.pressed.connect(close_route_map)
+	map_body.add_child(map_back)
+	map_panel.hide()
 
 func load_round(which: String) -> void:
 	round_id = which
@@ -332,6 +370,7 @@ func show_briefing(which: String) -> void:
 	briefing_record.visible = not best.is_empty()
 	briefing_record.text = "" if best.is_empty() else record_line(best)
 	briefing_view.configure(song)
+	map_panel.hide()
 	briefing_panel.position.y = 304.0
 	briefing_panel.reset_size()
 	briefing_panel.size.x = 626.0
@@ -379,12 +418,51 @@ func start_round(which: String, section: Dictionary = {}) -> void:
 	state = Run.PLAYING
 	music.play(0)
 
+func show_route_map() -> void:
+	if state != Run.BRIEFING and state != Run.COMPLETE:
+		return
+	var from_result := state == Run.COMPLETE
+	map_song = round_id if from_result else briefing_song
+	var song: Chart = Chart.load_song("res://assets/audio/%s.json" % map_song)
+	var preferred := int(section_offer.get("from", -1)) if from_result else -1
+	route_view.configure(song, records.measure_bests(map_song), preferred)
+	briefing_panel.hide()
+	intermission.hide()
+	result_art.hide()
+	overlay.color.a = 0.56
+	map_panel.show()
+	map_panel.reset_size()
+	map_panel.size.x = 626.0
+	map_panel.position.y = maxf(135.0, (VIEW.y - map_panel.size.y) * 0.52)
+	route_view.focus_selection()
+
+func on_route_selected(section: Dictionary) -> void:
+	map_start.disabled = section.is_empty()
+	map_start.text = "이 마디 연습" if section.is_empty() else section_name(section) + " 연습"
+
+func close_route_map() -> void:
+	map_panel.hide()
+	if state == Run.COMPLETE:
+		result_art.show()
+		intermission.show()
+		overlay.color.a = 0.14
+		result_map_button.grab_focus()
+	elif state == Run.BRIEFING:
+		briefing_panel.show()
+		overlay.color.a = 0.52
+		briefing_map_button.grab_focus()
+
+func practice_from_map() -> void:
+	if map_panel.visible and not route_view.selection.is_empty():
+		start_round(map_song, route_view.selection)
+
 func show_menu() -> void:
 	stop_audio()
 	state = Run.MENU
 	overlay.hide()
 	menu.show()
 	briefing_panel.hide()
+	map_panel.hide()
 	intermission.hide()
 	result_art.hide()
 	title_label.hide()
@@ -400,6 +478,7 @@ func show_play() -> void:
 	overlay.hide()
 	menu.hide()
 	briefing_panel.hide()
+	map_panel.hide()
 	intermission.hide()
 	result_art.hide()
 	title_label.show()
@@ -430,6 +509,7 @@ func pause_game() -> void:
 	intermission_body.text = "한 마디를 세고 멈춘 구간부터 이어가요."
 	intermission_record.hide()
 	intermission_grades.hide()
+	result_map_button.hide()
 	resume_button.show()
 	next_button.hide()
 	section_button.hide()
@@ -506,6 +586,7 @@ func complete_round() -> void:
 	intermission.size.y = 605.0
 	intermission.show()
 	var accuracy := judge.song_accuracy()
+	var measure_scores := Review.measure_accuracy(chart, judge.results)
 	var grade := Grades.for_accuracy(accuracy)
 	var summary: Dictionary = Grades.FEEDBACK[grade]
 	track.result_rank = summary["rank"]
@@ -514,14 +595,22 @@ func complete_round() -> void:
 	intermission_title.text = "마을이 반짝여요!" if track.result_rank >= 3 else "산타의 배달 일지"
 	if is_excerpt:
 		intermission_title.text = section_name(active_section) + " 연습"
-		intermission_record.text = "이 구간 %.1f%% → %.1f%%  (%s%%p)" % [
-			active_section["baseline"], accuracy, signed_change(accuracy - active_section["baseline"])]
+		var map_report := records.record_measures(round_id, measure_scores)
+		var reward := map_reward_line(map_report)
+		intermission_record.text = reward
+		if active_section.has("baseline"):
+			var baseline: float = active_section["baseline"]
+			intermission_record.text = "이 구간 %.1f%% → %.1f%%  (%s%%p)" % [
+				baseline, accuracy, signed_change(accuracy - baseline)]
+			if not reward.is_empty():
+				intermission_record.text += "\n" + reward
 		section_offer = active_section.duplicate()
 		section_offer["baseline"] = accuracy
 	else:
 		section_offer = Review.suggested_section(chart, judge.results)
-		intermission_record.text = record_full_round(accuracy)
-	intermission_record.show()
+		intermission_record.text = record_full_round(accuracy, measure_scores)
+	intermission_record.visible = not intermission_record.text.is_empty()
+	result_map_button.show()
 	intermission_body.text = "%s · 정확도 %.1f%%\n%d / %d집 배달   %d점   최대 %d 콤보\n%s" % [
 		summary["label"], accuracy, delivered, chart.notes.size(), song_progress.score,
 		song_progress.best_combo, hint_for_next_round()]
@@ -549,12 +638,15 @@ func complete_round() -> void:
 	else:
 		replay_button.grab_focus()
 
-func record_full_round(accuracy: float) -> String:
+func record_full_round(accuracy: float, measure_scores: Dictionary) -> String:
 	var report := records.record(round_id, {"accuracy": accuracy, "score": song_progress.score,
-		"delivered": delivered, "combo": song_progress.best_combo})
+		"delivered": delivered, "combo": song_progress.best_combo}, measure_scores)
 	var line := record_line(report["best"])
+	var reward := map_reward_line(report["map"])
 	if not report["saved"]:
-		return line + "\n기기에 기록을 저장하지 못했어요."
+		return line + "\n" + reward
+	if not reward.is_empty():
+		line += "\n" + reward
 	var last: Dictionary = report["last"]
 	if last.is_empty():
 		return line + "\n첫 완주 기록을 저장했어요."
@@ -566,6 +658,16 @@ func record_full_round(accuracy: float) -> String:
 		return line + "\n신기록 " + "·".join(improved) + "  /  " + previous
 	return line + "\n" + previous
 
+func map_reward_line(report: Dictionary) -> String:
+	if not report["saved"]:
+		return "기기에 기록을 저장하지 못했어요."
+	var rewards: PackedStringArray = []
+	if report["lights"] > 0:
+		rewards.append("새 불빛 %d" % report["lights"])
+	if report["stars"] > 0:
+		rewards.append("새 별 %d" % report["stars"])
+	return "  ·  ".join(rewards)
+
 func record_line(best: Dictionary) -> String:
 	return "최고기록  %.1f%% · %d점 · %d집 · %d콤보" % [
 		best.get("accuracy", 0.0), best.get("score", 0), best.get("delivered", 0), best.get("combo", 0)]
@@ -574,7 +676,9 @@ func signed_change(change: float) -> String:
 	return ("+" if change > 0.0001 else "") + ("%.1f" % (0.0 if absf(change) < 0.0001 else change))
 
 func section_name(section: Dictionary) -> String:
-	return "%d–%d마디" % [int(section["from"]) + 1, section["until"]]
+	var first := int(section["from"]) + 1
+	var last: int = section["until"]
+	return "%d마디" % first if first == last else "%d–%d마디" % [first, last]
 
 func grade_summary() -> String:
 	var counts: Dictionary = {}
@@ -789,7 +893,9 @@ func play_effect(which: String, volume: float, pitch_scale := 1.0) -> void:
 
 func _input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE:
-		if state in [Run.PLAYING,Run.COUNT_IN]:
+		if map_panel.visible:
+			close_route_map()
+		elif state in [Run.PLAYING,Run.COUNT_IN]:
 			pause_game()
 		elif state == Run.PAUSED:
 			resume_game()

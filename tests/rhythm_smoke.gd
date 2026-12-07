@@ -33,6 +33,7 @@ func run() -> void:
 	test_beat_marks_and_lighting()
 	test_review_sections()
 	test_local_records()
+	test_measure_records()
 	test_rest_and_rewind()
 	test_chart()
 	await test_scene()
@@ -101,6 +102,28 @@ func test_local_records() -> void:
 	check(report["last"] == first and report["improved"] == PackedStringArray(["accuracy", "delivered"])
 		and report["best"] == {"accuracy":91.2, "score":1500, "delivered":13, "combo":9},
 		"Each record should keep its own best and the comparison should use the most recent run")
+	DirAccess.remove_absolute(path)
+
+func test_measure_records() -> void:
+	var song: Chart = Chart.load_data({"bpm":120,"intro_beats":4,"title":"map","audio":"",
+		"spans":[[6,60],[4,62],[6,64],[8,67]]})
+	check(Review.section_for_bar(song, 1) == {"from":0,"until":2},
+		"Selecting a bar crossed by a held note must include the whole note")
+	var excerpt: Chart = song.excerpt(2, 3)
+	var accuracy := Review.measure_accuracy(excerpt, {0:{"accuracy":95.0}})
+	check(accuracy == {2:95.0}, "Practice results must use original song bar numbers")
+	check(Review.measure_accuracy(song, {0:{"accuracy":100.0}}).is_empty(),
+		"A partially judged measure must not unlock a window")
+	var path := "user://test-window-%d.cfg" % Time.get_ticks_usec()
+	var records := Records.new(path)
+	var full := records.record("jingle", {"accuracy":92.0}, {0:89.9,1:90.0,2:95.0})
+	check(full["map"]["lights"] == 2 and full["map"]["stars"] == 1,
+		"The exact 90 and 95 percent thresholds should unlock their respective states")
+	var drill := records.record_measures("jingle", {1:95.0,2:81.0,3:94.9})
+	var reopened := Records.new(path)
+	check(drill["lights"] == 1 and drill["stars"] == 1 and reopened.measure_bests("jingle") == {0:89.9,1:95.0,2:95.0,3:94.9}
+		and reopened.measure_bests("carol").is_empty() and reopened.best_for("jingle") == {"accuracy":92.0},
+		"Practice should only improve its windows, preserving other songs and full-song records")
 	DirAccess.remove_absolute(path)
 
 func test_handover() -> void:
@@ -547,6 +570,24 @@ func test_excerpt_scene(game) -> void:
 	game.show_briefing("carol")
 	check(game.briefing_record.visible and game.briefing_record.text.contains("최고기록"),
 		"The song briefing should display previously recorded bests")
+	game.briefing_map_button.pressed.emit()
+	check(game.map_panel.visible and not game.briefing_panel.visible
+		and game.route_view.grid.get_child_count() == 17, "The briefing should open the song's whole route")
+	game.route_view.grid.get_child(7).pressed.emit()
+	check(game.map_start.text == "8마디 연습", "The selected window should advertise its exact measure")
+	game.map_start.pressed.emit()
+	check(game.state == game.Run.COUNT_IN and game.chart.first_measure == 7
+		and game.chart.measure_count() == 1 and not game.map_panel.visible,
+		"Selecting a window should practice that exact part of the original song")
+	for note in game.chart.notes:
+		game.judge.results[note.id] = {"accuracy":100.0,"grade":"perfect","reason":"aligned","id":note.id}
+	game.complete_round()
+	check(game.result_map_button.visible and game.records.measure_bests("carol").has(7),
+		"A single-measure practice must return to the results with locally saved map progress")
+	game.result_map_button.pressed.emit()
+	check(game.map_panel.visible and not game.intermission.visible, "Opening the map should leave the result ready to return")
+	game.close_route_map()
+	check(game.intermission.visible and not game.map_panel.visible, "Returning should restore the same results")
 
 func test_scene() -> void:
 	var game = load("res://main.tscn").instantiate()
