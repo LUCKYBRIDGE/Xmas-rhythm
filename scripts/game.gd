@@ -190,7 +190,7 @@ func _ready() -> void:
 	if settings.load(SETTINGS_PATH) == OK:
 		vibration_enabled = settings.get_value("accessibility", "vibration", true)
 		score_visible = settings.get_value("accessibility", "score", false)
-	if OS.has_feature("web") and JavaScriptBridge.eval("typeof navigator.vibrate === 'function'") == true:
+	if OS.has_feature("web") and str(JavaScriptBridge.eval("typeof navigator.vibrate")) == "function":
 		web_navigator = JavaScriptBridge.get_interface("navigator")
 	build_interface()
 	load_round("practice")
@@ -900,7 +900,7 @@ func vibrate_feedback(duration: int, strength: float) -> void:
 
 func request_vibration(duration: int, strength := 1.0) -> bool:
 	if OS.has_feature("web"):
-		if web_navigator == null or web_navigator.vibrate(duration) != true:
+		if web_navigator == null or not bool(web_navigator.vibrate(duration)):
 			return false
 	elif OS.get_name() in ["Android", "iOS"]:
 		Input.vibrate_handheld(duration, strength)
