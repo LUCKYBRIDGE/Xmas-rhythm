@@ -207,6 +207,8 @@ func test_visible_late_input(game) -> void:
 	game.music.stop()
 	var note: Chart.Entry = game.chart.notes[1]
 	var at := note.finish + 0.025
+	game.track.time = note.start - 0.04
+	var incoming: Vector2 = game.track.span_bounds(note)
 	game.judge.advance(at)
 	game.elapsed = at
 	game.track.time = at
@@ -215,6 +217,7 @@ func test_visible_late_input(game) -> void:
 	var bounds: Vector2 = game.track.span_bounds(note)
 	check(bounds.y == game.track.HIT and bounds.y - bounds.x >= 27.0,
 		"The late box must stay at the line at a readable height")
+	check(bounds.x > incoming.x and bounds.y >= incoming.y, "The box must only move downward as the beat advances")
 	screen_touch(game, 31, game.track.pad_rect(note.lane).get_center(), true)
 	check(game.judge.is_holding(note), "Pressing the displayed lane must capture the retained box")
 	check(game.track.span_bounds(note).is_equal_approx(bounds), "A late press should pick up the visible box without jumping")
@@ -224,6 +227,7 @@ func test_visible_late_input(game) -> void:
 	game.track.time = release_at
 	var held: Vector2 = game.track.span_bounds(note)
 	check(held.y - held.x >= game.track.MIN_BOX_HEIGHT, "A short held box must not collapse before a late release")
+	check(held.x >= bounds.x and held.y >= bounds.y, "Taking a late note must not move its box back above the line")
 	game.track.displayed_boxes[note.id] = held
 	screen_touch(game, 31, game.track.pad_rect(note.lane).get_center(), false)
 	check(game.judge.results[note.id]["grade"] == "okay", "Recovering a late box should preserve the delivery")
@@ -245,6 +249,10 @@ func test_visible_late_input(game) -> void:
 	check(game.track.departing_bounds(outgoing).is_equal_approx(last_visible), "A missed box must not disappear at its deadline")
 	game.track.time += 0.19
 	check(game.track.departing_bounds(outgoing).y > game.track.HIT, "A missed box should drift below the line")
+	game.track.time = float(outgoing["tail"]) + 0.52
+	game.track.update_effects(0.0)
+	check(game.track.departing_boxes.has(note.id) and game.track.departing_bounds(outgoing).x < game.track.size.y,
+		"A missed note must keep moving beyond the old timeout while any part is still on-screen")
 
 func test_early_release_box(game) -> void:
 	game.start_round("practice")
@@ -280,9 +288,9 @@ func test_early_release_box(game) -> void:
 	track.update_effects(0.0)
 	check(track.departing_boxes.has(note.id) and track.departing_bounds(box).x > track.HIT,
 		"The entire box should exit below the line without cutting off at note end")
-	track.time = note.finish + track.BOX_EXIT_SECONDS + 0.001
+	track.time = note.finish + (track.size.y - track.HIT) / track.BOX_EXIT_SPEED + 0.002
 	track.update_effects(0.0)
-	check(not track.departing_boxes.has(note.id), "Spent boxes must expire after their animation")
+	check(not track.departing_boxes.has(note.id), "A finished box should be removed after its tail leaves the viewport")
 
 	game.start_round("practice")
 	game.music.stop()
@@ -307,7 +315,7 @@ func test_early_release_box(game) -> void:
 
 func test_judgment_grades() -> void:
 	var names := ["perfect", "great", "good", "okay", "bad"]
-	var offsets := [0.030, 0.054, 0.090, 0.150, 0.205]
+	var offsets := [0.030, 0.054, 0.090, 0.205, 0.215]
 	var cutoffs := [95.0, 90.0, 80.0, 60.0, 59.9]
 	for i in range(names.size()):
 		var j := Judge.new(fixture())

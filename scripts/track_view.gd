@@ -17,7 +17,7 @@ const PAD_COLORS := [Color("#391f44"), Color("#213a59")]
 const LANE_ACCENTS := [Color("#fac0e6"), Color("#afeaff")]
 const HALF_WIDTH := 314.0
 const LOOK_AHEAD := 8.5
-const BOX_EXIT_SECONDS := 0.44
+const BOX_EXIT_SPEED := 550.0
 const MIN_BOX_HEIGHT := 43.0
 const IVORY := Color("#fff4d8")
 const GOLD := Color("#ffd299")
@@ -25,7 +25,7 @@ const LILAC := Color("#c8b6ed")
 const NIGHT := Color("#111632")
 const NOTE_INK := Color("#14121c")
 const NOTE_COLORS := [Color("#efb9d9"), Color("#b5ddf4")]
-const HELD_FILL := Color("#e5b17a")
+const HELD_FILL := Color("#ffda87")
 const RECOVERY_INK := Color("#a0efdc")
 const NOTE_NAMES := {1: "8분", 2: "4분", 3: "점4분", 4: "2분", 6: "점2분", 8: "온"}
 const MUSIC_FONT = preload("res://assets/fonts/music.ttf")
@@ -114,11 +114,12 @@ func show_judgment(result: Dictionary) -> void:
 			release_timers[lane] = 0.24
 
 func finish_box(note: Chart.Entry, missed := false) -> void:
+	var was_visible := displayed_boxes.has(note.id)
 	var bounds: Vector2 = displayed_boxes.get(note.id, span_bounds(note))
 	displayed_boxes.erase(note.id)
-	if time > note.finish + BOX_EXIT_SECONDS:
+	# A clock jump can skip notes that never reached the viewport.
+	if not was_visible and time > note.finish + chart.beat_seconds:
 		return
-	bounds.x = minf(bounds.x, bounds.y - MIN_BOX_HEIGHT)
 	departing_boxes[note.id] = {"note": note, "bounds": bounds, "from": time,
 		"tail": maxf(time, note.finish), "missed": missed}
 
@@ -135,7 +136,7 @@ func deliver(result: Dictionary, fever := false) -> void:
 func update_effects(delta: float) -> void:
 	launch_timer = maxf(0.0, launch_timer - delta)
 	for id in departing_boxes.keys():
-		if time >= departing_boxes[id]["tail"] + BOX_EXIT_SECONDS:
+		if departing_bounds(departing_boxes[id]).x >= size.y:
 			departing_boxes.erase(id)
 	for pad in range(PAD_NAMES.size()):
 		hit_timers[pad] = maxf(0.0, hit_timers[pad] - delta)
@@ -373,29 +374,28 @@ func departing_bounds(box: Dictionary) -> Vector2:
 	var from: float = box["from"]
 	var tail: float = box["tail"]
 	var bounds: Vector2 = box["bounds"]
-	var at_line := Vector2(HIT, HIT + 37.0)
+	var at_line := Vector2(HIT, HIT + MIN_BOX_HEIGHT)
 	if time < tail:
 		var remaining := (tail - time) / (tail - from)
 		var slide := smoothstep(from, minf(tail, from + 0.20), time)
 		return Vector2(lerpf(at_line.x, bounds.x, remaining), lerpf(bounds.y, at_line.y, slide))
-	var drift := clampf((time - tail) / BOX_EXIT_SECONDS, 0.0, 1.0) * 100.0
+	var drift := maxf(0.0, time - tail) * BOX_EXIT_SPEED
 	return (at_line if tail > from else bounds) + Vector2.ONE * drift
 
 func draw_departing_box(box: Dictionary) -> void:
 	var note: Chart.Entry = box["note"]
 	var bounds := departing_bounds(box)
-	var fade := 1.0 - smoothstep(0.04, BOX_EXIT_SECONDS, time - float(box["tail"]))
 	var blend := smoothstep(0.0, 0.12, time - float(box["from"]))
 	var base: Color = NOTE_COLORS[note.lane] if box["missed"] else HELD_FILL
 	var tint := base.lerp(Color("#aeb3d2"), blend * 0.72)
 	var points := corners(bounds.x, bounds.y, -1 if note.lane == 0 else 0, 0 if note.lane == 0 else 1)
-	draw_colored_polygon(points, Color(tint, fade * lerpf(0.86, 0.38, blend)))
+	draw_colored_polygon(points, Color(tint, lerpf(0.86, 0.32, blend)))
 	points.append(points[0])
-	draw_polyline(points, Color(tint.lightened(0.32), fade * 0.86), 2.2, true)
-	if bounds.y - bounds.x >= MIN_BOX_HEIGHT and fade > 0.22:
+	draw_polyline(points, Color(tint.lightened(0.32), lerpf(0.86, 0.60, blend)), 2.2, true)
+	if bounds.y - bounds.x >= MIN_BOX_HEIGHT:
 		var y := minf((bounds.x + bounds.y) * 0.5, bounds.x + 26.0)
 		var x := size.x * 0.5 + outer_at(y) * (-0.5 if note.lane == 0 else 0.5)
-		draw_note_caption(note, Vector2(x, y), 21, Color(IVORY, fade * 0.84), 13.0)
+		draw_note_caption(note, Vector2(x, y), 21, Color(IVORY, 0.74), 13.0)
 
 func draw_span(note: Chart.Entry, emphasized: bool) -> void:
 	var bounds := span_bounds(note)
@@ -413,7 +413,7 @@ func draw_span(note: Chart.Entry, emphasized: bool) -> void:
 		displayed_boxes[note.id] = bounds
 	if holding:
 		fill = HELD_FILL
-		outline = GOLD
+		outline = Color("#fff0a6")
 	elif waiting:
 		fill = Color("#9cbbad")
 		outline = RECOVERY_INK
@@ -424,11 +424,6 @@ func draw_span(note: Chart.Entry, emphasized: bool) -> void:
 	var right_edge := 1 if note.lane != 0 else 0
 	var points := corners(top, bottom, left_edge, right_edge)
 	draw_colored_polygon(points, fill)
-	if holding or waiting:
-		var fill_top := lerpf(bottom, top, held_progress(note))
-		if bottom - fill_top > 0.8:
-			var highlight := Color(RECOVERY_INK, 0.72) if waiting else Color(1.0,0.88,0.61,0.89)
-			draw_colored_polygon(corners(fill_top, bottom, left_edge, right_edge), highlight)
 	draw_line(points[0], points[3], outline, 3.4 if emphasized else 1.9, true)
 	draw_line(points[1], points[2], outline, 3.4 if emphasized else 1.9, true)
 	if holding or waiting or (note.tick + note.ticks) % 2 == 0:
@@ -825,18 +820,14 @@ func draw_gift(where: Vector2, width: float, angle: float, tint: Color, ribbon: 
 	draw_set_transform(Vector2.ZERO)
 
 func span_bounds(note: Chart.Entry) -> Vector2:
-	var drawing_time := note.start if is_retained(note) else time
-	var holding := judge.is_holding(note)
-	if holding:
-		var pressed: float = judge.active[note.lane]["pressed"]
-		if pressed > note.start:
-			# Blend from the box that was still anchored at the line when tapped late.
-			drawing_time = lerpf(note.start, time, smoothstep(0.0, 0.12, time - pressed))
-	var far := minf(LOOK_AHEAD, (note.finish - drawing_time) / chart.beat_seconds)
-	var near := maxf(0.0, (note.start - drawing_time) / chart.beat_seconds)
+	# Pressing changes the lit V marks and color, never the box position.
+	var far := minf(LOOK_AHEAD, (note.finish - time) / chart.beat_seconds)
+	var near := maxf(0.0, (note.start - time) / chart.beat_seconds)
 	var bottom := project_y(near)
 	var top := project_y(far)
-	return Vector2(minf(top, bottom - MIN_BOX_HEIGHT) if holding or judge.can_resume(note, time) else top, bottom)
+	if note.lane >= 0 and near == 0.0:
+		top = minf(top, HIT - MIN_BOX_HEIGHT)
+	return Vector2(top, bottom)
 
 func project_y(depth: float) -> float:
 	return HORIZON + (HIT-HORIZON) / maxf(0.88,1.0 + depth * 0.243)

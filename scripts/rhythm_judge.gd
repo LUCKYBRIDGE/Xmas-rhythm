@@ -153,7 +153,7 @@ func finish_hold(note: Chart.Entry, hold: Dictionary, time: float) -> void:
 		{"start": start_error, "end": end_error, "hold": held_error, "gap": gap})
 
 func timing_accuracy(note: Chart.Entry, error: float) -> float:
-	var dead_zone := minf(0.016, note.delivery_window * 0.20)
+	var dead_zone := minf(0.024, note.delivery_window * 0.28)
 	var scale := maxf(0.24, note.duration() * 0.70)
 	scale = minf(scale, 0.460)
 	# Round down to tenths so the displayed score and the threshold always agree.

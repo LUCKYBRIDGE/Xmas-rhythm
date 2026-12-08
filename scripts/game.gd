@@ -25,8 +25,9 @@ const MUTED := Color("#cfbee9")
 const GOLD := Color("#ffd299")
 const INDIGO := Color("#151534")
 const SETTINGS_PATH := "user://settings.cfg"
-const BEAT_VIBRATION_MS := 13
-const TOUCH_VIBRATION_MS := 36
+const BEAT_VIBRATION_MS := 28
+const TOUCH_VIBRATION_MS := 60
+const TEST_VIBRATION_MS := 160
 const RECORD_LABELS := {"accuracy": "정확도", "score": "점수", "delivered": "배달", "combo": "콤보"}
 
 enum Run { MENU, PLAYING, PAUSED, COUNT_IN, COMPLETE, BRIEFING }
@@ -70,7 +71,8 @@ var cursor := 0
 var pad_contacts: Dictionary = {}
 var vibration_enabled := true
 var last_haptic_beat := 0
-var touch_vibration_until := 0
+var vibration_until := 0
+var web_navigator: JavaScriptObject
 var menu: PanelContainer
 var briefing_panel: PanelContainer
 var briefing_title: Label
@@ -93,6 +95,7 @@ var resume_button: Button
 var replay_button: Button
 var section_button: Button
 var result_map_button: Button
+var vibration_test_button: Button
 var menu_button: Button
 var overlay: ColorRect
 var title_label: Label
@@ -187,6 +190,8 @@ func _ready() -> void:
 	if settings.load(SETTINGS_PATH) == OK:
 		vibration_enabled = settings.get_value("accessibility", "vibration", true)
 		score_visible = settings.get_value("accessibility", "score", false)
+	if OS.has_feature("web") and JavaScriptBridge.eval("typeof navigator.vibrate === 'function'") == true:
+		web_navigator = JavaScriptBridge.get_interface("navigator")
 	build_interface()
 	load_round("practice")
 	show_menu()
@@ -215,7 +220,8 @@ func build_interface() -> void:
 	vibration_button.size = Vector2(134, 63)
 	vibration_button.focus_mode = Control.FOCUS_NONE
 	vibration_button.add_theme_font_size_override("font_size", 20)
-	vibration_button.text = "진동 켬" if vibration_enabled else "진동 끔"
+	vibration_button.disabled = OS.has_feature("web") and web_navigator == null
+	vibration_button.text = "진동 불가" if vibration_button.disabled else ("진동 켬" if vibration_enabled else "진동 끔")
 	vibration_button.pressed.connect(toggle_vibration)
 	add_child(vibration_button)
 
@@ -327,6 +333,11 @@ func build_interface() -> void:
 	result_map_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	result_map_button.pressed.connect(show_route_map)
 	exit_actions.add_child(result_map_button)
+	vibration_test_button = button("진동 테스트", false)
+	vibration_test_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	vibration_test_button.pressed.connect(test_vibration)
+	vibration_test_button.hide()
+	exit_actions.add_child(vibration_test_button)
 	menu_button = button("처음으로",false)
 	menu_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	menu_button.pressed.connect(show_menu)
@@ -512,6 +523,7 @@ func pause_game() -> void:
 	intermission_record.hide()
 	intermission_grades.hide()
 	result_map_button.hide()
+	vibration_test_button.show()
 	resume_button.show()
 	next_button.hide()
 	section_button.hide()
@@ -613,6 +625,7 @@ func complete_round() -> void:
 		intermission_record.text = record_full_round(accuracy, measure_scores)
 	intermission_record.visible = not intermission_record.text.is_empty()
 	result_map_button.show()
+	vibration_test_button.hide()
 	intermission_body.text = "%s · 정확도 %.1f%%\n%d / %d집 배달   %d점   최대 %d 콤보\n%s" % [
 		summary["label"], accuracy, delivered, chart.notes.size(), song_progress.score,
 		song_progress.best_combo, hint_for_next_round()]
@@ -823,7 +836,7 @@ func on_resolved(result: Dictionary) -> void:
 	if grade != "miss":
 		track.show_judgment(result)
 		var feedback: Dictionary = Grades.FEEDBACK[grade]
-		vibrate_feedback(feedback["pulse_ms"], 0.24 + int(feedback["rank"]) * 0.18)
+		vibrate_feedback(int(feedback["pulse_ms"]) + 12, 0.24 + int(feedback["rank"]) * 0.18)
 		if Grades.delivered(grade):
 			play_effect("release", -16.0, pow(2.0, (note.pitch - 71) / 12.0))
 
@@ -847,15 +860,14 @@ func stop_audio() -> void:
 func clear_controls() -> void:
 	pad_contacts.clear()
 	track.pad_down.fill(0)
-	touch_vibration_until = 0
-	if vibration_enabled:
-		Input.vibrate_handheld(0)
+	stop_vibration()
 
 func toggle_vibration() -> void:
 	vibration_enabled = not vibration_enabled
-	if not vibration_enabled:
-		Input.vibrate_handheld(0)
-	touch_vibration_until = 0
+	if vibration_enabled:
+		request_vibration(95)
+	else:
+		stop_vibration()
 	vibration_button.text = "진동 켬" if vibration_enabled else "진동 끔"
 	var settings := ConfigFile.new()
 	settings.load(SETTINGS_PATH)
@@ -879,13 +891,34 @@ func update_beat_vibration(at: float) -> void:
 	vibrate_beat()
 
 func vibrate_beat() -> void:
-	if vibration_enabled and Time.get_ticks_msec() >= touch_vibration_until:
-		Input.vibrate_handheld(BEAT_VIBRATION_MS, 0.28)
+	if vibration_enabled and Time.get_ticks_msec() >= vibration_until:
+		request_vibration(BEAT_VIBRATION_MS, 0.28)
 
 func vibrate_feedback(duration: int, strength: float) -> void:
-	if vibration_enabled:
-		touch_vibration_until = Time.get_ticks_msec() + duration
+	if vibration_enabled and Time.get_ticks_msec() + duration >= vibration_until:
+		request_vibration(duration, strength)
+
+func request_vibration(duration: int, strength := 1.0) -> bool:
+	if OS.has_feature("web"):
+		if web_navigator == null or web_navigator.vibrate(duration) != true:
+			return false
+	elif OS.get_name() in ["Android", "iOS"]:
 		Input.vibrate_handheld(duration, strength)
+	else:
+		return false
+	vibration_until = Time.get_ticks_msec() + duration
+	return true
+
+func stop_vibration() -> void:
+	if Time.get_ticks_msec() < vibration_until:
+		request_vibration(0)
+	vibration_until = 0
+
+func test_vibration() -> void:
+	if request_vibration(TEST_VIBRATION_MS):
+		intermission_body.text = "기기에 진동 요청을 보냈어요."
+	else:
+		intermission_body.text = "이 브라우저에서 진동을 시작하지 못했어요."
 
 func play_effect(which: String, volume: float, pitch_scale := 1.0) -> void:
 	var player := sounds[next_player]
@@ -951,7 +984,7 @@ func press_pad(pad: int, contact: int) -> void:
 	var accepted := judge.press(pad, contact, at)
 	track.touch(pad, accepted)
 	if not chart.rest_at(at):
-		vibrate_feedback(TOUCH_VIBRATION_MS if accepted else 12, 0.80 if accepted else 0.23)
+		vibrate_feedback(TOUCH_VIBRATION_MS if accepted else 22, 0.86 if accepted else 0.25)
 	if not accepted:
 		return
 	var note: Chart.Entry = chart.entries[judge.contacts[contact]]
