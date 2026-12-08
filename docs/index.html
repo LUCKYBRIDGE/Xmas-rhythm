@@ -4,7 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=contain">
   <meta name="theme-color" content="#10172e">
-  <title>산타의 선물 박자</title>
+  <meta name="description" content="리듬 산타에서 캐럴을 연주해 선물을 배달하고, 선물펀치에서 30초 동안 음표 상자를 두드려요.">
+  <title>리듬 산타</title>
   <link id="-gd-engine-icon" rel="icon" type="image/png" href="index.icon.png" />
 <link rel="apple-touch-icon" href="index.apple-touch-icon.png"/>
 
@@ -93,21 +94,22 @@
       text-align: center;
       background: radial-gradient(ellipse at 50% 42%, #2f2850, #10172e 68%);
     }
-    #status h1 { margin: 0; font-size: clamp(26px, 5vw, 46px); }
-    #status p { margin: 0; color: #ddd3f0; }
+    #status h1 { margin: 0; font-size: clamp(32px, 6vw, 56px); }
+    #status img { justify-self: center; }
+    #status p { margin: 0; color: #d1dbef; }
     #status-progress { width: min(290px, 76vw); margin: auto; accent-color: #ffd299; }
     #status-retry {
       height: 48px;
       border: 0;
       border-radius: 12px;
-      background: #ffd299;
-      color: #151534;
+      background: #a12d45;
+      color: #fff1d2;
       font: inherit;
     }
   </style>
 </head>
 <body>
-  <canvas id="canvas" aria-label="산타의 선물 박자">
+  <canvas id="canvas" aria-label="리듬 산타">
     이 브라우저에서는 게임 화면을 표시할 수 없어요.
   </canvas>
   <div class="surround" aria-hidden="true"></div>
@@ -116,8 +118,9 @@
     <button class="side-pad" data-side="1" type="button" tabindex="-1">오른쪽</button>
   </div>
   <div id="status" role="status">
-    <h1>산타의 선물 박자</h1>
-    <p id="status-message">겨울 마을을 준비하고 있어요.</p>
+    <img src="index.icon.png" width="72" height="72" alt="">
+    <h1>리듬 산타</h1>
+    <p id="status-message">게임을 준비하고 있어요.</p>
     <progress id="status-progress" aria-label="게임 불러오는 중"></progress>
     <button id="status-retry" type="button" hidden>다시 불러오기</button>
   </div>
@@ -184,7 +187,7 @@
       retry.hidden = false;
     }
 
-    const config = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":3373836,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
+    const config = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":3484312,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
     try {
       const missing = Engine.getMissingFeatures({ threads: false });
       if (missing.length) throw new Error(missing.join(', '));

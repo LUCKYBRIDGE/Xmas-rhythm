@@ -2,9 +2,10 @@ config_version=5
 
 [application]
 config/name="산타의 선물 박자"
-run/main_scene="res://main.tscn"
+config/icon="res://assets/art/rhythm-santa-icon.png"
+run/main_scene="res://modes/mode_select.tscn"
 config/features=PackedStringArray("4.3", "GL Compatibility")
-config/description="두 손가락으로 캐럴의 음표와 쉼표를 연주하는 크리스마스 리듬게임"
+config/description="캐럴의 박자를 연주하고 선물을 배달하는 크리스마스 리듬게임"
 
 [display]
 window/size/viewport_width=720

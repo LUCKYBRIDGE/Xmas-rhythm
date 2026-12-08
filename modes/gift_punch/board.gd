@@ -1,0 +1,203 @@
+extends Control
+
+const Round = preload("res://modes/gift_punch/round.gd")
+const Notes = preload("res://modes/gift_punch/notes.gd")
+const FONT = preload("res://assets/fonts/village-ui.otf")
+const CENTERS := [Vector2(144, 535), Vector2(360, 535), Vector2(576, 535),
+	Vector2(144, 885), Vector2(360, 885), Vector2(576, 885)]
+const HIT_SIZE := Vector2(180, 190)
+const BAG := Vector2(360, 346)
+const GOLD := Color("#ffe29e")
+const CREAM := Color("#fff1d2")
+const COLORS := [Color("#a93855"), Color("#18766e"), Color("#365d9f"), Color("#9a621c"), Color("#53667d")]
+const RIBBONS := [Color("#ffb194"), Color("#a3f2cf"), Color("#afcbff"), Color("#ffe19b"), Color("#a8c6d8")]
+
+var round_data: Round
+var reduced_effects := false
+var now := 0
+var displayed_gifts := 0
+var flights: Array[Dictionary] = []
+var frost: Array[Dictionary] = []
+var arrival_at := -1000
+var arrival_count := 0
+var box_styles: Array[StyleBoxFlat] = []
+var lid_styles: Array[StyleBoxFlat] = []
+var paper: StyleBoxFlat
+var counter: StyleBoxFlat
+
+func _ready() -> void:
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for index in range(COLORS.size()):
+		box_styles.append(surface(COLORS[index].darkened(0.15), RIBBONS[index], 19))
+		lid_styles.append(surface(COLORS[index].lightened(0.10), RIBBONS[index], 12))
+	paper = surface(Color("#f6ecd5"), Color("#fff9e7"), 12)
+	counter = surface(Color("#20233f"), Color("#d5d4e26e"), 10)
+
+func reset(data: Round) -> void:
+	round_data = data
+	flights.clear()
+	frost.clear()
+	displayed_gifts = 0
+	arrival_count = 0
+	arrival_at = -1000
+	advance(0)
+
+func target_at(where: Vector2) -> Round.Gift:
+	for gift in round_data.active:
+		if Rect2(CENTERS[gift.slot] - HIT_SIZE * 0.5, HIT_SIZE).has_point(where):
+			return gift
+	return null
+
+func seal_open(gift: Round.Gift) -> void:
+	flights.append({"gift": gift, "start": gift.last_hit_ms, "duration": 420 + 38 * (gift.required_hits - 1)})
+
+func freeze(gift: Round.Gift, at_ms: int) -> void:
+	frost.append({"gift": gift, "start": at_ms})
+
+func advance(at_ms: int) -> void:
+	now = at_ms
+	for index in range(flights.size() - 1, -1, -1):
+		var flight := flights[index]
+		if now >= flight.start + flight.duration:
+			var box: Round.Gift = flight.gift
+			arrival_count = arrival_count + box.required_hits if now - arrival_at < 140 else box.required_hits
+			arrival_at = now
+			displayed_gifts += box.required_hits
+			flights.remove_at(index)
+	for index in range(frost.size() - 1, -1, -1):
+		if now >= frost[index].start + 280:
+			frost.remove_at(index)
+	queue_redraw()
+
+func settled() -> bool:
+	return flights.is_empty() and frost.is_empty()
+
+func _draw() -> void:
+	if round_data == null:
+		return
+	if not reduced_effects:
+		for i in range(24):
+			var x := fposmod(37.0 + i * 143.0 + sin(now * 0.001 + i) * 21.0, 720.0)
+			var y := fposmod(i * 163.0 + now * (0.026 + (i % 3) * 0.007), 960.0) + 228.0
+			draw_circle(Vector2(x, y), 1.2 + (i % 3) * 0.7, Color(0.82, 0.91, 1.0, 0.52), true, -1.0, true)
+	draw_bag()
+	for item in frost:
+		var box: Round.Gift = item.gift
+		var progress := clampf((now - item.start) / 280.0, 0.0, 1.0)
+		if progress < 0.6:
+			draw_box(box, true, 1.0 - progress * 0.68)
+		if not reduced_effects:
+			draw_burst(CENTERS[box.slot], Color("#a8dbf2"), progress, 1.2)
+	for flight in flights:
+		draw_flight(flight)
+	for box in round_data.active:
+		draw_box(box)
+
+func draw_bag() -> void:
+	var since := now - arrival_at
+	var pop := maxf(0.0, 1.0 - since / 210.0)
+	var anchor := BAG + Vector2(0, -pop * 8.0)
+	draw_set_transform(anchor, 0.0, Vector2(1.0 + pop * 0.10, 1.0 + pop * 0.13))
+	draw_circle(Vector2(0, 7), 41, Color("#08122bb4"), true, -1.0, true)
+	draw_colored_polygon(PackedVector2Array([Vector2(-24, -31), Vector2(24, -31),
+		Vector2(17, -9), Vector2(-17, -9)]), Color("#896636"))
+	var sack := PackedVector2Array([Vector2(-15, -15), Vector2(-29, 0), Vector2(-36, 19),
+		Vector2(-31, 32), Vector2(-21, 40), Vector2(21, 40), Vector2(31, 32),
+		Vector2(36, 19), Vector2(29, 0), Vector2(15, -15)])
+	draw_colored_polygon(sack, Color("#a0394b"))
+	sack.append(sack[0])
+	draw_polyline(sack, Color("#f9cb91"), 2.0, true)
+	draw_line(Vector2(-27, 14), Vector2(-23, 25), Color("#d76362"), 3.0, true)
+	draw_line(Vector2(-20, -13), Vector2(19, -13), GOLD, 6.0, true)
+	draw_line(Vector2(14, -13), Vector2(28, 1), GOLD, 3.0, true)
+	draw_line(Vector2(14, -13), Vector2(29, -22), GOLD, 3.0, true)
+	draw_set_transform(Vector2.ZERO)
+	if since < 470:
+		centered("+%d" % arrival_count, BAG + Vector2(65, -20 - since * 0.045), 29,
+			Color(GOLD, 1.0 - since / 470.0))
+
+func draw_box(box: Round.Gift, frozen := false, opacity := 1.0) -> void:
+	var elapsed := now - box.last_hit_ms
+	var impact := clampf(1.0 - elapsed / 125.0, 0.0, 1.0) if not frozen else 0.0
+	var spawn := clampf((now - box.spawned_ms) / 120.0, 0.0, 1.0)
+	var center: Vector2 = CENTERS[box.slot]
+	var index := 4 if frozen else box.required_hits - 1
+	var ribbon: Color = RIBBONS[index]
+	var bounce := 0.0 if reduced_effects else impact
+	var scale_at := (0.82 + 0.18 * spawn) if not reduced_effects else 1.0
+	draw_set_transform(center + Vector2(0, bounce * 5), 0.0,
+		Vector2(scale_at * (1.0 + bounce * 0.07), scale_at * (1.0 - bounce * 0.08)))
+	draw_style_box(box_styles[index], Rect2(-83, -56, 166, 137))
+	draw_rect(Rect2(-11, -59, 22, 137), Color(ribbon, 0.35))
+	draw_style_box(lid_styles[index], Rect2(-88, -75, 176, 34))
+	draw_arc(Vector2(-15, -79), 16, 0.1, TAU - 0.3, 17, ribbon, 5, true)
+	draw_arc(Vector2(15, -79), 16, -2.9, 3.0, 17, ribbon, 5, true)
+	if impact > 0.0:
+		draw_arc(Vector2(0, 3), 87 + 18 * (1.0 - impact), -2.9, 0.4, 23,
+			Color(GOLD, impact * 0.85), 4.0, true)
+	draw_set_transform(center)
+	draw_style_box(paper, Rect2(-68, -54, 136, 89))
+	Notes.draw_glyph(self, Vector2(0, -21), box.required_hits, 49)
+	centered(Notes.NAMES[box.required_hits - 1], Vector2(0, 18), 24, Notes.INK)
+	var counter_width := 26.0 * box.required_hits + 14.0
+	draw_style_box(counter, Rect2(-counter_width * 0.5, 41, counter_width, 23))
+	var offset := -13.0 * (box.required_hits - 1)
+	for i in range(box.required_hits):
+		var x := offset + 26.0 * i
+		var tick_color := GOLD if i < box.hits else Color("#9ba7c0")
+		draw_polyline(PackedVector2Array([Vector2(x - 8, 48), Vector2(x, 58), Vector2(x + 8, 47)]),
+			tick_color, 4.0, true)
+	var remaining := clampf(float(box.deadline_ms - now) / (box.deadline_ms - box.spawned_ms), 0.0, 1.0)
+	draw_line(Vector2(-71, 71), Vector2(71, 71), Color("#10172e"), 5.0, true)
+	if not frozen and remaining > 0:
+		draw_line(Vector2(-71, 71), Vector2(-71 + 142.0 * remaining, 71),
+			GOLD if remaining < 0.25 else ribbon, 5.0, true)
+	if opacity < 1.0:
+		draw_rect(Rect2(-89, -96, 178, 181), Color(0.20, 0.30, 0.42, (1.0 - opacity) * 0.94))
+	draw_set_transform(Vector2.ZERO)
+
+func draw_flight(flight: Dictionary) -> void:
+	var box: Round.Gift = flight.gift
+	var from: Vector2 = CENTERS[box.slot]
+	var since: float = now - flight.start
+	var progress := clampf(since / float(flight.duration), 0.0, 1.0)
+	if not reduced_effects and progress < 0.55:
+		draw_burst(from, RIBBONS[box.required_hits - 1], progress / 0.55, 1.0)
+	if progress < 0.38:
+		var lift := progress / 0.38
+		draw_set_transform(from + Vector2(35.0 * lift, -57.0 - 66.0 * lift), 0.6 * lift,
+			Vector2.ONE * (1.0 - 0.56 * lift))
+		draw_style_box(lid_styles[box.required_hits - 1], Rect2(-73, -12, 146, 26))
+	for i in range(box.required_hits):
+		var phase := clampf((since - i * 38.0) / 420.0, 0.0, 1.0)
+		if phase >= 1.0:
+			continue
+		var sway := (float(i) - (box.required_hits - 1) * 0.5) * 52.0 * sin(phase * PI)
+		var point := from.lerp(BAG, phase) + Vector2(sway, -93.0 * sin(phase * PI))
+		var scale_at := 0.75 + 0.52 * sin(phase * PI)
+		draw_set_transform(point, sin(phase * PI) * 0.31, Vector2.ONE * scale_at)
+		var tint: Color = RIBBONS[box.required_hits - 1]
+		draw_rect(Rect2(-15, -11, 30, 26), COLORS[box.required_hits - 1])
+		draw_rect(Rect2(-17, -15, 34, 8), tint)
+		draw_rect(Rect2(-4, -15, 8, 30), tint)
+		draw_rect(Rect2(-15, -11, 30, 26), tint, false, 2.0)
+	draw_set_transform(Vector2.ZERO)
+
+func draw_burst(center: Vector2, tint: Color, progress: float, radius: float) -> void:
+	for i in range(10):
+		var ray := Vector2.from_angle(TAU * i / 10.0)
+		var point := center + ray * (42.0 + 85.0 * progress) * radius
+		draw_line(point, point + ray * (12.0 * (1.0 - progress) + 3.0),
+			Color(tint, (1.0 - progress) * 0.86), 3.0, true)
+
+func centered(value: String, center: Vector2, px: int, ink: Color) -> void:
+	var width := FONT.get_string_size(value, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x
+	draw_string(FONT, center + Vector2(-width * 0.5, px * 0.34), value, HORIZONTAL_ALIGNMENT_LEFT, -1, px, ink)
+
+func surface(fill: Color, edge: Color, radius: int) -> StyleBoxFlat:
+	var style := StyleBoxFlat.new()
+	style.bg_color = fill
+	style.border_color = edge
+	style.set_border_width_all(2)
+	style.set_corner_radius_all(radius)
+	return style

@@ -20,10 +20,14 @@ const SLEIGH = preload("res://assets/art/sleigh.webp")
 const RESULT_ART = preload("res://assets/art/santa-delivery-result.webp")
 const SLEIGH_MOTION = preload("res://scripts/sleigh.gdshader")
 const VIEW := Vector2(720.0,1280.0)
+const GAME_TITLE := "리듬 산타"
+const MODE_SELECT_SCENE := "res://modes/mode_select.tscn"
 const CREAM := Color("#fff1d2")
-const MUTED := Color("#cfbee9")
+const MUTED := Color("#d1dbef")
 const GOLD := Color("#ffd299")
 const INDIGO := Color("#151534")
+const CRANBERRY := Color("#a12d45")
+const RIBBON := Color("#eda4a3")
 const SETTINGS_PATH := "user://settings.cfg"
 const BEAT_VIBRATION_MS := 28
 const TOUCH_VIBRATION_MS := 60
@@ -125,6 +129,7 @@ var score_button: Button
 var delivery_tally: Label
 
 func _ready() -> void:
+	get_window().title = GAME_TITLE
 	var ui_theme := Theme.new()
 	ui_theme.default_font = UI_FONT
 	ui_theme.default_font_size = 24
@@ -223,7 +228,7 @@ func _ready() -> void:
 	show_menu()
 
 func build_interface() -> void:
-	title_label = label("산타의 선물 박자", 30, CREAM)
+	title_label = label(GAME_TITLE, 30, CREAM)
 	title_label.position = Vector2(25,18)
 	title_label.size = Vector2(300,46)
 	title_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -415,12 +420,31 @@ func build_interface() -> void:
 	map_panel.hide()
 
 func build_home() -> void:
-	menu = panel(388.0, 0.0)
+	menu = panel(382.0, 0.0)
 	menu.position.x = 30.0
 	menu.size.x = 660.0
+	menu.add_theme_stylebox_override("panel", panel_style(Color("#131a34f5"), Color("#97a6c8"), 28))
 	var home := panel_body(menu)
-	home.add_theme_constant_override("separation", 13)
-	home.add_child(label("산타의 선물 박자", 56, CREAM, true))
+	home.add_theme_constant_override("separation", 12)
+	var wordmark := HBoxContainer.new()
+	wordmark.alignment = BoxContainer.ALIGNMENT_CENTER
+	wordmark.add_theme_constant_override("separation", 22)
+	home.add_child(wordmark)
+	for caption in [String.chr(0x1D160), GAME_TITLE, String.chr(0x1D15F)]:
+		if caption == GAME_TITLE:
+			var title := label(caption, 76, CREAM, true)
+			title.add_theme_constant_override("outline_size", 8)
+			title.add_theme_color_override("font_outline_color", Color("#391a32"))
+			title.add_theme_constant_override("shadow_offset_y", 4)
+			title.add_theme_color_override("font_shadow_color", Color("#060919"))
+			wordmark.add_child(title)
+		else:
+			var note := label(caption, 45, GOLD, true)
+			note.add_theme_font_override("font", Track.MUSIC_FONT)
+			note.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+			wordmark.add_child(note)
+	home_hint = label("", 25, MUTED, true)
+	home.add_child(home_hint)
 	var tabs := HBoxContainer.new()
 	tabs.add_theme_constant_override("separation", 12)
 	home.add_child(tabs)
@@ -429,30 +453,36 @@ func build_home() -> void:
 		var tab := choice_button(caption, set_home_practice.bind(practice))
 		tabs.add_child(tab)
 		home_tabs.append(tab)
-	home_hint = label("", 24, MUTED, true)
-	home.add_child(home_hint)
 	add_home_song(home, "practice", "첫 배달 연습", "8박자")
 	add_home_song(home, "jingle", "징글벨", "1분 26초")
 	add_home_song(home, "carol", "아름답게 장식하세", "38초")
 	guide_button = button("연주하는 법", false)
 	guide_button.custom_minimum_size.y = 89.0
+	guide_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	guide_button.pressed.connect(show_guide)
-	home.add_child(guide_button)
+	var footer := HBoxContainer.new()
+	footer.add_theme_constant_override("separation", 12)
+	home.add_child(footer)
+	footer.add_child(guide_button)
+	var mode_select_button := button("게임 선택", false)
+	mode_select_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	mode_select_button.pressed.connect(show_mode_select)
+	footer.add_child(mode_select_button)
 
 	guide = panel(362.0, 0.0)
 	var instructions := panel_body(guide)
 	instructions.add_theme_constant_override("separation", 15)
 	instructions.add_child(label("연주하는 법", 45, CREAM, true))
 	for step in [
-		["누르기", "음표의 앞끝이 금빛 선에 닿을 때 눌러요."],
-		["떼기", "음표의 뒤끝이 선에 닿을 때 손을 떼요."],
-		["쉬기", "쉼표가 오면 양손을 떼고 쉬어요."],
+		["누르기", "음표 앞쪽이 금빛 선에 닿으면 눌러요."],
+		["떼기", "음표 끝이 금빛 선에 닿으면 손을 떼요."],
+		["쉬기", "쉼표가 지나가는 동안 양손을 떼요."],
 	]:
 		instructions.add_child(label(step[0], 28, GOLD))
 		instructions.add_child(label(step[1], 25, CREAM))
 	instructions.add_child(label("악보로 연주할 땐 어느 쪽 버튼이든 눌러요.", 25, MUTED))
 	instructions.add_child(label("키보드   A · S  /  ← · →  /  Ctrl · Space", 22, MUTED, true))
-	guide_close = button("곡 고르기로", true)
+	guide_close = button("곡 고르기", true)
 	guide_close.custom_minimum_size.y = TOUCH_BUTTON_HEIGHT
 	guide_close.pressed.connect(close_guide)
 	instructions.add_child(guide_close)
@@ -491,7 +521,7 @@ func set_home_practice(practice: bool) -> Button:
 	home_practice = practice
 	home_tabs[0].set_pressed_no_signal(not practice)
 	home_tabs[1].set_pressed_no_signal(practice)
-	home_hint.text = "곡을 고르고 원하는 마디를 연습해요." if practice else "박자에 맞춰 마을에 선물을 배달해요."
+	home_hint.text = "연습할 곡을 고른 뒤 마디를 선택하세요." if practice else "캐럴을 연주하면 산타가 선물을 배달해요."
 	var featured := "practice"
 	for song in home_songs:
 		if not records.best_for(song).is_empty():
@@ -504,9 +534,8 @@ func set_home_practice(practice: bool) -> Button:
 		var primary: bool = song == featured
 		style_button(card, primary, 23.0)
 		badge.add_theme_stylebox_override("panel", panel_style(
-			Color("#e9b986") if primary else Color("#222640"), Color("#d8a36e") if primary else Color("#72648d"), 16))
+			Color("#772239") if primary else Color("#202a45"), RIBBON if primary else Color("#697b9e"), 16))
 		detail.text = "%d마디" % home_songs[song]["bars"] if practice else home_songs[song]["duration"]
-		detail.add_theme_color_override("font_color", INDIGO if primary else CREAM)
 	return home_songs[featured]["card"]
 
 func show_guide() -> void:
@@ -665,6 +694,12 @@ func show_menu() -> void:
 	village.reset_lights({})
 	set_home_practice(false).grab_focus()
 
+func show_mode_select() -> void:
+	stop_audio()
+	if web_window:
+		web_window.xmasSideTouch = null
+	get_tree().change_scene_to_file(MODE_SELECT_SCENE)
+
 func show_play() -> void:
 	overlay.hide()
 	menu.hide()
@@ -792,7 +827,7 @@ func complete_round() -> void:
 	track.result_rank = summary["rank"]
 	track.result_started = ambient
 	var is_excerpt := not active_section.is_empty()
-	intermission_title.text = "마을이 반짝여요!" if track.result_rank >= 3 else "산타의 배달 일지"
+	intermission_title.text = "선물 배달 완료!" if track.result_rank >= 3 else "오늘의 배달 기록"
 	if is_excerpt:
 		intermission_title.text = Review.section_name(active_section) + " 연습"
 		var map_report := records.record_measures(round_id, measure_scores)
@@ -1164,6 +1199,7 @@ func play_effect(which: String, volume: float, pitch_scale := 1.0) -> void:
 
 func _input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE:
+		get_viewport().set_input_as_handled()
 		if guide.visible:
 			close_guide()
 		elif map_panel.visible:
@@ -1174,7 +1210,8 @@ func _input(event: InputEvent) -> void:
 			resume_game()
 		elif state == Run.BRIEFING:
 			show_menu()
-		get_viewport().set_input_as_handled()
+		elif state == Run.MENU:
+			show_mode_select()
 		return
 	if state != Run.PLAYING:
 		return
@@ -1293,13 +1330,11 @@ func choice_button(caption: String, action: Callable) -> Button:
 	return element
 
 func style_button(element: Button, primary: bool, padding := -1.0) -> void:
-	element.add_theme_color_override("font_color",INDIGO if primary else CREAM)
-	element.add_theme_color_override("font_hover_color",INDIGO if primary else CREAM)
-	element.add_theme_color_override("font_pressed_color",INDIGO if primary else CREAM)
-	element.add_theme_color_override("font_focus_color",INDIGO if primary else CREAM)
-	var normal := panel_style(GOLD if primary else Color("#392e57"), Color("#eac89a") if primary else Color("#756098"), 16)
-	var hover := panel_style(Color("#ffe7b7") if primary else Color("#50406f"), CREAM, 16)
-	var pressed := panel_style(Color("#dca465") if primary else Color("#55416b"), GOLD, 16)
+	for state_color in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
+		element.add_theme_color_override(state_color, CREAM)
+	var normal := panel_style(CRANBERRY if primary else Color("#2c3855"), RIBBON if primary else Color("#7183a8"), 16)
+	var hover := panel_style(Color("#b73a53") if primary else Color("#3d4f72"), CREAM, 16)
+	var pressed := panel_style(Color("#81223a") if primary else Color("#364866"), GOLD, 16)
 	for style in [normal, hover, pressed]:
 		style.content_margin_left = padding
 		style.content_margin_right = padding
@@ -1312,7 +1347,7 @@ func panel(y: float, height: float) -> PanelContainer:
 	var element := PanelContainer.new()
 	element.position = Vector2(47.0,y)
 	element.size = Vector2(626.0,height)
-	element.add_theme_stylebox_override("panel",panel_style(Color(0.08,0.07,0.20,0.94),Color("#8b73ab"),27))
+	element.add_theme_stylebox_override("panel",panel_style(Color("#151c37f4"),Color("#8494b8"),27))
 	add_child(element)
 	return element
 
