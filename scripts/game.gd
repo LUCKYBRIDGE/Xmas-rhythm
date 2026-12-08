@@ -28,6 +28,8 @@ const SETTINGS_PATH := "user://settings.cfg"
 const BEAT_VIBRATION_MS := 28
 const TOUCH_VIBRATION_MS := 60
 const TEST_VIBRATION_MS := 160
+const TOUCH_BUTTON_HEIGHT := 100.0
+const EDGE_CONTACT := 4000000
 const RECORD_LABELS := {"accuracy": "정확도", "score": "점수", "delivered": "배달", "combo": "콤보"}
 
 enum Run { MENU, PLAYING, PAUSED, COUNT_IN, COMPLETE, BRIEFING }
@@ -74,7 +76,13 @@ var vibration_enabled := true
 var last_haptic_beat := 0
 var vibration_until := 0
 var web_navigator: JavaScriptObject
+var web_window: JavaScriptObject
+var web_touch_callback: JavaScriptObject
 var menu: PanelContainer
+var home_songs: Dictionary = {}
+var guide: PanelContainer
+var guide_button: Button
+var guide_close: Button
 var briefing_panel: PanelContainer
 var briefing_title: Label
 var briefing_record: Label
@@ -200,8 +208,13 @@ func _ready() -> void:
 		score_visible = settings.get_value("accessibility", "score", false)
 		reduced_effects = settings.get_value("accessibility", "reduced_effects", false)
 	track.reduced_effects = reduced_effects
-	if OS.has_feature("web") and str(JavaScriptBridge.eval("typeof navigator.vibrate")) == "function":
-		web_navigator = JavaScriptBridge.get_interface("navigator")
+	if OS.has_feature("web"):
+		if str(JavaScriptBridge.eval("typeof navigator.vibrate")) == "function":
+			web_navigator = JavaScriptBridge.get_interface("navigator")
+		if str(JavaScriptBridge.eval("typeof window.xmasSetSidePads")) == "function":
+			web_window = JavaScriptBridge.get_interface("window")
+			web_touch_callback = JavaScriptBridge.create_callback(side_touch)
+			web_window.xmasSideTouch = web_touch_callback
 	build_interface()
 	load_round("practice")
 	show_menu()
@@ -219,27 +232,28 @@ func build_interface() -> void:
 	add_child(delivery_tally)
 
 	pause_button = button("Ⅱ", false)
-	pause_button.position = Vector2(621,23)
-	pause_button.size = Vector2(75,63)
+	pause_button.position = Vector2(612,3)
+	pause_button.size = Vector2(102,TOUCH_BUTTON_HEIGHT)
+	pause_button.add_theme_font_size_override("font_size", 30)
 	pause_button.pressed.connect(pause_game)
 	pause_button.tooltip_text = "일시정지"
 	add_child(pause_button)
 
 	vibration_button = button("", false)
-	vibration_button.position = Vector2(473, 23)
-	vibration_button.size = Vector2(134, 63)
+	vibration_button.position = Vector2(462, 3)
+	vibration_button.size = Vector2(142, TOUCH_BUTTON_HEIGHT)
 	vibration_button.focus_mode = Control.FOCUS_NONE
-	vibration_button.add_theme_font_size_override("font_size", 20)
+	vibration_button.add_theme_font_size_override("font_size", 23)
 	vibration_button.disabled = OS.has_feature("web") and web_navigator == null
 	vibration_button.text = "진동 불가" if vibration_button.disabled else ("진동 켬" if vibration_enabled else "진동 끔")
 	vibration_button.pressed.connect(toggle_vibration)
 	add_child(vibration_button)
 
 	score_button = button("악보 켬" if score_visible else "악보", false)
-	score_button.position = Vector2(344, 23)
-	score_button.size = Vector2(115, 63)
+	score_button.position = Vector2(342, 3)
+	score_button.size = Vector2(112, TOUCH_BUTTON_HEIGHT)
 	score_button.focus_mode = Control.FOCUS_NONE
-	score_button.add_theme_font_size_override("font_size", 20)
+	score_button.add_theme_font_size_override("font_size", 23)
 	score_button.pressed.connect(toggle_score)
 	add_child(score_button)
 
@@ -258,24 +272,7 @@ func build_interface() -> void:
 	add_child(overlay)
 	overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
-	menu = panel(520, 550)
-	var home := panel_body(menu)
-	var headline := label("산타의 선물 박자", 49, CREAM, true)
-	home.add_child(headline)
-	var intro := label("음표가 선에 닿을 때 누르고, 음이 끝날 때 떼요.\n쉼표가 오면 양손을 떼고 쉬어요.", 25, MUTED, true)
-	home.add_child(intro)
-	home.add_child(spacer(9))
-	var play_button := button("징글벨 연주", true)
-	play_button.pressed.connect(func(): show_briefing("jingle"))
-	home.add_child(play_button)
-	var practice_button := button("첫 배달 연습", false)
-	practice_button.pressed.connect(func(): show_briefing("practice"))
-	home.add_child(practice_button)
-	var carol_button := button("아름답게 장식하세", false)
-	carol_button.pressed.connect(func(): show_briefing("carol"))
-	home.add_child(carol_button)
-	var controls := label("PC  A · S   /   ← · →   /   Ctrl · Space", 17, MUTED, true)
-	home.add_child(controls)
+	build_home()
 
 	briefing_panel = panel(330, 0)
 	var briefing_box := panel_body(briefing_panel)
@@ -291,6 +288,7 @@ func build_interface() -> void:
 	briefing_box.add_child(modes)
 	for caption in ["음표 레인", "악보 모드"]:
 		var mode := button(caption, false)
+		mode.custom_minimum_size.y = 91.0
 		mode.toggle_mode = true
 		mode.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		mode.add_theme_color_override("font_pressed_color", INDIGO)
@@ -306,16 +304,19 @@ func build_interface() -> void:
 	briefing_box.add_child(mode_hint)
 	update_mode_controls()
 	start_button = button("연주 시작", true)
+	start_button.custom_minimum_size.y = TOUCH_BUTTON_HEIGHT
 	start_button.pressed.connect(func(): start_round(briefing_song))
 	briefing_box.add_child(start_button)
 	var song_actions := HBoxContainer.new()
 	song_actions.add_theme_constant_override("separation", 12)
 	briefing_box.add_child(song_actions)
 	briefing_map_button = button("배달 지도", false)
+	briefing_map_button.custom_minimum_size.y = 89.0
 	briefing_map_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	briefing_map_button.pressed.connect(show_route_map)
 	song_actions.add_child(briefing_map_button)
 	var back := button("곡 선택", false)
+	back.custom_minimum_size.y = 89.0
 	back.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	back.pressed.connect(show_menu)
 	song_actions.add_child(back)
@@ -417,6 +418,71 @@ func build_interface() -> void:
 	map_body.add_child(map_back)
 	map_panel.hide()
 
+func build_home() -> void:
+	menu = panel(404.0, 0.0)
+	menu.position.x = 30.0
+	menu.size.x = 660.0
+	var home := panel_body(menu)
+	home.add_theme_constant_override("separation", 13)
+	home.add_child(label("산타의 선물 박자", 55, CREAM, true))
+	home.add_child(label("캐럴을 연주해요.\n박자를 맞추면 마을에 선물이 도착해요.", 28, MUTED, true))
+	home.add_child(spacer(6))
+	add_home_song(home, "practice", "첫 배달 연습", "8박자")
+	add_home_song(home, "jingle", "징글벨", "1분 26초")
+	add_home_song(home, "carol", "아름답게 장식하세", "38초")
+	guide_button = button("조작 안내", false)
+	guide_button.custom_minimum_size.y = TOUCH_BUTTON_HEIGHT
+	guide_button.pressed.connect(show_guide)
+	home.add_child(guide_button)
+
+	guide = panel(362.0, 0.0)
+	var instructions := panel_body(guide)
+	instructions.add_theme_constant_override("separation", 15)
+	instructions.add_child(label("조작 안내", 45, CREAM, true))
+	for step in [
+		["누르기", "음표의 앞끝이 금빛 선에 닿을 때 눌러요."],
+		["떼기", "음표의 뒤끝이 선에 닿을 때 손을 떼요."],
+		["쉬기", "쉼표가 오면 양손을 떼고 쉬어요."],
+	]:
+		instructions.add_child(label(step[0], 28, GOLD))
+		instructions.add_child(label(step[1], 25, CREAM))
+	instructions.add_child(label("악보 모드에서는 어느 쪽 버튼이든 눌러요.", 25, MUTED))
+	instructions.add_child(label("키보드   A · S  /  ← · →  /  Ctrl · Space", 22, MUTED, true))
+	guide_close = button("곡 선택으로", true)
+	guide_close.custom_minimum_size.y = TOUCH_BUTTON_HEIGHT
+	guide_close.pressed.connect(close_guide)
+	instructions.add_child(guide_close)
+	guide.hide()
+
+func add_home_song(home: VBoxContainer, which: String, caption: String, duration: String) -> void:
+	var card := button(caption, false)
+	card.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	card.custom_minimum_size.y = 108.0
+	card.add_theme_font_size_override("font_size", 35)
+	card.pressed.connect(show_briefing.bind(which))
+	home.add_child(card)
+	var detail := label(duration, 24, CREAM)
+	detail.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	detail.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	card.add_child(detail)
+	detail.set_anchors_and_offsets_preset(Control.PRESET_RIGHT_WIDE)
+	detail.offset_left = -180.0
+	detail.offset_right = -24.0
+	home_songs[which] = {"card": card, "detail": detail}
+
+func show_guide() -> void:
+	menu.hide()
+	guide.show()
+	overlay.color.a = 0.50
+	overlay.show()
+	guide_close.grab_focus()
+
+func close_guide() -> void:
+	guide.hide()
+	overlay.hide()
+	menu.show()
+	guide_button.grab_focus()
+
 func load_round(which: String) -> void:
 	round_id = which
 	chart = Chart.load_song("res://assets/audio/%s.json" % which)
@@ -444,16 +510,19 @@ func show_briefing(which: String) -> void:
 	briefing_record.text = "" if best.is_empty() else record_line(best)
 	briefing_view.configure(song)
 	map_panel.hide()
-	briefing_panel.position.y = 276.0
+	briefing_panel.position.y = 243.0
 	briefing_panel.reset_size()
 	briefing_panel.size.x = 626.0
 	briefing_panel.show()
 	menu.hide()
+	guide.hide()
 	intermission.hide()
 	result_art.hide()
 	title_label.hide()
 	delivery_tally.hide()
 	pause_button.hide()
+	score_button.hide()
+	vibration_button.hide()
 	count_label.hide()
 	score.hide()
 	overlay.color.a = 0.52
@@ -534,6 +603,7 @@ func show_menu() -> void:
 	state = Run.MENU
 	overlay.hide()
 	menu.show()
+	guide.hide()
 	briefing_panel.hide()
 	map_panel.hide()
 	intermission.hide()
@@ -541,15 +611,29 @@ func show_menu() -> void:
 	title_label.hide()
 	delivery_tally.hide()
 	pause_button.hide()
+	score_button.hide()
+	vibration_button.hide()
 	count_label.hide()
 	track.gameplay = false
 	score.hide()
 	track.clear_effects()
 	village.reset_lights({})
+	var featured := "practice"
+	for song in home_songs:
+		if not records.best_for(song).is_empty():
+			featured = "jingle"
+			break
+	for song in home_songs:
+		var card: Button = home_songs[song]["card"]
+		var detail: Label = home_songs[song]["detail"]
+		style_button(card, song == featured, 23.0)
+		detail.add_theme_color_override("font_color", INDIGO if song == featured else MUTED)
+	home_songs[featured]["card"].grab_focus()
 
 func show_play() -> void:
 	overlay.hide()
 	menu.hide()
+	guide.hide()
 	briefing_panel.hide()
 	map_panel.hide()
 	intermission.hide()
@@ -557,9 +641,12 @@ func show_play() -> void:
 	title_label.show()
 	delivery_tally.show()
 	pause_button.show()
+	score_button.show()
+	vibration_button.show()
 	count_label.show()
 	track.gameplay = true
 	update_score_layout()
+	show_side_pads(true)
 
 func pause_game() -> void:
 	if state != Run.PLAYING and state != Run.COUNT_IN:
@@ -649,10 +736,13 @@ func retry_song() -> void:
 func complete_round() -> void:
 	state = Run.COMPLETE
 	clear_controls()
+	show_side_pads(false)
 	melody.stop()
 	music.stop()
 	count_label.hide()
 	pause_button.hide()
+	score_button.hide()
+	vibration_button.hide()
 	title_label.hide()
 	delivery_tally.hide()
 	score.hide()
@@ -939,6 +1029,7 @@ func run_delivery_queue() -> void:
 		queued.remove_at(i)
 
 func stop_audio() -> void:
+	show_side_pads(false)
 	clear_controls()
 	music.stop()
 	melody.stop()
@@ -1043,7 +1134,9 @@ func play_effect(which: String, volume: float, pitch_scale := 1.0) -> void:
 
 func _input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE:
-		if map_panel.visible:
+		if guide.visible:
+			close_guide()
+		elif map_panel.visible:
 			close_route_map()
 		elif state in [Run.PLAYING,Run.COUNT_IN]:
 			pause_game()
@@ -1087,6 +1180,22 @@ func press_at(where: Vector2, contact: int) -> void:
 		return
 	press_pad(pad, contact)
 	get_viewport().set_input_as_handled()
+
+func show_side_pads(visible_pads: bool) -> void:
+	if web_window != null:
+		web_window.xmasSetSidePads(visible_pads)
+
+func side_touch(arguments: Array) -> void:
+	if state != Run.PLAYING or arguments.size() != 2:
+		return
+	var pad := int(arguments[0])
+	if pad < 0 or pad > 1:
+		return
+	var contact := EDGE_CONTACT + pad
+	match str(arguments[1]):
+		"press": press_pad(pad, contact)
+		"release": end_contact(contact)
+		"cancel": end_contact(contact, true)
 
 func press_pad(pad: int, contact: int) -> void:
 	if pad_contacts.has(contact):
@@ -1137,15 +1246,24 @@ func button(value: String, primary: bool) -> Button:
 	element.text = value
 	element.custom_minimum_size = Vector2(0,66)
 	element.add_theme_font_size_override("font_size",27)
+	style_button(element, primary)
+	return element
+
+func style_button(element: Button, primary: bool, padding := -1.0) -> void:
 	element.add_theme_color_override("font_color",INDIGO if primary else CREAM)
 	element.add_theme_color_override("font_hover_color",INDIGO if primary else CREAM)
 	element.add_theme_color_override("font_pressed_color",INDIGO if primary else CREAM)
 	element.add_theme_color_override("font_focus_color",INDIGO if primary else CREAM)
-	element.add_theme_stylebox_override("normal",panel_style(GOLD if primary else Color("#392e57"),Color("#eac89a") if primary else Color("#756098"),16))
-	element.add_theme_stylebox_override("hover",panel_style(Color("#ffe7b7") if primary else Color("#50406f"),CREAM,16))
-	element.add_theme_stylebox_override("pressed",panel_style(Color("#dca465") if primary else Color("#55416b"),GOLD,16))
+	var normal := panel_style(GOLD if primary else Color("#392e57"), Color("#eac89a") if primary else Color("#756098"), 16)
+	var hover := panel_style(Color("#ffe7b7") if primary else Color("#50406f"), CREAM, 16)
+	var pressed := panel_style(Color("#dca465") if primary else Color("#55416b"), GOLD, 16)
+	for style in [normal, hover, pressed]:
+		style.content_margin_left = padding
+		style.content_margin_right = padding
+	element.add_theme_stylebox_override("normal", normal)
+	element.add_theme_stylebox_override("hover", hover)
+	element.add_theme_stylebox_override("pressed", pressed)
 	element.add_theme_stylebox_override("focus",panel_style(Color.TRANSPARENT,GOLD,16))
-	return element
 
 func panel(y: float, height: float) -> PanelContainer:
 	var element := PanelContainer.new()

@@ -1,220 +1,204 @@
-<!DOCTYPE html>
-<html lang="en">
-	<head>
-		<meta charset="utf-8">
-		<meta name="viewport" content="width=device-width, user-scalable=no, initial-scale=1.0">
-		<title>산타의 선물 박자</title>
-		<style>
-html, body, #canvas {
-	margin: 0;
-	padding: 0;
-	border: 0;
-}
-
-body {
-	color: white;
-	background-color: black;
-	overflow: hidden;
-	touch-action: none;
-}
-
-#canvas {
-	display: block;
-}
-
-#canvas:focus {
-	outline: none;
-}
-
-#status, #status-splash, #status-progress {
-	position: absolute;
-	left: 0;
-	right: 0;
-}
-
-#status, #status-splash {
-	top: 0;
-	bottom: 0;
-}
-
-#status {
-	background-color: #242424;
-	display: flex;
-	flex-direction: column;
-	justify-content: center;
-	align-items: center;
-	visibility: hidden;
-}
-
-#status-splash {
-	max-height: 100%;
-	max-width: 100%;
-	margin: auto;
-}
-
-#status-splash.show-image--false {
-	display: none;
-}
-
-#status-splash.fullsize--true {
-	height: 100%;
-	width: 100%;
-	object-fit: contain;
-}
-
-#status-splash.use-filter--false {
-	image-rendering: pixelated;
-}
-
-#status-progress, #status-notice {
-	display: none;
-}
-
-#status-progress {
-	bottom: 10%;
-	width: 50%;
-	margin: 0 auto;
-}
-
-#status-notice {
-	background-color: #5b3943;
-	border-radius: 0.5rem;
-	border: 1px solid #9b3943;
-	color: #e0e0e0;
-	font-family: 'Noto Sans', 'Droid Sans', Arial, sans-serif;
-	line-height: 1.3;
-	margin: 0 2rem;
-	overflow: hidden;
-	padding: 1rem;
-	text-align: center;
-	z-index: 1;
-}
-		</style>
-		<link id="-gd-engine-icon" rel="icon" type="image/png" href="index.icon.png" />
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=contain">
+  <meta name="theme-color" content="#10172e">
+  <title>산타의 선물 박자</title>
+  <link id="-gd-engine-icon" rel="icon" type="image/png" href="index.icon.png" />
 <link rel="apple-touch-icon" href="index.apple-touch-icon.png"/>
 
-	</head>
-	<body>
-		<canvas id="canvas">
-			Your browser does not support the canvas tag.
-		</canvas>
+  <style>
+    :root {
+      color-scheme: dark;
+      font-family: system-ui, sans-serif;
+      --stage-width: 56.25vh;
+    }
+    @supports (height: 100dvh) {
+      :root { --stage-width: 56.25dvh; }
+    }
+    html, body {
+      margin: 0;
+      overflow: hidden;
+      overscroll-behavior: none;
+      background: #10172e;
+      color: #fff1d2;
+    }
+    #canvas {
+      display: block;
+      border: 0;
+      touch-action: none;
+      outline: none;
+    }
+    .surround::before, .surround::after {
+      content: "";
+      position: fixed;
+      inset-inline: 0;
+      height: max(0px, calc(50% - 88.8889vw));
+      pointer-events: none;
+      background: linear-gradient(115deg, #10172e, #1e1a39);
+    }
+    .surround::before { top: 0; }
+    .surround::after { bottom: 0; }
+    @media (min-aspect-ratio: 9/16) {
+      .surround::before, .surround::after {
+        inset-block: 0;
+        height: auto;
+        width: max(0px, calc((100% - var(--stage-width)) / 2));
+        background: radial-gradient(ellipse at 50% 54%, #21243d, #11182f 78%);
+      }
+      .surround::before { right: auto; }
+      .surround::after { left: auto; }
+    }
+    #side-pads { display: none; }
+    @media (orientation: landscape) and (any-pointer: coarse) and (min-width: 680px) {
+      #side-pads:not([hidden]) { display: block; }
+    }
+    .side-pad {
+      position: fixed;
+      z-index: 1;
+      bottom: 4%;
+      width: min(220px, calc((100vw - var(--stage-width)) / 2 - 28px));
+      height: clamp(110px, 37vh, 280px);
+      padding: 12px;
+      border: 2px solid #bc8aac;
+      border-radius: 22px;
+      background: linear-gradient(160deg, #503358, #2e203f);
+      color: #fff1d2;
+      font: 700 clamp(18px, 2.4vw, 26px)/1.2 system-ui, sans-serif;
+      touch-action: none;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .side-pad[data-side="0"] { left: 14px; }
+    .side-pad[data-side="1"] {
+      right: 14px;
+      border-color: #80b4ce;
+      background: linear-gradient(160deg, #30516a, #1e304c);
+    }
+    .side-pad.is-down {
+      border-color: #fff0a6;
+      background: #ffd299;
+      color: #151534;
+    }
+    #status {
+      position: fixed;
+      z-index: 2;
+      inset: 0;
+      display: grid;
+      place-content: center;
+      gap: 14px;
+      padding: 24px;
+      text-align: center;
+      background: radial-gradient(ellipse at 50% 42%, #2f2850, #10172e 68%);
+    }
+    #status h1 { margin: 0; font-size: clamp(26px, 5vw, 46px); }
+    #status p { margin: 0; color: #ddd3f0; }
+    #status-progress { width: min(290px, 76vw); margin: auto; accent-color: #ffd299; }
+    #status-retry {
+      height: 48px;
+      border: 0;
+      border-radius: 12px;
+      background: #ffd299;
+      color: #151534;
+      font: inherit;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="canvas" aria-label="산타의 선물 박자">
+    이 브라우저에서는 게임 화면을 표시할 수 없어요.
+  </canvas>
+  <div class="surround" aria-hidden="true"></div>
+  <div id="side-pads" hidden>
+    <button class="side-pad" data-side="0" type="button" tabindex="-1">왼쪽</button>
+    <button class="side-pad" data-side="1" type="button" tabindex="-1">오른쪽</button>
+  </div>
+  <div id="status" role="status">
+    <h1>산타의 선물 박자</h1>
+    <p id="status-message">겨울 마을을 준비하고 있어요.</p>
+    <progress id="status-progress" aria-label="게임 불러오는 중"></progress>
+    <button id="status-retry" type="button" hidden>다시 불러오기</button>
+  </div>
+  <noscript>게임을 열려면 브라우저에서 자바스크립트를 켜 주세요.</noscript>
+  <script>
+    const sidePads = document.getElementById('side-pads');
+    const wideTouch = matchMedia('(orientation: landscape) and (any-pointer: coarse) and (min-width: 680px)');
+    const pads = [...sidePads.querySelectorAll('button')];
+    const heldPointers = new Map();
+    document.getElementById('canvas').addEventListener('contextmenu', event => event.preventDefault());
 
-		<noscript>
-			Your browser does not support JavaScript.
-		</noscript>
+    function releasePad(pad, action) {
+      if (!heldPointers.has(pad)) return;
+      heldPointers.delete(pad);
+      pad.classList.remove('is-down');
+      window.xmasSideTouch(Number(pad.dataset.side), action);
+    }
 
-		<div id="status">
-			<img id="status-splash" class="show-image--true fullsize--true use-filter--true" src="index.png" alt="">
-			<progress id="status-progress"></progress>
-			<div id="status-notice"></div>
-		</div>
+    function cancelSidePads() {
+      pads.forEach(pad => releasePad(pad, 'cancel'));
+    }
 
-		<script src="index.js"></script>
-		<script>
-const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":3368908,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
-const GODOT_THREADS_ENABLED = false;
-const engine = new Engine(GODOT_CONFIG);
+    window.xmasSetSidePads = visible => {
+      if (!visible) cancelSidePads();
+      sidePads.hidden = !visible;
+    };
 
-(function () {
-	const statusOverlay = document.getElementById('status');
-	const statusProgress = document.getElementById('status-progress');
-	const statusNotice = document.getElementById('status-notice');
+    wideTouch.addEventListener('change', cancelSidePads);
+    window.addEventListener('blur', cancelSidePads);
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) cancelSidePads();
+    });
+    for (const pad of pads) {
+      pad.addEventListener('pointerdown', event => {
+        if (sidePads.hidden || !wideTouch.matches || heldPointers.has(pad) || event.button !== 0) return;
+        event.preventDefault();
+        pad.setPointerCapture(event.pointerId);
+        heldPointers.set(pad, event.pointerId);
+        pad.classList.add('is-down');
+        window.xmasSideTouch(Number(pad.dataset.side), 'press');
+      });
+      for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+        pad.addEventListener(type, event => {
+          if (heldPointers.get(pad) === event.pointerId) {
+            releasePad(pad, type === 'pointerup' ? 'release' : 'cancel');
+          }
+        });
+      }
+      pad.addEventListener('contextmenu', event => event.preventDefault());
+    }
+  </script>
+  <script src="index.js"></script>
+  <script>
+    const loadingPanel = document.getElementById('status');
+    const progress = document.getElementById('status-progress');
+    const retry = document.getElementById('status-retry');
+    const message = document.getElementById('status-message');
+    retry.addEventListener('click', () => location.reload());
 
-	let initializing = true;
-	let statusMode = '';
+    function showLoadError(error) {
+      console.error(error);
+      message.textContent = '브라우저에서 게임을 시작하지 못했어요.';
+      progress.hidden = true;
+      retry.hidden = false;
+    }
 
-	function setStatusMode(mode) {
-		if (statusMode === mode || !initializing) {
-			return;
-		}
-		if (mode === 'hidden') {
-			statusOverlay.remove();
-			initializing = false;
-			return;
-		}
-		statusOverlay.style.visibility = 'visible';
-		statusProgress.style.display = mode === 'progress' ? 'block' : 'none';
-		statusNotice.style.display = mode === 'notice' ? 'block' : 'none';
-		statusMode = mode;
-	}
-
-	function setStatusNotice(text) {
-		while (statusNotice.lastChild) {
-			statusNotice.removeChild(statusNotice.lastChild);
-		}
-		const lines = text.split('\n');
-		lines.forEach((line) => {
-			statusNotice.appendChild(document.createTextNode(line));
-			statusNotice.appendChild(document.createElement('br'));
-		});
-	}
-
-	function displayFailureNotice(err) {
-		console.error(err);
-		if (err instanceof Error) {
-			setStatusNotice(err.message);
-		} else if (typeof err === 'string') {
-			setStatusNotice(err);
-		} else {
-			setStatusNotice('An unknown error occurred.');
-		}
-		setStatusMode('notice');
-		initializing = false;
-	}
-
-	const missing = Engine.getMissingFeatures({
-		threads: GODOT_THREADS_ENABLED,
-	});
-
-	if (missing.length !== 0) {
-		if (GODOT_CONFIG['serviceWorker'] && GODOT_CONFIG['ensureCrossOriginIsolationHeaders'] && 'serviceWorker' in navigator) {
-			let serviceWorkerRegistrationPromise;
-			try {
-				serviceWorkerRegistrationPromise = navigator.serviceWorker.getRegistration();
-			} catch (err) {
-				serviceWorkerRegistrationPromise = Promise.reject(new Error('Service worker registration failed.'));
-			}
-			// There's a chance that installing the service worker would fix the issue
-			Promise.race([
-				serviceWorkerRegistrationPromise.then((registration) => {
-					if (registration != null) {
-						return Promise.reject(new Error('Service worker already exists.'));
-					}
-					return registration;
-				}).then(() => engine.installServiceWorker()),
-				// For some reason, `getRegistration()` can stall
-				new Promise((resolve) => {
-					setTimeout(() => resolve(), 2000);
-				}),
-			]).then(() => {
-				// Reload if there was no error.
-				window.location.reload();
-			}).catch((err) => {
-				console.error('Error while registering service worker:', err);
-			});
-		} else {
-			// Display the message as usual
-			const missingMsg = 'Error\nThe following features required to run Godot projects on the Web are missing:\n';
-			displayFailureNotice(missingMsg + missing.join('\n'));
-		}
-	} else {
-		setStatusMode('progress');
-		engine.startGame({
-			'onProgress': function (current, total) {
-				if (current > 0 && total > 0) {
-					statusProgress.value = current;
-					statusProgress.max = total;
-				} else {
-					statusProgress.removeAttribute('value');
-					statusProgress.removeAttribute('max');
-				}
-			},
-		}).then(() => {
-			setStatusMode('hidden');
-		}, displayFailureNotice);
-	}
-}());
-		</script>
-	</body>
+    const config = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":3373308,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
+    try {
+      const missing = Engine.getMissingFeatures({ threads: false });
+      if (missing.length) throw new Error(missing.join(', '));
+      new Engine(config).startGame({
+        onProgress(current, total) {
+          if (total <= 0) return;
+          progress.max = total;
+          progress.value = current;
+        },
+      }).then(() => loadingPanel.remove(), showLoadError);
+    } catch (error) {
+      showLoadError(error);
+    }
+  </script>
+</body>
 </html>
 

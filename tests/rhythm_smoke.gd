@@ -598,6 +598,34 @@ func test_last_delivery(game) -> void:
 	check(game.state == game.Run.COMPLETE and game.result_art.visible and game.track.result_rank >= 0,
 		"Animated results should appear after the last landing is visible")
 
+func test_touch_menu_and_side_pads(game) -> void:
+	check(game.menu.visible and not game.score_button.visible and not game.vibration_button.visible,
+		"The first screen should leave the game toolbar out of the way")
+	game.guide_button.pressed.emit()
+	check(game.guide.visible and not game.menu.visible and game.guide_close.has_focus(),
+		"The touch guide should open with an obvious exit")
+	game.guide_close.pressed.emit()
+	check(game.menu.visible and not game.guide.visible and game.guide_button.has_focus(),
+		"Returning from the guide should restore song selection")
+	game.home_songs["practice"]["card"].pressed.emit()
+	check(game.state == game.Run.BRIEFING and game.briefing_song == "practice" and not game.score_button.visible,
+		"The practice card should start at the song briefing")
+	game.start_button.pressed.emit()
+	game.music.stop()
+	game.elapsed = game.chart.notes[0].start
+	game.side_touch([0, "press"])
+	game.elapsed = game.chart.notes[0].finish
+	game.side_touch([1, "press"])
+	check(game.judge.active.has(0) and game.judge.active.has(1),
+		"Landscape side touches should hold either note independently")
+	game.side_touch([0, "release"])
+	game.side_touch([1, "cancel"])
+	check(game.judge.results[0]["grade"] == "perfect" and game.judge.results[1]["reason"] == "canceled"
+		and game.pad_contacts.is_empty(), "Side release and cancellation should resolve their own contacts")
+	game.pause_game()
+	game.side_touch([0, "press"])
+	check(game.pad_contacts.is_empty(), "Side touches must not be accepted while paused")
+
 func test_play_hierarchy(game) -> void:
 	game.start_round("practice")
 	game.music.stop()
@@ -724,6 +752,7 @@ func test_scene() -> void:
 	await process_frame
 	await process_frame
 	game.score_visible = false
+	test_touch_menu_and_side_pads(game)
 	game.start_round("practice")
 	await process_frame
 	check(game.chart.notes.size() == 4 and game.village.houses.size() == 4,"Playable scene must prepare one house per note")
