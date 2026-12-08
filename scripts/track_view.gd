@@ -12,7 +12,7 @@ const HORIZON := 344.0
 const TOUCH_TOP := 540.0
 const PAD_TOP := 1096.0
 const PAD_GAP := 14.0
-const COUNT_CENTER := 636.0
+const COUNT_CENTER := 977.0
 const SCORE_COUNT_CENTER := 809.0
 const PAD_NAMES := ["왼쪽", "오른쪽"]
 const PAD_COLORS := [Color("#391f44"), Color("#213a59")]
@@ -20,7 +20,7 @@ const LANE_ACCENTS := [Color("#fac0e6"), Color("#afeaff")]
 const HALF_WIDTH := 314.0
 const LOOK_AHEAD := 8.5
 const BOX_EXIT_SPEED := 550.0
-const MIN_BOX_HEIGHT := 43.0
+const BOX_TAIL_LENGTH := 43.0
 const IVORY := Color("#fff4d8")
 const GOLD := Color("#ffd299")
 const LILAC := Color("#c8b6ed")
@@ -174,11 +174,12 @@ func _draw() -> void:
 		draw_track()
 	if count_visible:
 		draw_count_pulse()
-	draw_house_beacon()
+	else:
+		draw_house_beacon()
 	draw_deliveries()
 	draw_combo_hud()
 	draw_song_progress()
-	if not score_mode:
+	if not score_mode and not count_visible:
 		draw_measure()
 	draw_control_hints()
 
@@ -305,6 +306,7 @@ func draw_track() -> void:
 		var edge: Color = LANE_ACCENTS[0] if side < 0.0 else LANE_ACCENTS[1]
 		draw_line(top_edge, bottom_edge, Color(edge, 0.16), 12.0, true)
 		draw_line(top_edge, bottom_edge, Color(edge, 0.54), 2.6, true)
+	draw_line(Vector2(middle, distant), Vector2(middle, HIT), Color(IVORY, 0.48), 2.2, true)
 	for box in departing_boxes.values():
 		draw_departing_box(box)
 	var approaching: Array[Chart.Entry] = []
@@ -319,7 +321,10 @@ func draw_track() -> void:
 			at_line.append(note)
 		elif note.finish >= time - chart.beat_seconds * 0.20:
 			approaching.append(note)
-			draw_span(note, false)
+	for note in approaching:
+		draw_span(note, false)
+	for note in at_line:
+		draw_span(note, true)
 
 	var current_beat := time / chart.beat_seconds
 	var first_tick := maxi(0, ceili(current_beat * 2.0))
@@ -336,11 +341,9 @@ func draw_track() -> void:
 				Color(GOLD, 0.36 + alpha * 1.02) if bar_line else tint, 3.1 if bar_line else 1.5, true)
 		elif y < HIT - 2.0:
 			draw_dashes(y, middle-span, middle+span, tint)
-	draw_line(Vector2(middle, distant), Vector2(middle, HIT), Color(IVORY, 0.48), 2.2, true)
 	for note in approaching:
 		draw_caption(note, false)
 	for note in at_line:
-		draw_span(note, true)
 		draw_caption(note, true)
 
 	var beat_distance := absf(current_beat - roundf(current_beat))
@@ -406,23 +409,20 @@ func departing_bounds(box: Dictionary) -> Vector2:
 func draw_departing_box(box: Dictionary) -> void:
 	var note: Chart.Entry = box["note"]
 	var bounds := departing_bounds(box)
+	if bounds.y - bounds.x < 0.8:
+		return
 	var blend := smoothstep(0.0, 0.12, time - float(box["from"]))
 	var base: Color = NOTE_COLORS[note.lane] if box["missed"] else HELD_FILL
 	var tint := base.lerp(Color("#aeb3d2"), blend * 0.72)
-	var points := corners(bounds.x, bounds.y, -1 if note.lane == 0 else 0, 0 if note.lane == 0 else 1)
+	var points := box_points(note, bounds)
 	draw_colored_polygon(points, Color(tint, lerpf(0.86, 0.32, blend)))
 	points.append(points[0])
 	draw_polyline(points, Color(tint.lightened(0.32), lerpf(0.86, 0.60, blend)), 2.2, true)
-	if bounds.y - bounds.x >= MIN_BOX_HEIGHT:
-		var y := minf((bounds.x + bounds.y) * 0.5, bounds.x + 26.0)
-		var x := size.x * 0.5 + outer_at(y) * (-0.5 if note.lane == 0 else 0.5)
-		draw_note_caption(note, Vector2(x, y), 21, Color(IVORY, 0.74), 13.0)
 
 func draw_span(note: Chart.Entry, emphasized: bool) -> void:
 	var bounds := span_bounds(note)
-	var top := bounds.x
-	var bottom := bounds.y
-	if bottom - top < 0.8:
+	var height := bounds.y - bounds.x
+	if height < 0.8:
 		return
 	var holding := judge.is_holding(note)
 	var waiting := judge.can_resume(note, time)
@@ -438,17 +438,17 @@ func draw_span(note: Chart.Entry, emphasized: bool) -> void:
 		outline = RECOVERY_INK
 	elif emphasized:
 		fill = fill.lightened(0.13)
-	fill.a = 0.97 if emphasized else 0.91
-	var left_edge := -1 if note.lane <= 0 else 0
-	var right_edge := 1 if note.lane != 0 else 0
-	var points := corners(top, bottom, left_edge, right_edge)
+	var visibility := smoothstep(0.8, 6.0, height)
+	fill.a = (0.97 if emphasized else 0.91) * visibility
+	outline.a = visibility
+	var points := box_points(note, bounds)
 	draw_colored_polygon(points, fill)
 	draw_line(points[0], points[3], outline, 3.4 if emphasized else 1.9, true)
 	draw_line(points[1], points[2], outline, 3.4 if emphasized else 1.9, true)
 	if holding or waiting or (note.tick + note.ticks) % 2 == 0:
-		draw_line(points[0], points[1], Color(outline, 0.80), 2.2 if holding or waiting else 1.4, true)
+		draw_line(points[0], points[1], Color(outline, 0.80 * visibility), 2.2 if holding or waiting else 1.4, true)
 	if emphasized or note.tick % 2 == 0:
-		draw_line(points[3], points[2], outline, 5.0 if emphasized else 2.2, true)
+		draw_line(points[3], points[2], outline, 3.6 if emphasized else 2.2, true)
 
 func held_progress(note: Chart.Entry) -> float:
 	var holding := judge.is_holding(note)
@@ -460,26 +460,33 @@ func held_progress(note: Chart.Entry) -> float:
 
 func draw_caption(note: Chart.Entry, emphasized: bool) -> void:
 	var bounds := span_bounds(note)
+	bounds.y = minf(bounds.y, HIT)
 	var height := bounds.y - bounds.x
-	if height < 20.0:
+	if height < 28.0:
 		return
 	var y := (bounds.x + bounds.y) * 0.5
 	var depth := clampf((y-HORIZON) / (HIT-HORIZON), 0.0, 1.0)
+	var lane_width := outer_at(bounds.x)
 	var center := size.x * 0.5
 	if note.lane >= 0:
-		center += outer_at(y) * (-0.5 if note.lane == 0 else 0.5)
+		center += lane_width * (-0.5 if note.lane == 0 else 0.5)
+	var width := lane_width * (2.0 if note.lane < 0 else 1.0) - 17.0
 	var limit := 62 if emphasized else roundi(lerpf(22.0, 52.0, depth))
-	var stacked := height >= 78.0
-	var text_size := clampi(roundi(height * (0.70 if stacked else 0.81)), 17, limit)
-	var beat_width := clampf(text_size * 0.46, 9.0, 27.0)
+	var stacked := height >= 92.0
+	var text_size := mini(limit, floori(minf(height * (0.52 if stacked else 0.64), width * 0.235)))
+	if text_size < 16:
+		return
 	var progress := held_progress(note) if judge.is_holding(note) or judge.can_resume(note, time) else 1.0
 	if stacked:
-		draw_note_caption(note, Vector2(center, y - 14.0), text_size, NOTE_INK)
-		BeatMarks.draw(self, Vector2(center, y + text_size * 0.53), note.ticks, NOTE_INK, beat_width, progress)
+		var beat_width := minf(text_size * 0.46, 26.0)
+		draw_note_caption(note, Vector2(center, bounds.x + height * 0.36), text_size, NOTE_INK, width)
+		BeatMarks.draw(self, Vector2(center, bounds.x + height * 0.76), note.ticks, NOTE_INK, beat_width, progress)
 	else:
-		draw_note_caption(note, Vector2(center, y), text_size, NOTE_INK, beat_width, progress)
+		draw_note_caption(note, Vector2(center, y), text_size, NOTE_INK, width,
+			minf(text_size * 0.42, 23.0), progress)
 
-func draw_note_caption(note: Chart.Entry, where: Vector2, text_size: int, ink: Color, beat_width := 0.0, progress := 1.0) -> void:
+func draw_note_caption(note: Chart.Entry, where: Vector2, text_size: int, ink: Color,
+		max_width := INF, beat_width := 0.0, progress := 1.0) -> void:
 	var rest := note.lane < 0
 	var symbol := String.chr(note_symbol(note.ticks, rest))
 	var glyph_size := roundi(text_size * (1.55 if note.ticks == 8 else 1.20))
@@ -500,9 +507,13 @@ func draw_note_caption(note: Chart.Entry, where: Vector2, text_size: int, ink: C
 	var digits := font.get_string_size(number, HORIZONTAL_ALIGNMENT_LEFT, -1, text_size).x
 	var tail_width := font.get_string_size(suffix, HORIZONTAL_ALIGNMENT_LEFT, -1, suffix_size).x
 	var fraction_width := text_size * 0.69 if half else 0.0
+	var width := glyph_width + gap + digits + fraction_width + tail_width
+	if width > max_width:
+		return
 	var marks_width := BeatMarks.span_width(note.ticks, beat_width)
-	var marks_gap := text_size * 0.42 if beat_width > 0.0 else 0.0
-	var x := where.x - (glyph_width + gap + digits + fraction_width + tail_width + marks_gap + marks_width) * 0.5
+	var marks_gap := text_size * 0.35
+	var with_marks := beat_width > 0.0 and width + marks_width + marks_gap <= max_width
+	var x := where.x - (width + (marks_width + marks_gap if with_marks else 0.0)) * 0.5
 	draw_string(MUSIC_FONT, Vector2(x, where.y + glyph_size * y_shift), symbol, HORIZONTAL_ALIGNMENT_LEFT, -1, glyph_size, ink)
 	if dotted:
 		draw_circle(Vector2(x + glyph_width + gap * 0.26, where.y + text_size * 0.05), maxf(1.4, text_size*0.061), ink, true, -1, true)
@@ -515,7 +526,7 @@ func draw_note_caption(note: Chart.Entry, where: Vector2, text_size: int, ink: C
 		draw_fraction(x, where.y, text_size, ink)
 		x += fraction_width
 	draw_string(font, Vector2(x,baseline), suffix, HORIZONTAL_ALIGNMENT_LEFT, -1, suffix_size, ink)
-	if beat_width > 0.0:
+	if with_marks:
 		var marks_x := x + tail_width + marks_gap + marks_width * 0.5
 		BeatMarks.draw(self, Vector2(marks_x, where.y), note.ticks, ink, beat_width, progress)
 
@@ -567,8 +578,10 @@ func action_for_pad(note: Chart.Entry, resting: bool, primary := -1) -> PadActio
 		return PadAction.IDLE
 	if judge.can_resume(note, time):
 		return PadAction.REJOIN
-	if not judge.awaits_input(note, time):
+	if time + Judge.EPSILON < note.start or not judge.awaits_input(note, time):
 		return PadAction.UPCOMING
+	if time >= note.finish:
+		return PadAction.LATE
 	if primary < 0 or primary == note.lane:
 		return PadAction.READY
 	return PadAction.LATE if note.start < time else PadAction.UPCOMING
@@ -577,7 +590,7 @@ func primary_pad(notes: Array[Chart.Entry]) -> int:
 	var closest := INF
 	var lane := -1
 	for note in notes:
-		if note == null or not judge.awaits_input(note, time) or judge.can_resume(note, time):
+		if note == null or note.start > time + Judge.EPSILON or not judge.awaits_input(note, time) or judge.can_resume(note, time):
 			continue
 		var distance := absf(note.start - time)
 		if distance < closest:
@@ -586,6 +599,10 @@ func primary_pad(notes: Array[Chart.Entry]) -> int:
 	return lane
 
 func draw_control_hints() -> void:
+	if count_visible:
+		for pad in range(PAD_NAMES.size()):
+			draw_pad(pad, null, PadAction.IDLE)
+		return
 	var rest := chart.rest_entry_at(time)
 	var focus: Array[Chart.Entry] = [judge.pad_focus(0, time, score_mode), judge.pad_focus(1, time, score_mode)]
 	var primary := primary_pad(focus) if not score_mode and rest == null else -1
@@ -607,7 +624,8 @@ func draw_pad(pad: int, note: Chart.Entry, action: PadAction) -> void:
 	var style := pad_styles[pad]
 	var base: Color = PAD_COLORS[pad]
 	var notice: Dictionary = notices[pad]
-	var has_notice: bool = notice.get("until", 0.0) > time and not notice.is_empty()
+	var has_notice: bool = not notice.is_empty() and not count_visible and action in [PadAction.IDLE, PadAction.UPCOMING] \
+		and notice.get("until", 0.0) > time
 	style.bg_color = base.lerp(ink, (0.23 if active else 0.0) + (0.14 if down else 0.0))
 	style.border_color = ink if active else Color(accent, 0.56)
 	style.set_border_width_all(4 if active else 2)
@@ -844,15 +862,29 @@ func draw_gift(where: Vector2, width: float, angle: float, tint: Color, ribbon: 
 	draw_set_transform(Vector2.ZERO)
 
 func span_bounds(note: Chart.Entry) -> Vector2:
-	# The chart moves both edges, including after a hold or a judgment ends.
-	var far := minf(LOOK_AHEAD, (note.finish - time) / chart.beat_seconds)
-	var near := maxf(0.0, (note.start - time) / chart.beat_seconds)
-	var bottom := project_y(near)
-	var top := project_y(maxf(0.0, far))
-	if note.lane >= 0:
-		top += maxf(0.0, time - note.finish) * BOX_EXIT_SPEED
-		bottom = maxf(bottom, top + MIN_BOX_HEIGHT)
-	return Vector2(top, bottom)
+	# Adjacent entries share the same projected edge at their common chart time.
+	var top := beat_edge_y(note.finish)
+	var bottom := beat_edge_y(note.start)
+	if note.lane < 0:
+		return Vector2(minf(top, HIT), minf(bottom, HIT))
+	return Vector2(top, minf(bottom, maxf(HIT, top) + BOX_TAIL_LENGTH))
+
+func beat_edge_y(at: float) -> float:
+	var elapsed := time - at
+	if elapsed > 0.0:
+		return HIT + elapsed * BOX_EXIT_SPEED
+	return project_y(minf(LOOK_AHEAD, -elapsed / chart.beat_seconds))
+
+func box_points(note: Chart.Entry, bounds: Vector2) -> PackedVector2Array:
+	# Draw inside the beat edges so the neighboring outlines remain distinct.
+	var inset := minf(3.0, (bounds.y - bounds.x) * 0.16)
+	var points := corners(bounds.x + inset, bounds.y - inset, -1 if note.lane <= 0 else 0,
+		1 if note.lane != 0 else 0)
+	points[0].x += 2.5
+	points[1].x -= 2.5
+	points[2].x -= 2.5
+	points[3].x += 2.5
+	return points
 
 func project_y(depth: float) -> float:
 	return HORIZON + (HIT-HORIZON) / maxf(0.88,1.0 + depth * 0.243)

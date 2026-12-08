@@ -261,7 +261,7 @@ func test_visible_late_input(game) -> void:
 	check(game.track.is_retained(note) and game.judge.awaits_input(note, at),
 		"An unresolved short box must remain playable even after its original end")
 	var bounds: Vector2 = game.track.span_bounds(note)
-	check(bounds.x > game.track.HIT and bounds.y - bounds.x >= game.track.MIN_BOX_HEIGHT,
+	check(bounds.x > game.track.HIT and is_equal_approx(bounds.y - bounds.x, game.track.BOX_TAIL_LENGTH),
 		"The late box must remain readable as it passes below the line")
 	check(bounds.x > incoming.x and bounds.y >= incoming.y, "The box must only move downward as the beat advances")
 	screen_touch(game, 31, game.track.pad_rect(note.lane).get_center(), true)
@@ -272,7 +272,7 @@ func test_visible_late_input(game) -> void:
 	game.elapsed = release_at
 	game.track.time = release_at
 	var held: Vector2 = game.track.span_bounds(note)
-	check(held.y - held.x >= game.track.MIN_BOX_HEIGHT, "A short held box must not collapse before a late release")
+	check(is_equal_approx(held.y - held.x, game.track.BOX_TAIL_LENGTH), "A short held box must not collapse before a late release")
 	check(held.x >= bounds.x and held.y >= bounds.y, "Taking a late note must not move its box back above the line")
 	screen_touch(game, 31, game.track.pad_rect(note.lane).get_center(), false)
 	check(game.judge.results[note.id]["grade"] == "okay", "Recovering a late box should preserve the delivery")
@@ -633,6 +633,11 @@ func test_play_hierarchy(game) -> void:
 	var right: Chart.Entry = game.chart.notes[1]
 	var track: Track = game.track
 	check(track.pad_rect(0).size.y >= 164.0, "The main touch target must have space for a full-size note and its V marks")
+	track.time = note.start - 0.06
+	check(game.judge.awaits_input(note, track.time) and track.action_for_pad(note, false) == Track.PadAction.UPCOMING,
+		"The early input window must not show the press-now cue before the beat")
+	check(track.COUNT_CENTER - 74.0 > track.HIT and track.COUNT_CENTER + 74.0 < track.PAD_TOP,
+		"The countdown should stay clear of the note road and touch pads")
 	game.elapsed = note.start
 	track.time = game.elapsed
 	check(track.action_for_pad(note, false) == Track.PadAction.READY, "A playable note should expose the press action")
@@ -664,6 +669,30 @@ func test_play_hierarchy(game) -> void:
 	track.time = rest.start + rest.duration() * 0.5
 	check(game.chart.rest_entry_at(track.time) == rest and track.action_for_pad(null, true) == Track.PadAction.REST,
 		"The shared rest display must know which rest and its actual duration")
+
+func test_box_spacing(game) -> void:
+	for song in ["practice", "jingle", "carol"]:
+		game.start_round(song)
+		game.music.stop()
+		var track: Track = game.track
+		var entries: Array = game.chart.entries
+		for i in range(1, entries.size()):
+			var previous: Chart.Entry = entries[i - 1]
+			var next: Chart.Entry = entries[i]
+			track.time = next.start - track.LOOK_AHEAD * game.chart.beat_seconds
+			var horizon := track.span_bounds(next)
+			check(is_equal_approx(horizon.x, horizon.y), "An entering box must start at its visible chart edge")
+			for offset in [-8.0, -7.5, -5.3, -3.0, -1.0, -0.2, 0.0, 0.06, 0.42]:
+				track.time = next.start + offset * game.chart.beat_seconds
+				var first := track.span_bounds(previous)
+				var second := track.span_bounds(next)
+				if first.y - first.x < 0.8 or second.y - second.x < 0.8:
+					continue
+				check(first.x >= second.y - 0.001,
+					"Adjacent notes and rests must not overlap in %s at entry %d" % [song, i])
+				var first_box := track.box_points(previous, first)
+				var second_box := track.box_points(next, second)
+				check(first_box[0].y > second_box[3].y, "The colored outlines need a visible boundary")
 
 func test_desktop_score_controls(game) -> void:
 	for pair in [[KEY_A, KEY_S], [KEY_LEFT, KEY_RIGHT], [KEY_CTRL, KEY_SPACE], [KEY_A, KEY_D]]:
@@ -789,6 +818,7 @@ func test_scene() -> void:
 	test_visible_late_input(game)
 	test_early_release_box(game)
 	test_play_hierarchy(game)
+	test_box_spacing(game)
 	test_desktop_score_controls(game)
 	test_last_delivery(game)
 	test_excerpt_scene(game)

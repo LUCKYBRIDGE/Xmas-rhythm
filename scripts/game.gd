@@ -258,7 +258,7 @@ func build_interface() -> void:
 	add_child(score_button)
 
 	count_label = label("", 84, CREAM, true)
-	count_label.position = Vector2(141,572)
+	count_label.position = Vector2(141, Track.COUNT_CENTER - 64.0)
 	count_label.size = Vector2(438,128)
 	count_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	count_label.pivot_offset = count_label.size * 0.5
