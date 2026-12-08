@@ -36,6 +36,11 @@ const PAD_PROMPTS := {
 	PadAction.READY: "지금 누르기", PadAction.HELD: "누르는 중",
 	PadAction.RELEASE: "손 떼기", PadAction.REJOIN: "이어 누르기", PadAction.LATE: "늦어도 가능"
 }
+const TIMING_HINTS := {
+	"early_press": "조금 일찍 눌렀어요", "late_press": "늦게 눌렀어요",
+	"early_release": "일찍 뗐어요", "late_release": "늦게 뗐어요",
+	"short_hold": "짧게 눌렀어요", "long_hold": "오래 눌렀어요", "interrupted_hold": "중간에 뗐어요",
+}
 
 var chart: Chart
 var judge: Judge
@@ -49,6 +54,7 @@ var count_phase := 0.0
 var village_mood := 0.0
 var gameplay := false
 var score_mode := false
+var reduced_effects := false
 var gifts: Array[Dictionary] = []
 var departing_boxes: Dictionary = {}
 var notices: Array[Dictionary] = [{}, {}]
@@ -115,7 +121,7 @@ func show_judgment(result: Dictionary) -> void:
 	var lane: int = result.get("pad", result["lane"])
 	if notices[lane].get("id", -1) <= result["id"]:
 		notices[lane] = {"id": result["id"], "grade": result["grade"], "accuracy": result["accuracy"],
-			"start": time, "until": time + 0.73}
+			"hint": TIMING_HINTS.get(result.get("reason", ""), ""), "start": time, "until": time + 0.73}
 		if Grades.delivered(result["grade"]):
 			release_timers[lane] = 0.24
 
@@ -160,7 +166,7 @@ func advance_gifts() -> Array[Dictionary]:
 
 func _draw() -> void:
 	draw_snow()
-	if result_rank >= 0:
+	if result_rank >= 0 and not reduced_effects:
 		draw_result_fireworks()
 	if not gameplay or chart == null:
 		return
@@ -171,6 +177,7 @@ func _draw() -> void:
 	draw_house_beacon()
 	draw_deliveries()
 	draw_combo_hud()
+	draw_song_progress()
 	if not score_mode:
 		draw_measure()
 	draw_control_hints()
@@ -180,19 +187,22 @@ func draw_snow() -> void:
 	var warm := maxf(village_mood, 0.0)
 	for point in snow:
 		var depth := point.z
-		var y := fposmod(point.y * size.y + ambient * (15.0 + depth * 72.0), size.y)
+		var speed := (0.28 if reduced_effects else 1.0) * (15.0 + depth * 72.0)
+		var y := fposmod(point.y * size.y + ambient * speed, size.y)
 		var wind := sin(ambient * 0.52 + point.w)
 		var x := fposmod(point.x * size.x + wind * (8.0 + 15.0 * depth + cold * 42.0), size.x)
 		var tint := Color(0.89, 0.93, 1.0, 0.13 + depth * 0.38)
 		var where := Vector2(x, y)
 		var edge := absf(point.x - 0.5) > 0.32
-		if edge and cold > 0.13:
+		if not reduced_effects and edge and cold > 0.13:
 			var tail := Vector2(16.0, -8.0) * cold * depth
 			draw_line(where, where + tail, Color("#9fb1cf", cold * depth * 0.46), 1.4, true)
-		elif edge and warm > 0.13 and depth > 0.67:
+		elif not reduced_effects and edge and warm > 0.13 and depth > 0.67:
 			var twinkle := 0.5 + 0.5 * sin(ambient * 2.8 + point.w)
 			draw_sparkle(where, (3.1 + twinkle * 4.1) * warm, Color(GOLD, warm * (0.32 + twinkle * 0.44)))
 		draw_circle(where, 0.55 + 1.8 * depth, tint, true, -1.0, true)
+	if reduced_effects:
+		return
 	for i in range(11):
 		var age := fposmod(ambient * 0.62 + i * 0.138, 1.0)
 		var side := -1.0 if i % 2 == 0 else 1.0
@@ -231,8 +241,19 @@ func draw_combo_hud() -> void:
 	var title := "콤보  +%d%%" % bonus if bonus > 0 else "콤보"
 	centered(font, streak.get_center() + Vector2(0, -13.0), title, 18, ink)
 	centered(font, streak.get_center() + Vector2(0, 27.0), str(combo),
-		41 + roundi(combo_flash * 4.0), IVORY.lerp(ink, combo_flash))
+		41 if reduced_effects else 41 + roundi(combo_flash * 4.0), IVORY.lerp(ink, combo_flash))
 	draw_fever_gauge()
+
+func draw_song_progress() -> void:
+	var start := Vector2(23.0, 186.0)
+	var width := size.x - 46.0
+	var fraction := clampf(time / chart.duration_seconds, 0.0, 1.0)
+	draw_line(start, start + Vector2(width, 0.0), Color(LILAC, 0.29), 4.0, true)
+	if fraction > 0.0:
+		draw_line(start, start + Vector2(width * fraction, 0.0), Color("#c9defb"), 4.0, true)
+	for part in range(1, 4):
+		var point := start + Vector2(width * part * 0.25, 0.0)
+		draw_line(point - Vector2(0, 2.0), point + Vector2(0, 2.0), Color(NIGHT, 0.82), 1.6)
 
 func draw_fever_gauge() -> void:
 	var fever := song_progress.fever_active(time)
@@ -617,7 +638,7 @@ func draw_pad(pad: int, note: Chart.Entry, action: PadAction) -> void:
 		var progress := held_progress(note) if holding or action == PadAction.REJOIN else 1.0
 		BeatMarks.draw(self, Vector2(x, plate.position.y + 129.0), note.ticks, IVORY if action == PadAction.RELEASE else ink, 34.0, progress)
 		if action == PadAction.REJOIN:
-			var hold: Dictionary = judge.interrupted[pad]
+			var hold: Dictionary = judge.interrupted[note.lane]
 			var fraction := clampf(inverse_lerp(hold["lifted_at"], hold["resume_by"], time), 0.0, 1.0)
 			var width := (plate.size.x - 46.0) * (1.0 - fraction)
 			var center := Vector2(x, plate.end.y - 13.0)
@@ -650,16 +671,21 @@ func draw_judgment(rect: Rect2, notice: Dictionary, compact := false) -> void:
 	var rank: int = feedback["rank"]
 	var tint: Color = feedback["accent"]
 	var fade := clampf((notice["until"] - time) / 0.19, 0.0, 1.0)
-	var pop := 1.0 - smoothstep(0.0, 0.19, time - float(notice["start"]))
+	var pop := 0.0 if reduced_effects else 1.0 - smoothstep(0.0, 0.19, time - float(notice["start"]))
 	var font_size := 18 if compact else 34 + maxi(rank, 0) + roundi(pop * (2.0 + maxi(rank, 0)))
 	var baseline := Vector2(rect.get_center().x, rect.position.y + (163.0 if compact else 106.0))
 	tint.a = fade
 	var caption: String = feedback["label"]
-	if rank >= 0:
+	var hint: String = notice["hint"]
+	if compact and not hint.is_empty():
+		caption += " · " + hint
+	elif rank >= 0:
 		caption += " %.1f%%" % notice["accuracy"]
 	centered(font, baseline + Vector2(1.0, 2.0), caption, font_size, Color(0.08, 0.06, 0.16, 0.77 * fade))
 	centered(font, baseline, caption, font_size, tint)
-	if rank >= 3 and not compact:
+	if not compact and not hint.is_empty():
+		centered(font, baseline + Vector2(0.0, 37.0), hint, 21, Color(IVORY, fade))
+	if rank >= 3 and not compact and not reduced_effects:
 		for side in [-1.0, 1.0]:
 			draw_sparkle(baseline + Vector2(side * 131.0, -13.0), 5.0 + rank * pop, tint)
 
@@ -688,7 +714,7 @@ func draw_falling_gift(gift: Dictionary, target: Vector2, fraction: float, feedb
 		accent = Color("#fff1a6")
 		wrapping = Color("#dfa83f")
 	var drift := (1.0 if gift["lane"] == 1 else -1.0) * lerpf(81.0, 48.0, rank / 4.0)
-	if fraction < 0.27:
+	if fraction < 0.27 and not reduced_effects:
 		var launch := fraction / 0.27
 		draw_arc(origin, 8.0 + launch * 18.0, 0.0, TAU, 22, Color(accent, (1.0 - launch) * 0.75), 2.4, true)
 		for i in range(4):
@@ -696,7 +722,7 @@ func draw_falling_gift(gift: Dictionary, target: Vector2, fraction: float, feedb
 				6.0 * (1.0 - launch), Color(accent, 1.0 - launch))
 	if rank > 0 and fraction > 0.53:
 		draw_arc(target, 8.0 + rank * 1.8, 0.0, TAU, 18, Color(accent, 0.28 + rank * 0.055), 2.5, true)
-	for i in range(7, 0, -1):
+	for i in range(2 if reduced_effects else 7, 0, -1):
 		var past := fraction - i * 0.034
 		if past < 0.0:
 			continue
@@ -747,11 +773,11 @@ func draw_landing(gift: Dictionary, target: Vector2, age: float, feedback: Dicti
 			if ring_age >= 0.0:
 				draw_arc(target, 7.0 + ring_age * (35.0 + rank * 6.0), 0.0, TAU, 24,
 					Color(accent, fade * (0.76 - ring * 0.16)), 1.6 + rank * 0.25, true)
-		if rank >= 3 and target.y > HIT + 30.0:
+		if rank >= 3 and target.y > HIT + 30.0 and not reduced_effects:
 			var offset := Vector2(-1.0 if gift["lane"] == 0 else 1.0, -0.28) * 41.0
 			draw_firework(target + offset, age, float(feedback["settle"]), accent, 49.0 + rank * 7.0,
 				9 + rank + (4 if fever else 0))
-	for i in range(4 + rank * 2):
+	for i in range(2 if reduced_effects else 4 + rank * 2):
 		var angle := i * 2.399
 		var distance := 5.0 + age * (38.0 + rank * 10.0)
 		var bit := target + Vector2(cos(angle) * distance, sin(angle) * distance * 0.56 - age * 23.0)

@@ -40,6 +40,7 @@ var track: Track
 var score: Score
 var score_visible := false
 var score_layout := 0.0
+var reduced_effects := false
 var song_progress: Progress
 var sky: TextureRect
 var sky_material: ShaderMaterial
@@ -78,6 +79,8 @@ var briefing_panel: PanelContainer
 var briefing_title: Label
 var briefing_record: Label
 var briefing_view: Briefing
+var mode_buttons: Array[Button] = []
+var mode_hint: Label
 var briefing_song := "jingle"
 var start_button: Button
 var briefing_map_button: Button
@@ -90,12 +93,17 @@ var intermission_title: Label
 var intermission_body: Label
 var intermission_grades: Label
 var intermission_record: Label
+var result_metrics: HBoxContainer
+var metric_values: Array[Label] = []
+var timing_review: Label
+var practice_hint: Label
 var next_button: Button
 var resume_button: Button
 var replay_button: Button
 var section_button: Button
 var result_map_button: Button
 var vibration_test_button: Button
+var effects_button: Button
 var menu_button: Button
 var overlay: ColorRect
 var title_label: Label
@@ -190,6 +198,8 @@ func _ready() -> void:
 	if settings.load(SETTINGS_PATH) == OK:
 		vibration_enabled = settings.get_value("accessibility", "vibration", true)
 		score_visible = settings.get_value("accessibility", "score", false)
+		reduced_effects = settings.get_value("accessibility", "reduced_effects", false)
+	track.reduced_effects = reduced_effects
 	if OS.has_feature("web") and str(JavaScriptBridge.eval("typeof navigator.vibrate")) == "function":
 		web_navigator = JavaScriptBridge.get_interface("navigator")
 	build_interface()
@@ -276,6 +286,25 @@ func build_interface() -> void:
 	briefing_box.add_child(briefing_record)
 	briefing_view = Briefing.new()
 	briefing_box.add_child(briefing_view)
+	var modes := HBoxContainer.new()
+	modes.add_theme_constant_override("separation", 12)
+	briefing_box.add_child(modes)
+	for caption in ["음표 레인", "악보 모드"]:
+		var mode := button(caption, false)
+		mode.toggle_mode = true
+		mode.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		mode.add_theme_color_override("font_pressed_color", INDIGO)
+		mode.add_theme_color_override("font_hover_pressed_color", INDIGO)
+		var selected := panel_style(GOLD, CREAM, 16)
+		mode.add_theme_stylebox_override("pressed", selected)
+		mode.add_theme_stylebox_override("hover_pressed", selected)
+		var use_score := not mode_buttons.is_empty()
+		mode.pressed.connect(set_score_mode.bind(use_score))
+		modes.add_child(mode)
+		mode_buttons.append(mode)
+	mode_hint = label("", 22, MUTED, true)
+	briefing_box.add_child(mode_hint)
+	update_mode_controls()
 	start_button = button("연주 시작", true)
 	start_button.pressed.connect(func(): start_round(briefing_song))
 	briefing_box.add_child(start_button)
@@ -294,19 +323,42 @@ func build_interface() -> void:
 
 	intermission = panel(498, 515)
 	var dialog := panel_body(intermission)
-	dialog.add_theme_constant_override("separation", 14)
+	dialog.add_theme_constant_override("separation", 12)
 	intermission_title = label("",41,CREAM,true)
 	dialog.add_child(intermission_title)
 	intermission_body = label("",24,MUTED,true)
 	intermission_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	dialog.add_child(intermission_body)
-	intermission_record = label("", 20, GOLD, true)
+	result_metrics = HBoxContainer.new()
+	result_metrics.add_theme_constant_override("separation", 8)
+	dialog.add_child(result_metrics)
+	for caption in ["정확도", "배달", "최대 콤보", "점수"]:
+		var tile := PanelContainer.new()
+		tile.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		tile.add_theme_stylebox_override("panel", panel_style(Color("#27284a"), Color("#5b5380"), 12))
+		result_metrics.add_child(tile)
+		var values := VBoxContainer.new()
+		values.add_theme_constant_override("separation", 0)
+		tile.add_child(values)
+		values.add_child(label(caption, 19, MUTED, true))
+		var value := label("", 29, CREAM, true)
+		values.add_child(value)
+		metric_values.append(value)
+	result_metrics.hide()
+	intermission_record = label("", 22, GOLD, true)
 	intermission_record.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	intermission_record.hide()
 	dialog.add_child(intermission_record)
-	intermission_grades = label("", 20, GOLD, true)
+	intermission_grades = label("", 23, GOLD, true)
 	intermission_grades.hide()
 	dialog.add_child(intermission_grades)
+	timing_review = label("", 24, CREAM, true)
+	dialog.add_child(timing_review)
+	timing_review.hide()
+	practice_hint = label("", 23, MUTED, true)
+	practice_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	dialog.add_child(practice_hint)
+	practice_hint.hide()
 	resume_button = button("이어 연주",true)
 	resume_button.pressed.connect(resume_game)
 	dialog.add_child(resume_button)
@@ -326,6 +378,13 @@ func build_interface() -> void:
 	replay_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	replay_button.pressed.connect(retry_song)
 	actions.add_child(replay_button)
+	effects_button = button("효과 줄이기", false)
+	effects_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	effects_button.add_theme_font_size_override("font_size", 23)
+	effects_button.text = "효과 줄이기 켬" if reduced_effects else "효과 줄이기"
+	effects_button.pressed.connect(toggle_effects)
+	effects_button.hide()
+	actions.add_child(effects_button)
 	var exit_actions := HBoxContainer.new()
 	exit_actions.add_theme_constant_override("separation", 12)
 	dialog.add_child(exit_actions)
@@ -385,7 +444,7 @@ func show_briefing(which: String) -> void:
 	briefing_record.text = "" if best.is_empty() else record_line(best)
 	briefing_view.configure(song)
 	map_panel.hide()
-	briefing_panel.position.y = 304.0
+	briefing_panel.position.y = 276.0
 	briefing_panel.reset_size()
 	briefing_panel.size.x = 626.0
 	briefing_panel.show()
@@ -513,8 +572,6 @@ func pause_game() -> void:
 	menu.hide()
 	overlay.color.a = 0.52
 	overlay.show()
-	intermission.position.y = 498.0
-	intermission.size.y = 515.0
 	intermission.show()
 	pause_button.hide()
 	count_label.hide()
@@ -523,13 +580,18 @@ func pause_game() -> void:
 	intermission_body.text = "한 마디를 세고 멈춘 구간부터 이어가요."
 	intermission_record.hide()
 	intermission_grades.hide()
+	result_metrics.hide()
+	timing_review.hide()
+	practice_hint.hide()
 	result_map_button.hide()
 	vibration_test_button.show()
+	effects_button.show()
 	resume_button.show()
 	next_button.hide()
 	section_button.hide()
 	replay_button.text = "곡 처음부터" if active_section.is_empty() else "구간 처음부터"
 	replay_button.show()
+	fit_intermission(498.0)
 	resume_button.grab_focus()
 
 func restart_point(at: float) -> float:
@@ -597,8 +659,6 @@ func complete_round() -> void:
 	track.gameplay = false
 	overlay.color.a = 0.14
 	overlay.show()
-	intermission.position.y = 568.0
-	intermission.size.y = 605.0
 	intermission.show()
 	var accuracy := judge.song_accuracy()
 	var measure_scores := Review.measure_accuracy(chart, judge.results)
@@ -627,16 +687,26 @@ func complete_round() -> void:
 	intermission_record.visible = not intermission_record.text.is_empty()
 	result_map_button.show()
 	vibration_test_button.hide()
-	intermission_body.text = "%s · 정확도 %.1f%%\n%d / %d집 배달   %d점   최대 %d 콤보\n%s" % [
-		summary["label"], accuracy, delivered, chart.notes.size(), song_progress.score,
-		song_progress.best_combo, hint_for_next_round()]
+	effects_button.hide()
+	intermission_body.text = "%s · %s" % [summary["label"], chart.title]
+	var values := ["%.1f%%" % accuracy, "%d/%d집" % [delivered, chart.notes.size()],
+		str(song_progress.best_combo), str(song_progress.score)]
+	for i in range(metric_values.size()):
+		metric_values[i].text = values[i]
+	result_metrics.show()
+	var timing := Review.timing_counts(chart, judge.results)
+	timing_review.text = "누르기  빠름 %d · 정확 %d · 늦음 %d\n떼기  빠름 %d · 정확 %d · 늦음 %d" % (timing["start"] + timing["end"])
+	timing_review.visible = timing["start"] != [0, 0, 0] or timing["end"] != [0, 0, 0]
+	practice_hint.text = hint_for_next_round({} if is_excerpt else section_offer)
+	practice_hint.show()
 	result_art.show()
 	var tint := Color.WHITE.lerp(Color("#a3abc4"), maxf(0.0, (2.0 - track.result_rank) * 0.36))
 	result_art.modulate = Color(tint, 0.0)
-	result_art.scale = Vector2.ONE * 1.06
+	result_art.scale = Vector2.ONE if reduced_effects else Vector2.ONE * 1.06
 	var reveal := create_tween().set_parallel(true)
 	reveal.tween_property(result_art, "modulate:a", 1.0, 0.34)
-	reveal.tween_property(result_art, "scale", Vector2.ONE, 0.85).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	if not reduced_effects:
+		reveal.tween_property(result_art, "scale", Vector2.ONE, 0.85).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	if track.result_rank >= 1:
 		play_effect(summary["sound"], -7.0)
 	intermission_grades.text = grade_summary()
@@ -647,12 +717,22 @@ func complete_round() -> void:
 	section_button.text = ("구간 다시 연습" if is_excerpt else section_name(section_offer) + " 연습") if section_button.visible else ""
 	replay_button.text = "곡 처음부터" if is_excerpt else "곡 다시 연주"
 	replay_button.show()
+	fit_intermission(525.0)
 	if next_button.visible:
 		next_button.grab_focus()
 	elif section_button.visible:
 		section_button.grab_focus()
 	else:
 		replay_button.grab_focus()
+
+func fit_intermission(top: float) -> void:
+	var layout_state := state
+	await get_tree().process_frame
+	if state != layout_state or not intermission.visible:
+		return
+	# Keep the width stable as wrapped labels recompute their minimum height.
+	intermission.size = Vector2(626.0, 0.0)
+	intermission.position.y = maxf(28.0, minf(top, VIEW.y - intermission.size.y - 28.0))
 
 func record_full_round(accuracy: float, measure_scores: Dictionary) -> String:
 	var report := records.record(round_id, {"accuracy": accuracy, "score": song_progress.score,
@@ -707,19 +787,22 @@ func grade_summary() -> String:
 	return "   ".join(items.slice(0, 3)) + "\n" + "   ".join(items.slice(3))
 
 func update_tally() -> void:
-	delivery_tally.text = "배달 %d" % delivered
+	delivery_tally.text = "배달 %d/%d" % [delivered, chart.notes.size()]
 	if not active_section.is_empty():
 		delivery_tally.text = section_name(active_section) + " 연습 · " + delivery_tally.text
 
-func hint_for_next_round() -> String:
-	var issue := Review.main_issue(chart, judge.results)
+func hint_for_next_round(section: Dictionary = {}) -> String:
+	var issue := Review.main_issue(chart, judge.results, section)
 	if issue.is_empty():
-		return "음표의 길이를 잘 맞췄어요."
-	var name := Track.note_name(chart.entries[issue["id"]].ticks, false)
+		return "음표의 길이를 잘 맞췄어요." if judge.song_accuracy() >= 95.0 else "V 표시로 음표 길이를 맞춰봐요."
+	var note: Chart.Entry = chart.entries[issue["id"]]
+	var bar := chart.first_measure + floori(note.tick / float(chart.beats_per_measure * 2)) + 1
+	var name := "%d마디 %s" % [bar, Track.note_name(note.ticks, false)]
 	match issue["reason"]:
 		"early_release","short_hold","interrupted_hold": return "%s는 V가 모두 찰 때 떼어봐요." % name
 		"late_release","long_hold": return "%s는 V가 다 차는 순간 떼어봐요." % name
-		"no_input","early_press","late_press": return "%s의 앞끝이 금색 선에 닿을 때 눌러봐요." % name
+		"no_input","early_press","late_press":
+			return "재생선이 %s에 닿을 때 눌러봐요." % name if score_visible else "%s의 앞끝이 금색 선에 닿을 때 눌러봐요." % name
 	return "음표의 길이를 잘 맞췄어요."
 
 func _process(delta: float) -> void:
@@ -783,7 +866,8 @@ func show_count(count: int, beat: float) -> void:
 	count_label.text = str(count) if count > 0 else ""
 	track.count_visible = count > 0
 	track.count_phase = fposmod(beat, 1.0)
-	count_label.scale = Vector2.ONE * (1.0 + 0.15 * (1.0 - smoothstep(0.02, 0.44, track.count_phase)))
+	var pulse := 0.0 if reduced_effects else 0.15 * (1.0 - smoothstep(0.02, 0.44, track.count_phase))
+	count_label.scale = Vector2.ONE * (1.0 + pulse)
 
 func update_atmosphere(delta: float) -> void:
 	var target := song_progress.village_mood if state in [Run.PLAYING, Run.COUNT_IN, Run.COMPLETE] else 0.0
@@ -879,13 +963,31 @@ func toggle_vibration() -> void:
 	settings.save(SETTINGS_PATH)
 
 func toggle_score() -> void:
-	score_visible = not score_visible
-	score_button.text = "악보 켬" if score_visible else "악보"
+	set_score_mode(not score_visible)
+
+func set_score_mode(use_score: bool) -> void:
+	score_visible = use_score
+	update_mode_controls()
 	if state in [Run.PLAYING, Run.COUNT_IN]:
 		update_score_layout()
 	var settings := ConfigFile.new()
 	settings.load(SETTINGS_PATH)
 	settings.set_value("accessibility", "score", score_visible)
+	settings.save(SETTINGS_PATH)
+
+func update_mode_controls() -> void:
+	score_button.text = "악보 켬" if score_visible else "악보"
+	mode_buttons[0].set_pressed_no_signal(not score_visible)
+	mode_buttons[1].set_pressed_no_signal(score_visible)
+	mode_hint.text = "편한 쪽 버튼으로 음표 길이만큼 눌러요." if score_visible else "음표가 내려오는 쪽 버튼을 눌러요."
+
+func toggle_effects() -> void:
+	reduced_effects = not reduced_effects
+	track.reduced_effects = reduced_effects
+	effects_button.text = "효과 줄이기 켬" if reduced_effects else "효과 줄이기"
+	var settings := ConfigFile.new()
+	settings.load(SETTINGS_PATH)
+	settings.set_value("accessibility", "reduced_effects", reduced_effects)
 	settings.save(SETTINGS_PATH)
 
 func update_score_layout() -> void:

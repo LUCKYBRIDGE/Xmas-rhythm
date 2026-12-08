@@ -1,6 +1,7 @@
 extends RefCounted
 
 const Chart = preload("res://scripts/rhythm_chart.gd")
+const Judge = preload("res://scripts/rhythm_judge.gd")
 const EPSILON := 0.000001
 
 static func suggested_section(chart: Chart, results: Dictionary) -> Dictionary:
@@ -50,10 +51,28 @@ static func section_for_bar(chart: Chart, bar: int) -> Dictionary:
 		until += 1
 	return {"from": from, "until": until}
 
-static func main_issue(chart: Chart, results: Dictionary) -> Dictionary:
+static func timing_counts(chart: Chart, results: Dictionary) -> Dictionary:
+	var counts := {"start": [0, 0, 0], "end": [0, 0, 0]}
+	for note in chart.notes:
+		var outcome: Dictionary = results.get(note.id, {})
+		var errors: Dictionary = outcome.get("errors", {})
+		for point in counts:
+			if errors.has(point):
+				var error: float = errors[point]
+				var aligned := Judge.timing_accuracy(note, absf(error)) >= 95.0
+				counts[point][1 if aligned else (0 if error < 0.0 else 2)] += 1
+		# An expired hold still shows that the release was late.
+		if not errors.has("end") and outcome.get("reason") == "late_release":
+			counts["end"][2] += 1
+	return counts
+
+static func main_issue(chart: Chart, results: Dictionary, section: Dictionary = {}) -> Dictionary:
 	var weight: Dictionary = {}
 	var hardest: Dictionary = {}
 	for note in chart.notes:
+		var bar := note.tick / float(chart.beats_per_measure * 2)
+		if not section.is_empty() and (bar < int(section["from"]) or bar >= int(section["until"])):
+			continue
 		if not results.has(note.id):
 			continue
 		var outcome: Dictionary = results[note.id]

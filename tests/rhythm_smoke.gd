@@ -33,6 +33,7 @@ func run() -> void:
 	test_fever()
 	test_beat_marks_and_lighting()
 	test_review_sections()
+	test_timing_review()
 	test_local_records()
 	test_measure_records()
 	test_rest_and_rewind()
@@ -104,6 +105,19 @@ func test_local_records() -> void:
 		and report["best"] == {"accuracy":91.2, "score":1500, "delivered":13, "combo":9},
 		"Each record should keep its own best and the comparison should use the most recent run")
 	DirAccess.remove_absolute(path)
+
+func test_timing_review() -> void:
+	var song := fixture()
+	var results := {
+		0: {"reason": "early_press", "accuracy": 85.0, "errors": {"start": -0.10, "end": 0.015}, "id": 0},
+		1: {"reason": "late_release", "accuracy": 59.0, "errors": {"start": 0.01}, "id": 1},
+		2: {"reason": "no_input", "accuracy": 0.0, "errors": {}, "id": 2},
+		4: {"reason": "early_release", "accuracy": 66.0, "errors": {"start": 0.11, "end": -0.12}, "id": 4}
+	}
+	check(Review.timing_counts(song, results) == {"start": [1, 1, 1], "end": [1, 1, 1]},
+		"Timing review must separate press and release windows, count a late timeout and exclude untouched notes")
+	check(Review.main_issue(song, results, {"from": 0, "until": 1})["id"] == 0,
+		"The recommended practice instruction must describe an actual note in its own section")
 
 func test_measure_records() -> void:
 	var song: Chart = Chart.load_data({"bpm":120,"intro_beats":4,"title":"map","audio":"",
@@ -666,6 +680,9 @@ func test_excerpt_scene(game) -> void:
 	var best: Dictionary = game.records.best_for("carol").duplicate()
 	check(game.section_button.visible and game.section_button.text == "4–5마디 연습" and not best.is_empty(),
 		"The full result must expose its weaker bars and record the completed song")
+	check(game.result_metrics.visible and game.metric_values[0].text.ends_with("%")
+		and game.practice_hint.text.begins_with("4마디") and not game.effects_button.visible,
+		"The result should prioritize current metrics and advice within the suggested measures")
 	game.section_button.pressed.emit()
 	check(game.state == game.Run.COUNT_IN and not game.music.playing and game.chart.first_measure == 3
 		and game.count_label.text == "4", "A suggested section starts with a fresh count and its original bar number")

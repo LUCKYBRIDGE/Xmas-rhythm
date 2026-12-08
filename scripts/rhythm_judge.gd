@@ -191,7 +191,7 @@ func finish_hold(note: Chart.Entry, hold: Dictionary, time: float) -> void:
 	finish(note, grade, reason, effect_at, accuracy,
 		{"start": start_error, "end": end_error, "hold": held_error, "gap": gap}, hold["pad"])
 
-func timing_accuracy(note: Chart.Entry, error: float) -> float:
+static func timing_accuracy(note: Chart.Entry, error: float) -> float:
 	var dead_zone := minf(0.037, note.delivery_window * 0.38)
 	var scale := clampf(note.duration() * 0.75, 0.27, 0.49)
 	# Round down to tenths so the displayed score and the threshold always agree.
