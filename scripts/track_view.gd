@@ -34,7 +34,7 @@ const MUSIC_FONT = preload("res://assets/fonts/music.ttf")
 enum PadAction { IDLE, UPCOMING, READY, HELD, RELEASE, REJOIN, REST, LATE }
 const PAD_PROMPTS := {
 	PadAction.READY: "지금 누르기", PadAction.HELD: "누르는 중",
-	PadAction.RELEASE: "손 떼기", PadAction.REJOIN: "이어 누르기", PadAction.LATE: "늦어도 가능"
+	PadAction.RELEASE: "손 떼기", PadAction.REJOIN: "이어 누르기", PadAction.LATE: "지금 눌러도 돼요"
 }
 const TIMING_HINTS := {
 	"early_press": "조금 일찍 눌렀어요", "late_press": "늦게 눌렀어요",

@@ -124,6 +124,8 @@ func test_measure_records() -> void:
 		"spans":[[6,60],[4,62],[6,64],[8,67]]})
 	check(Review.section_for_bar(song, 1) == {"from":0,"until":2},
 		"Selecting a bar crossed by a held note must include the whole note")
+	check(Review.section_for_range(song, 2, 1) == {"from":0,"until":3},
+		"A reversed range must preserve the entire held note across its boundary")
 	var excerpt: Chart = song.excerpt(2, 3)
 	var accuracy := Review.measure_accuracy(excerpt, {0:{"accuracy":95.0}})
 	check(accuracy == {2:95.0}, "Practice results must use original song bar numbers")
@@ -607,6 +609,14 @@ func test_touch_menu_and_side_pads(game) -> void:
 	game.guide_close.pressed.emit()
 	check(game.menu.visible and not game.guide.visible and game.guide_button.has_focus(),
 		"Returning from the guide should restore song selection")
+	game.home_tabs[1].pressed.emit()
+	game.home_songs["jingle"]["card"].pressed.emit()
+	check(game.map_panel.visible and game.map_song == "jingle" and not game.menu.visible,
+		"The home practice tab should open the selected song's measures directly")
+	game.close_route_map()
+	check(game.menu.visible and game.home_practice and game.home_tabs[1].button_pressed,
+		"Returning from practice should keep the selected tab")
+	game.home_tabs[0].pressed.emit()
 	game.home_songs["practice"]["card"].pressed.emit()
 	check(game.state == game.Run.BRIEFING and game.briefing_song == "practice" and not game.score_button.visible,
 		"The practice card should start at the song briefing")
@@ -735,7 +745,7 @@ func test_excerpt_scene(game) -> void:
 	game.song_progress.update(game.judge.results)
 	game.complete_round()
 	var best: Dictionary = game.records.best_for("carol").duplicate()
-	check(game.section_button.visible and game.section_button.text == "4–5마디 연습" and not best.is_empty(),
+	check(game.section_button.visible and game.section_button.text == "4~5마디 연습" and not best.is_empty(),
 		"The full result must expose its weaker bars and record the completed song")
 	check(game.result_metrics.visible and game.metric_values[0].text.ends_with("%")
 		and game.practice_hint.text.begins_with("4마디") and not game.effects_button.visible,
@@ -757,6 +767,22 @@ func test_excerpt_scene(game) -> void:
 	game.briefing_map_button.pressed.emit()
 	check(game.map_panel.visible and not game.briefing_panel.visible
 		and game.route_view.grid.get_child_count() == 17, "The briefing should open the song's whole route")
+	game.route_view.grid.get_child(10).pressed.emit()
+	game.route_view.grid.get_child(7).pressed.emit()
+	check(game.map_start.text == "8~11마디 연습" and game.route_view.grid.get_child(8).button_pressed,
+		"Selecting endpoints in reverse should highlight all measures in the playable range")
+	game.map_start.pressed.emit()
+	check(game.state == game.Run.COUNT_IN and game.chart.first_measure == 7
+		and game.chart.measure_count() == 4, "The selected range should play through all four requested measures")
+	for note in game.chart.notes:
+		game.judge.results[note.id] = {"accuracy":100.0,"grade":"perfect","reason":"aligned","id":note.id}
+	game.complete_round()
+	var saved: Dictionary = game.records.measure_bests("carol")
+	check(saved.has(7) and saved.has(8) and saved.has(9) and saved.has(10)
+		and game.records.best_for("carol") == best, "Range practice must update each original measure's record")
+	game.result_map_button.pressed.emit()
+	check(game.route_view.selection == {"from":7,"until":11} and game.route_view.grid.get_child(9).button_pressed,
+		"The completed range should be visible when reopening the grid")
 	game.route_view.grid.get_child(7).pressed.emit()
 	check(game.map_start.text == "8마디 연습", "The selected window should advertise its exact measure")
 	game.map_start.pressed.emit()

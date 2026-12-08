@@ -80,6 +80,9 @@ var web_window: JavaScriptObject
 var web_touch_callback: JavaScriptObject
 var menu: PanelContainer
 var home_songs: Dictionary = {}
+var home_tabs: Array[Button] = []
+var home_hint: Label
+var home_practice := false
 var guide: PanelContainer
 var guide_button: Button
 var guide_close: Button
@@ -245,11 +248,11 @@ func build_interface() -> void:
 	vibration_button.focus_mode = Control.FOCUS_NONE
 	vibration_button.add_theme_font_size_override("font_size", 23)
 	vibration_button.disabled = OS.has_feature("web") and web_navigator == null
-	vibration_button.text = "진동 불가" if vibration_button.disabled else ("진동 켬" if vibration_enabled else "진동 끔")
+	vibration_button.text = "진동 미지원" if vibration_button.disabled else ("진동 켬" if vibration_enabled else "진동 끔")
 	vibration_button.pressed.connect(toggle_vibration)
 	add_child(vibration_button)
 
-	score_button = button("악보 켬" if score_visible else "악보", false)
+	score_button = button("", false)
 	score_button.position = Vector2(342, 3)
 	score_button.size = Vector2(112, TOUCH_BUTTON_HEIGHT)
 	score_button.focus_mode = Control.FOCUS_NONE
@@ -286,18 +289,9 @@ func build_interface() -> void:
 	var modes := HBoxContainer.new()
 	modes.add_theme_constant_override("separation", 12)
 	briefing_box.add_child(modes)
-	for caption in ["음표 레인", "악보 모드"]:
-		var mode := button(caption, false)
-		mode.custom_minimum_size.y = 91.0
-		mode.toggle_mode = true
-		mode.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		mode.add_theme_color_override("font_pressed_color", INDIGO)
-		mode.add_theme_color_override("font_hover_pressed_color", INDIGO)
-		var selected := panel_style(GOLD, CREAM, 16)
-		mode.add_theme_stylebox_override("pressed", selected)
-		mode.add_theme_stylebox_override("hover_pressed", selected)
+	for caption in ["떨어지는 음표", "악보로 연주"]:
 		var use_score := not mode_buttons.is_empty()
-		mode.pressed.connect(set_score_mode.bind(use_score))
+		var mode := choice_button(caption, set_score_mode.bind(use_score))
 		modes.add_child(mode)
 		mode_buttons.append(mode)
 	mode_hint = label("", 22, MUTED, true)
@@ -310,12 +304,12 @@ func build_interface() -> void:
 	var song_actions := HBoxContainer.new()
 	song_actions.add_theme_constant_override("separation", 12)
 	briefing_box.add_child(song_actions)
-	briefing_map_button = button("배달 지도", false)
+	briefing_map_button = button("구간 연습", false)
 	briefing_map_button.custom_minimum_size.y = 89.0
 	briefing_map_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	briefing_map_button.pressed.connect(show_route_map)
 	song_actions.add_child(briefing_map_button)
-	var back := button("곡 선택", false)
+	var back := button("곡 고르기", false)
 	back.custom_minimum_size.y = 89.0
 	back.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	back.pressed.connect(show_menu)
@@ -360,7 +354,7 @@ func build_interface() -> void:
 	practice_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	dialog.add_child(practice_hint)
 	practice_hint.hide()
-	resume_button = button("이어 연주",true)
+	resume_button = button("계속하기",true)
 	resume_button.pressed.connect(resume_game)
 	dialog.add_child(resume_button)
 	next_button = button("징글벨 연주",true)
@@ -375,7 +369,7 @@ func build_interface() -> void:
 	section_button.pressed.connect(practice_offered_section)
 	section_button.hide()
 	actions.add_child(section_button)
-	replay_button = button("곡 다시 연주", false)
+	replay_button = button("다시 연주", false)
 	replay_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	replay_button.pressed.connect(retry_song)
 	actions.add_child(replay_button)
@@ -389,7 +383,7 @@ func build_interface() -> void:
 	var exit_actions := HBoxContainer.new()
 	exit_actions.add_theme_constant_override("separation", 12)
 	dialog.add_child(exit_actions)
-	result_map_button = button("배달 지도", false)
+	result_map_button = button("구간 고르기", false)
 	result_map_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	result_map_button.pressed.connect(show_route_map)
 	exit_actions.add_child(result_map_button)
@@ -398,7 +392,7 @@ func build_interface() -> void:
 	vibration_test_button.pressed.connect(test_vibration)
 	vibration_test_button.hide()
 	exit_actions.add_child(vibration_test_button)
-	menu_button = button("처음으로",false)
+	menu_button = button("곡 고르기",false)
 	menu_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	menu_button.pressed.connect(show_menu)
 	exit_actions.add_child(menu_button)
@@ -406,39 +400,49 @@ func build_interface() -> void:
 	map_panel = panel(180, 0)
 	var map_body := panel_body(map_panel)
 	map_body.add_theme_constant_override("separation", 13)
-	map_body.add_child(label("배달 지도", 41, CREAM, true))
+	map_body.add_child(label("구간 연습", 46, CREAM, true))
 	route_view = DeliveryRoute.new()
 	route_view.route_selected.connect(on_route_selected)
 	map_body.add_child(route_view)
-	map_start = button("이 마디 연습", true)
+	map_start = button("연습 시작", true)
+	map_start.custom_minimum_size.y = TOUCH_BUTTON_HEIGHT
 	map_start.pressed.connect(practice_from_map)
 	map_body.add_child(map_start)
-	var map_back := button("돌아가기", false)
+	var map_back := button("뒤로", false)
+	map_back.custom_minimum_size.y = 89.0
 	map_back.pressed.connect(close_route_map)
 	map_body.add_child(map_back)
 	map_panel.hide()
 
 func build_home() -> void:
-	menu = panel(404.0, 0.0)
+	menu = panel(388.0, 0.0)
 	menu.position.x = 30.0
 	menu.size.x = 660.0
 	var home := panel_body(menu)
 	home.add_theme_constant_override("separation", 13)
-	home.add_child(label("산타의 선물 박자", 55, CREAM, true))
-	home.add_child(label("캐럴을 연주해요.\n박자를 맞추면 마을에 선물이 도착해요.", 28, MUTED, true))
-	home.add_child(spacer(6))
+	home.add_child(label("산타의 선물 박자", 56, CREAM, true))
+	var tabs := HBoxContainer.new()
+	tabs.add_theme_constant_override("separation", 12)
+	home.add_child(tabs)
+	for caption in ["곡 연주", "구간 연습"]:
+		var practice := not home_tabs.is_empty()
+		var tab := choice_button(caption, set_home_practice.bind(practice))
+		tabs.add_child(tab)
+		home_tabs.append(tab)
+	home_hint = label("", 24, MUTED, true)
+	home.add_child(home_hint)
 	add_home_song(home, "practice", "첫 배달 연습", "8박자")
 	add_home_song(home, "jingle", "징글벨", "1분 26초")
 	add_home_song(home, "carol", "아름답게 장식하세", "38초")
-	guide_button = button("조작 안내", false)
-	guide_button.custom_minimum_size.y = TOUCH_BUTTON_HEIGHT
+	guide_button = button("연주하는 법", false)
+	guide_button.custom_minimum_size.y = 89.0
 	guide_button.pressed.connect(show_guide)
 	home.add_child(guide_button)
 
 	guide = panel(362.0, 0.0)
 	var instructions := panel_body(guide)
 	instructions.add_theme_constant_override("separation", 15)
-	instructions.add_child(label("조작 안내", 45, CREAM, true))
+	instructions.add_child(label("연주하는 법", 45, CREAM, true))
 	for step in [
 		["누르기", "음표의 앞끝이 금빛 선에 닿을 때 눌러요."],
 		["떼기", "음표의 뒤끝이 선에 닿을 때 손을 떼요."],
@@ -446,9 +450,9 @@ func build_home() -> void:
 	]:
 		instructions.add_child(label(step[0], 28, GOLD))
 		instructions.add_child(label(step[1], 25, CREAM))
-	instructions.add_child(label("악보 모드에서는 어느 쪽 버튼이든 눌러요.", 25, MUTED))
+	instructions.add_child(label("악보로 연주할 땐 어느 쪽 버튼이든 눌러요.", 25, MUTED))
 	instructions.add_child(label("키보드   A · S  /  ← · →  /  Ctrl · Space", 22, MUTED, true))
-	guide_close = button("곡 선택으로", true)
+	guide_close = button("곡 고르기로", true)
 	guide_close.custom_minimum_size.y = TOUCH_BUTTON_HEIGHT
 	guide_close.pressed.connect(close_guide)
 	instructions.add_child(guide_close)
@@ -459,16 +463,51 @@ func add_home_song(home: VBoxContainer, which: String, caption: String, duration
 	card.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	card.custom_minimum_size.y = 108.0
 	card.add_theme_font_size_override("font_size", 35)
-	card.pressed.connect(show_briefing.bind(which))
+	card.pressed.connect(open_home_song.bind(which))
 	home.add_child(card)
+	var badge := PanelContainer.new()
+	badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	card.add_child(badge)
+	badge.set_anchors_and_offsets_preset(Control.PRESET_CENTER_RIGHT)
+	badge.offset_left = -168.0
+	badge.offset_right = -19.0
+	badge.offset_top = -26.0
+	badge.offset_bottom = 26.0
 	var detail := label(duration, 24, CREAM)
-	detail.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	detail.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	detail.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	card.add_child(detail)
-	detail.set_anchors_and_offsets_preset(Control.PRESET_RIGHT_WIDE)
-	detail.offset_left = -180.0
-	detail.offset_right = -24.0
-	home_songs[which] = {"card": card, "detail": detail}
+	badge.add_child(detail)
+	var song: Chart = Chart.load_song("res://assets/audio/%s.json" % which)
+	home_songs[which] = {"card": card, "badge": badge, "detail": detail, "duration": duration,
+		"bars": song.measure_count()}
+
+func open_home_song(which: String) -> void:
+	if home_practice:
+		open_route_map(which)
+	else:
+		show_briefing(which)
+
+func set_home_practice(practice: bool) -> Button:
+	home_practice = practice
+	home_tabs[0].set_pressed_no_signal(not practice)
+	home_tabs[1].set_pressed_no_signal(practice)
+	home_hint.text = "곡을 고르고 원하는 마디를 연습해요." if practice else "박자에 맞춰 마을에 선물을 배달해요."
+	var featured := "practice"
+	for song in home_songs:
+		if not records.best_for(song).is_empty():
+			featured = "jingle"
+			break
+	for song in home_songs:
+		var card: Button = home_songs[song]["card"]
+		var badge: PanelContainer = home_songs[song]["badge"]
+		var detail: Label = home_songs[song]["detail"]
+		var primary: bool = song == featured
+		style_button(card, primary, 23.0)
+		badge.add_theme_stylebox_override("panel", panel_style(
+			Color("#e9b986") if primary else Color("#222640"), Color("#d8a36e") if primary else Color("#72648d"), 16))
+		detail.text = "%d마디" % home_songs[song]["bars"] if practice else home_songs[song]["duration"]
+		detail.add_theme_color_override("font_color", INDIGO if primary else CREAM)
+	return home_songs[featured]["card"]
 
 func show_guide() -> void:
 	menu.hide()
@@ -564,23 +603,25 @@ func show_route_map() -> void:
 	if state != Run.BRIEFING and state != Run.COMPLETE:
 		return
 	var from_result := state == Run.COMPLETE
-	map_song = round_id if from_result else briefing_song
-	var song: Chart = Chart.load_song("res://assets/audio/%s.json" % map_song)
-	var preferred := int(section_offer.get("from", -1)) if from_result else -1
+	open_route_map(round_id if from_result else briefing_song, section_offer if from_result else {})
+
+func open_route_map(which: String, preferred: Dictionary = {}) -> void:
+	map_song = which
+	var song: Chart = Chart.load_song("res://assets/audio/%s.json" % which)
 	route_view.configure(song, records.measure_bests(map_song), preferred)
+	menu.hide()
 	briefing_panel.hide()
 	intermission.hide()
 	result_art.hide()
 	overlay.color.a = 0.56
 	map_panel.show()
-	map_panel.reset_size()
-	map_panel.size.x = 626.0
+	map_panel.size = Vector2(626.0, 0.0)
 	map_panel.position.y = maxf(135.0, (VIEW.y - map_panel.size.y) * 0.52)
 	route_view.focus_selection()
 
 func on_route_selected(section: Dictionary) -> void:
 	map_start.disabled = section.is_empty()
-	map_start.text = "이 마디 연습" if section.is_empty() else section_name(section) + " 연습"
+	map_start.text = "연습 시작" if section.is_empty() else Review.section_name(section) + " 연습"
 
 func close_route_map() -> void:
 	map_panel.hide()
@@ -593,6 +634,10 @@ func close_route_map() -> void:
 		briefing_panel.show()
 		overlay.color.a = 0.52
 		briefing_map_button.grab_focus()
+	elif state == Run.MENU:
+		menu.show()
+		overlay.hide()
+		home_songs[map_song]["card"].grab_focus()
 
 func practice_from_map() -> void:
 	if map_panel.visible and not route_view.selection.is_empty():
@@ -618,17 +663,7 @@ func show_menu() -> void:
 	score.hide()
 	track.clear_effects()
 	village.reset_lights({})
-	var featured := "practice"
-	for song in home_songs:
-		if not records.best_for(song).is_empty():
-			featured = "jingle"
-			break
-	for song in home_songs:
-		var card: Button = home_songs[song]["card"]
-		var detail: Label = home_songs[song]["detail"]
-		style_button(card, song == featured, 23.0)
-		detail.add_theme_color_override("font_color", INDIGO if song == featured else MUTED)
-	home_songs[featured]["card"].grab_focus()
+	set_home_practice(false).grab_focus()
 
 func show_play() -> void:
 	overlay.hide()
@@ -676,7 +711,7 @@ func pause_game() -> void:
 	resume_button.show()
 	next_button.hide()
 	section_button.hide()
-	replay_button.text = "곡 처음부터" if active_section.is_empty() else "구간 처음부터"
+	replay_button.text = "처음부터" if active_section.is_empty() else "구간 처음부터"
 	replay_button.show()
 	fit_intermission(498.0)
 	resume_button.grab_focus()
@@ -759,7 +794,7 @@ func complete_round() -> void:
 	var is_excerpt := not active_section.is_empty()
 	intermission_title.text = "마을이 반짝여요!" if track.result_rank >= 3 else "산타의 배달 일지"
 	if is_excerpt:
-		intermission_title.text = section_name(active_section) + " 연습"
+		intermission_title.text = Review.section_name(active_section) + " 연습"
 		var map_report := records.record_measures(round_id, measure_scores)
 		var reward := map_reward_line(map_report)
 		intermission_record.text = reward
@@ -804,8 +839,8 @@ func complete_round() -> void:
 	resume_button.hide()
 	next_button.visible = round_id == "practice" and not is_excerpt
 	section_button.visible = not section_offer.is_empty()
-	section_button.text = ("구간 다시 연습" if is_excerpt else section_name(section_offer) + " 연습") if section_button.visible else ""
-	replay_button.text = "곡 처음부터" if is_excerpt else "곡 다시 연주"
+	section_button.text = ("이 구간 다시 연습" if is_excerpt else Review.section_name(section_offer) + " 연습") if section_button.visible else ""
+	replay_button.text = "곡 전체 연주" if is_excerpt else "다시 연주"
 	replay_button.show()
 	fit_intermission(525.0)
 	if next_button.visible:
@@ -861,11 +896,6 @@ func record_line(best: Dictionary) -> String:
 func signed_change(change: float) -> String:
 	return ("+" if change > 0.0001 else "") + ("%.1f" % (0.0 if absf(change) < 0.0001 else change))
 
-func section_name(section: Dictionary) -> String:
-	var first := int(section["from"]) + 1
-	var last: int = section["until"]
-	return "%d마디" % first if first == last else "%d–%d마디" % [first, last]
-
 func grade_summary() -> String:
 	var counts: Dictionary = {}
 	for result in judge.results.values():
@@ -879,7 +909,7 @@ func grade_summary() -> String:
 func update_tally() -> void:
 	delivery_tally.text = "배달 %d/%d" % [delivered, chart.notes.size()]
 	if not active_section.is_empty():
-		delivery_tally.text = section_name(active_section) + " 연습 · " + delivery_tally.text
+		delivery_tally.text = Review.section_name(active_section) + " 연습 · " + delivery_tally.text
 
 func hint_for_next_round(section: Dictionary = {}) -> String:
 	var issue := Review.main_issue(chart, judge.results, section)
@@ -1067,7 +1097,7 @@ func set_score_mode(use_score: bool) -> void:
 	settings.save(SETTINGS_PATH)
 
 func update_mode_controls() -> void:
-	score_button.text = "악보 켬" if score_visible else "악보"
+	score_button.text = "음표 보기" if score_visible else "악보 보기"
 	mode_buttons[0].set_pressed_no_signal(not score_visible)
 	mode_buttons[1].set_pressed_no_signal(score_visible)
 	mode_hint.text = "편한 쪽 버튼으로 음표 길이만큼 눌러요." if score_visible else "음표가 내려오는 쪽 버튼을 눌러요."
@@ -1249,6 +1279,19 @@ func button(value: String, primary: bool) -> Button:
 	style_button(element, primary)
 	return element
 
+func choice_button(caption: String, action: Callable) -> Button:
+	var element := button(caption, false)
+	element.custom_minimum_size.y = 91.0
+	element.toggle_mode = true
+	element.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	element.add_theme_color_override("font_pressed_color", INDIGO)
+	element.add_theme_color_override("font_hover_pressed_color", INDIGO)
+	var selected := panel_style(Color("#d4e3fc"), Color("#e7f0ff"), 16)
+	element.add_theme_stylebox_override("pressed", selected)
+	element.add_theme_stylebox_override("hover_pressed", selected)
+	element.pressed.connect(action)
+	return element
+
 func style_button(element: Button, primary: bool, padding := -1.0) -> void:
 	element.add_theme_color_override("font_color",INDIGO if primary else CREAM)
 	element.add_theme_color_override("font_hover_color",INDIGO if primary else CREAM)
@@ -1291,9 +1334,3 @@ func panel_style(color: Color, border: Color, radius: int) -> StyleBoxFlat:
 	style.set_border_width_all(2)
 	style.set_corner_radius_all(radius)
 	return style
-
-func spacer(height: float) -> Control:
-	var element := Control.new()
-	element.custom_minimum_size.y = height
-	element.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	return element

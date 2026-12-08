@@ -43,13 +43,21 @@ static func measure_accuracy(chart: Chart, results: Dictionary) -> Dictionary:
 	return scores
 
 static func section_for_bar(chart: Chart, bar: int) -> Dictionary:
-	var from := bar
-	var until := bar + 1
+	return section_for_range(chart, bar, bar)
+
+static func section_for_range(chart: Chart, first: int, last: int) -> Dictionary:
+	var from := mini(first, last)
+	var until := maxi(first, last) + 1
 	while not chart.has_clear_barline(from):
 		from -= 1
 	while not chart.has_clear_barline(until):
 		until += 1
 	return {"from": from, "until": until}
+
+static func section_name(section: Dictionary) -> String:
+	var first := int(section["from"]) + 1
+	var last: int = section["until"]
+	return "%d마디" % first if first == last else "%d~%d마디" % [first, last]
 
 static func timing_counts(chart: Chart, results: Dictionary) -> Dictionary:
 	var counts := {"start": [0, 0, 0], "end": [0, 0, 0]}
