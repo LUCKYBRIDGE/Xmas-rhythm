@@ -25,6 +25,7 @@ func fixture() -> Chart:
 
 func run() -> void:
 	test_handover()
+	test_score_handover()
 	test_windows()
 	test_late_press_grace()
 	test_interrupted_hold()
@@ -156,6 +157,37 @@ func test_windows() -> void:
 	missed.advance(missed.chart.notes[0].late_press_window + 0.001)
 	check(missed.results[0]["grade"] == "miss" and missed.results[0]["at"] == 2.0, "Untouched note should resolve once and preserve visual timing")
 
+func test_score_handover() -> void:
+	for first_pad in [0, 1]:
+		var j := Judge.new(fixture())
+		var next_pad: int = 1 - first_pad
+		check(j.pad_focus(0, 0.0, true) == j.chart.notes[0] and j.pad_focus(1, 0.0, true) == j.chart.notes[0],
+			"Either score pad should offer the first note")
+		check(j.press(first_pad, 3, 0.0, true), "Either hand must be able to start the score")
+		check(not j.press(first_pad, 8, 2.0, true), "A pad with a held note must be released before it is reused")
+		j.release(8, 2.0)
+		check(j.press(next_pad, 7, 2.0, true), "The other hand must be able to start before the held note lifts")
+		j.release(3, 2.015)
+		j.release(7, 2.25)
+		check(j.results[0]["pad"] == first_pad and j.results[1]["pad"] == next_pad
+			and j.results[1]["grade"] == "perfect", "Score judgments must follow the physical side even when chart lanes are reversed")
+		check(j.press(next_pad, 9, 2.25, true), "A just-released pad can play two consecutive notes")
+		j.release(9, 2.50)
+		check(not j.press(next_pad, 10, 2.65, true), "Pressing mid-rest must be silent")
+		j.release(10, 2.75)
+		check(j.press(next_pad, 11, 3.0, true), "The same pad can start again after a rest")
+		j.release(11, 4.0)
+		check(j.results[4]["grade"] == "perfect" and j.results[4]["pad"] == next_pad,
+			"The score should judge the correct pitch and length after a rest")
+
+	var missed := Judge.new(fixture())
+	missed.press(1, 3, 0.0, true)
+	missed.release(3, 2.0)
+	check(missed.press(0, 4, 2.25, true) and missed.contacts[4] == 2,
+		"An unplayed note should not consume a hand or steal the closer note")
+	missed.rewind(2.0)
+	check(missed.press(1, 5, 2.0, true), "Either hand must be able to restart after a rewind")
+
 func test_late_press_grace() -> void:
 	var j := Judge.new(fixture())
 	j.advance(0.18)
@@ -215,8 +247,8 @@ func test_visible_late_input(game) -> void:
 	check(game.track.is_retained(note) and game.judge.awaits_input(note, at),
 		"An unresolved short box must remain playable even after its original end")
 	var bounds: Vector2 = game.track.span_bounds(note)
-	check(bounds.y == game.track.HIT and bounds.y - bounds.x >= 27.0,
-		"The late box must stay at the line at a readable height")
+	check(bounds.x > game.track.HIT and bounds.y - bounds.x >= game.track.MIN_BOX_HEIGHT,
+		"The late box must remain readable as it passes below the line")
 	check(bounds.x > incoming.x and bounds.y >= incoming.y, "The box must only move downward as the beat advances")
 	screen_touch(game, 31, game.track.pad_rect(note.lane).get_center(), true)
 	check(game.judge.is_holding(note), "Pressing the displayed lane must capture the retained box")
@@ -228,7 +260,6 @@ func test_visible_late_input(game) -> void:
 	var held: Vector2 = game.track.span_bounds(note)
 	check(held.y - held.x >= game.track.MIN_BOX_HEIGHT, "A short held box must not collapse before a late release")
 	check(held.x >= bounds.x and held.y >= bounds.y, "Taking a late note must not move its box back above the line")
-	game.track.displayed_boxes[note.id] = held
 	screen_touch(game, 31, game.track.pad_rect(note.lane).get_center(), false)
 	check(game.judge.results[note.id]["grade"] == "okay", "Recovering a late box should preserve the delivery")
 	check(game.track.departing_bounds(game.track.departing_boxes[note.id]).is_equal_approx(held),
@@ -240,16 +271,17 @@ func test_visible_late_input(game) -> void:
 	var deadline := note.start + note.late_press_window
 	game.track.time = deadline
 	var last_visible: Vector2 = game.track.span_bounds(note)
-	game.track.displayed_boxes[note.id] = last_visible
 	game.track.time = deadline + 0.001
 	game.judge.advance(game.track.time)
 	check(not game.track.is_retained(note) and game.judge.results[note.id]["grade"] == "miss",
 		"The input should expire even when its spent box remains visible")
 	var outgoing: Dictionary = game.track.departing_boxes[note.id]
-	check(game.track.departing_bounds(outgoing).is_equal_approx(last_visible), "A missed box must not disappear at its deadline")
+	var passed: Vector2 = game.track.departing_bounds(outgoing)
+	check(passed.x >= last_visible.x and passed.y >= last_visible.y and passed.x - last_visible.x < 1.0,
+		"A missed box must continue from its previous position at its deadline")
 	game.track.time += 0.19
 	check(game.track.departing_bounds(outgoing).y > game.track.HIT, "A missed box should drift below the line")
-	game.track.time = float(outgoing["tail"]) + 0.52
+	game.track.time = note.finish + 0.52
 	game.track.update_effects(0.0)
 	check(game.track.departing_boxes.has(note.id) and game.track.departing_bounds(outgoing).x < game.track.size.y,
 		"A missed note must keep moving beyond the old timeout while any part is still on-screen")
@@ -266,7 +298,6 @@ func test_early_release_box(game) -> void:
 	game.elapsed = note.start + note.duration() * 0.25
 	track.time = game.elapsed
 	var held: Vector2 = track.span_bounds(note)
-	track.displayed_boxes[note.id] = held
 	screen_touch(game, 35, pad, false)
 	check(game.judge.can_resume(note, track.time) and not game.judge.results.has(note.id) and game.melody.held[note.lane] == null,
 		"A quick lift should leave the same box waiting and stop its melody immediately")
@@ -277,12 +308,13 @@ func test_early_release_box(game) -> void:
 	game.judge.advance(track.time)
 	check(game.judge.results[note.id]["grade"] == "bad", "An early lift should still report the real timing")
 	var box: Dictionary = track.departing_boxes[note.id]
-	check(track.departing_bounds(box).is_equal_approx(held), "A box must keep its outline immediately after an early lift")
+	check(track.departing_bounds(box).is_equal_approx(track.span_bounds(note)),
+		"An early outcome must use the same trajectory as the playable box")
 	var middle_at := lerpf(game.elapsed, note.finish, 0.5)
 	track.time = middle_at
 	track.update_effects(0.0)
 	var remaining: Vector2 = track.departing_bounds(box)
-	check(track.departing_boxes.has(note.id) and remaining.x > held.x and remaining.x < track.HIT and remaining.y > track.HIT,
+	check(track.departing_boxes.has(note.id) and remaining.x > held.x and remaining.x < track.HIT and remaining.y >= held.y,
 		"The remaining duration should pass the line at the original beat")
 	track.time = note.finish + 0.10
 	track.update_effects(0.0)
@@ -315,7 +347,7 @@ func test_early_release_box(game) -> void:
 
 func test_judgment_grades() -> void:
 	var names := ["perfect", "great", "good", "okay", "bad"]
-	var offsets := [0.030, 0.054, 0.090, 0.205, 0.215]
+	var offsets := [0.050, 0.075, 0.110, 0.230, 0.247]
 	var cutoffs := [95.0, 90.0, 80.0, 60.0, 59.9]
 	for i in range(names.size()):
 		var j := Judge.new(fixture())
@@ -567,9 +599,15 @@ func test_play_hierarchy(game) -> void:
 	game.elapsed = note.finish - 0.04
 	track.time = game.elapsed
 	check(track.action_for_pad(note, false) == Track.PadAction.RELEASE, "The next action near the tail should be to release")
+	var ending := track.span_bounds(note)
 	game.elapsed = note.finish
 	track.time = game.elapsed
+	var at_line := track.span_bounds(note)
+	check(at_line.x == track.HIT and at_line.x >= ending.x and at_line.y >= ending.y,
+		"The tail must meet the line without either edge moving up")
 	game.end_contact(41)
+	check(track.departing_bounds(track.departing_boxes[note.id]) == at_line,
+		"Releasing exactly on the line must use the same coordinates")
 	track.time = right.start
 	var short_bounds := track.span_bounds(right)
 	check(short_bounds.y - short_bounds.x >= 55.0, "A half-beat box at the hit line must have room for a readable caption")
@@ -584,6 +622,37 @@ func test_play_hierarchy(game) -> void:
 	track.time = rest.start + rest.duration() * 0.5
 	check(game.chart.rest_entry_at(track.time) == rest and track.action_for_pad(null, true) == Track.PadAction.REST,
 		"The shared rest display must know which rest and its actual duration")
+
+func test_desktop_score_controls(game) -> void:
+	for pair in [[KEY_A, KEY_S], [KEY_LEFT, KEY_RIGHT], [KEY_CTRL, KEY_SPACE], [KEY_A, KEY_D]]:
+		game.score_visible = true
+		game.start_round("practice")
+		game.music.stop()
+		check(game.score.visible and game.track.score_mode and game.score.size.y == game.score.ROW_HEIGHT * 2,
+			"Starting with score mode must show two rows instead of the lanes")
+		game.elapsed = game.chart.notes[0].start
+		desktop_key(game, pair[1], true)
+		check(game.melody.held[0] == game.chart.notes[0], "Every right key must be able to start the score using the first pitch")
+		game.elapsed = game.chart.notes[0].finish
+		desktop_key(game, pair[0], true)
+		desktop_key(game, pair[1], false)
+		check(game.melody.held[1] == game.chart.notes[1] and game.melody.held[0] == null,
+			"Every left key must start the following note while the right key releases")
+		game.elapsed = game.chart.notes[1].finish
+		desktop_key(game, pair[0], false)
+		check(game.judge.results[1]["grade"] == "perfect" and game.song_progress.combo == 2
+			and game.track.combo_flash > 0.0, "Keyboard releases must update judgment and the current combo")
+		desktop_key(game, pair[0], true)
+		check(game.melody.held[0] == game.chart.notes[2], "Score mode can play the next pitch by pressing the same key again")
+	game.score_visible = false
+	game.start_round("practice")
+	game.music.stop()
+
+func desktop_key(game, key: Key, pressed: bool) -> void:
+	var event := InputEventKey.new()
+	event.physical_keycode = key
+	event.pressed = pressed
+	game._input(event)
 
 func test_excerpt_scene(game) -> void:
 	game.start_round("carol")
@@ -637,6 +706,7 @@ func test_scene() -> void:
 	root.add_child(game)
 	await process_frame
 	await process_frame
+	game.score_visible = false
 	game.start_round("practice")
 	await process_frame
 	check(game.chart.notes.size() == 4 and game.village.houses.size() == 4,"Playable scene must prepare one house per note")
@@ -673,6 +743,7 @@ func test_scene() -> void:
 	test_visible_late_input(game)
 	test_early_release_box(game)
 	test_play_hierarchy(game)
+	test_desktop_score_controls(game)
 	test_last_delivery(game)
 	test_excerpt_scene(game)
 	game.start_round("practice")

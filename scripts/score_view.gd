@@ -1,20 +1,26 @@
 extends Control
 
 const Chart = preload("res://scripts/rhythm_chart.gd")
+const Judge = preload("res://scripts/rhythm_judge.gd")
+const BeatMarks = preload("res://scripts/beat_marks.gd")
 const UI_FONT = preload("res://assets/fonts/village-ui.otf")
 const MUSIC_FONT = preload("res://assets/fonts/music.ttf")
-const LINE_STEP := 10.0
-const BOTTOM_LINE := 92.0
+const LINE_STEP := 11.0
+const BOTTOM_LINE := 96.0
 const NATURAL_STEPS := [0, 0, 1, 1, 2, 3, 3, 4, 4, 5, 5, 6]
 const BLACK_KEYS := [1, 3, 6, 8, 10]
 const E4_STEP := 37
 const PAPER := Color("#17203b")
 const INK := Color("#e9e4fc")
 const GOLD := Color("#ffd385")
+const REST := Color("#a5ded0")
+const ROW_HEIGHT := 168.0
 
 var chart: Chart
+var judge: Judge
 var time := 0.0
 var panel := StyleBoxFlat.new()
+var note_highlight := StyleBoxFlat.new()
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -22,68 +28,87 @@ func _ready() -> void:
 	panel.border_color = Color("#706393")
 	panel.set_border_width_all(1)
 	panel.set_corner_radius_all(19)
+	note_highlight.set_corner_radius_all(9)
 
 func _draw() -> void:
 	if chart == null:
 		return
 
-	draw_style_box(panel, Rect2(Vector2.ZERO, size))
-	var left := 82.0
-	var bar_width := (size.x - left - 19.0) * 0.5
 	var bar_ticks := chart.beats_per_measure * 2
 	var total_ticks := roundi(chart.duration_seconds * 2.0 / chart.beat_seconds)
 	var current_tick := clampf(time * 2.0 / chart.beat_seconds, 0.0, total_ticks)
 	var last_bar := maxi(0, ceili(total_ticks / float(bar_ticks)) - 1)
-	var first_bar := mini(floori(current_tick / bar_ticks), maxi(0, last_bar - 1))
-	for i in range(5):
-		var y := BOTTOM_LINE - i * LINE_STEP
-		draw_line(Vector2(18.0, y), Vector2(size.x - 19.0, y), Color(0.83, 0.78, 0.91, 0.43), 1.2, true)
-	draw_string(MUSIC_FONT, Vector2(23.0, BOTTOM_LINE + 7.0), String.chr(0x1D11E), HORIZONTAL_ALIGNMENT_LEFT, -1, 37, INK)
-	draw_string(UI_FONT, Vector2(57.0, BOTTOM_LINE - 23.0), str(chart.beats_per_measure), HORIZONTAL_ALIGNMENT_LEFT, -1, 18, INK)
-	draw_string(UI_FONT, Vector2(57.0, BOTTOM_LINE - 3.0), str(chart.beat_unit), HORIZONTAL_ALIGNMENT_LEFT, -1, 18, INK)
-	for offset in range(2):
-		var bar := first_bar + offset
-		var x := left + offset * bar_width
-		if bar <= last_bar:
-			draw_bar(bar, current_tick, x, bar_width)
-		var edge := x + bar_width
-		draw_line(Vector2(edge, BOTTOM_LINE - 4.0 * LINE_STEP), Vector2(edge, BOTTOM_LINE), INK, 1.1, true)
+	var first_bar := mini(floori(current_tick / bar_ticks), last_bar)
+	draw_style_box(panel, Rect2(0.0, 0.0, size.x, size.y if first_bar < last_bar else ROW_HEIGHT))
+	draw_bar(first_bar, current_tick, true)
+	if first_bar < last_bar:
+		draw_line(Vector2(17, ROW_HEIGHT), Vector2(size.x - 17, ROW_HEIGHT), Color(INK, 0.18), 1.0)
+		draw_set_transform(Vector2(0.0, ROW_HEIGHT))
+		draw_bar(first_bar + 1, current_tick, false)
+		draw_set_transform(Vector2.ZERO)
 
-func draw_bar(bar: int, current_tick: float, x: float, width: float) -> void:
+func draw_bar(bar: int, current_tick: float, current: bool) -> void:
 	var bar_ticks := chart.beats_per_measure * 2
 	var start_tick := bar * bar_ticks
 	var end_tick := start_tick + bar_ticks
-	var local_tick := current_tick - start_tick
-	var usable := width - 30.0
-	draw_string(UI_FONT, Vector2(x + 8.0, 24.0), "%d마디" % (chart.first_measure + bar + 1), HORIZONTAL_ALIGNMENT_LEFT, -1, 17,
-		GOLD if local_tick >= 0.0 and local_tick < bar_ticks else INK)
-	if local_tick >= 0.0 and local_tick < bar_ticks:
-		var position := x + 17.0 + local_tick / bar_ticks * usable
-		draw_line(Vector2(position, 33.0), Vector2(position, 118.0), Color(1.0, 0.78, 0.38, 0.36), 2.5, true)
+	var staff_left := 21.0
+	var first_note_x := 109.0
+	var end_x := size.x - 23.0
+	var tick_width := (end_x - first_note_x) / bar_ticks
+	var origin_y := ROW_HEIGHT if not current else 0.0
+	var caption := "%d마디  ·  %s" % [chart.first_measure + bar + 1, "지금" if current else "다음"]
+	draw_string(UI_FONT, Vector2(staff_left, 30.0), caption, HORIZONTAL_ALIGNMENT_LEFT, -1, 23, GOLD if current else INK)
+	for i in range(5):
+		var y := BOTTOM_LINE - i * LINE_STEP
+		draw_line(Vector2(staff_left, y), Vector2(end_x, y), Color(INK, 0.40), 1.3, true)
+	draw_line(Vector2(end_x, BOTTOM_LINE - 4.0 * LINE_STEP), Vector2(end_x, BOTTOM_LINE), INK, 1.8, true)
+	draw_string(MUSIC_FONT, Vector2(28.0, BOTTOM_LINE + 7.0), String.chr(0x1D11E), HORIZONTAL_ALIGNMENT_LEFT, -1, 40, INK)
+	draw_string(UI_FONT, Vector2(64.0, BOTTOM_LINE - 23.0), str(chart.beats_per_measure), HORIZONTAL_ALIGNMENT_LEFT, -1, 19, INK)
+	draw_string(UI_FONT, Vector2(64.0, BOTTOM_LINE - 3.0), str(chart.beat_unit), HORIZONTAL_ALIGNMENT_LEFT, -1, 19, INK)
+	draw_line(Vector2(first_note_x, 143.0), Vector2(end_x, 143.0), Color(INK, 0.24), 3.0, true)
+	for tick in range(bar_ticks + 1):
+		var x := first_note_x + tick * tick_width
+		draw_line(Vector2(x, 143.0), Vector2(x, 143.0 + (8.0 if tick % 2 == 0 else 4.0)), Color(INK, 0.48), 1.6, true)
+	if current and time >= 0.0:
+		var x := first_note_x + clampf(current_tick - start_tick, 0.0, bar_ticks) * tick_width
+		draw_line(Vector2(first_note_x, 143.0), Vector2(x, 143.0), GOLD, 3.2, true)
+		draw_line(Vector2(x, 39.0), Vector2(x, 140.0), Color(GOLD, 0.47), 2.0, true)
+		draw_circle(Vector2(x, 143.0), 4.4, GOLD, true, -1.0, true)
 
 	var accidentals: Dictionary = {}
 	for entry in chart.entries:
-		if entry.tick < start_tick:
+		if entry.tick + entry.ticks <= start_tick:
 			continue
 		if entry.tick >= end_tick:
 			break
-		var note_x := x + 17.0 + (entry.tick - start_tick) / float(bar_ticks) * usable
+		var visible_ticks := mini(entry.tick + entry.ticks, end_tick) - maxi(entry.tick, start_tick)
+		var note_x := first_note_x + maxi(0, entry.tick - start_tick) * tick_width
 		var playing := time >= entry.start and time < entry.finish
-		var color := GOLD if playing else INK
+		var holding := judge != null and judge.is_holding(entry)
+		var color := (REST if entry.pitch < 0 else GOLD) if playing or holding else INK
+		if playing or holding:
+			note_highlight.bg_color = Color(color, 0.19 if holding else 0.10)
+			draw_style_box(note_highlight, Rect2(note_x - 14.0, 38.0, visible_ticks * tick_width + 10.0, 95.0))
 		if entry.pitch < 0:
 			draw_rest(entry.ticks, note_x, color)
 		else:
 			var key := entry.pitch % 12
 			var step: int = floori(entry.pitch / 12.0) * 7 + NATURAL_STEPS[key] - E4_STEP
 			var sharp := key in BLACK_KEYS
-			draw_note(entry.ticks, step, note_x, color)
+			draw_note(entry.ticks, step, note_x, color, origin_y)
 			if sharp != accidentals.get(step, false):
 				var center := Vector2(note_x - 15.0, BOTTOM_LINE - step * LINE_STEP * 0.5)
 				var symbol := String.chr(0x266F if sharp else 0x266E)
 				draw_string(MUSIC_FONT, center + Vector2(-5.5, 3.5), symbol, HORIZONTAL_ALIGNMENT_LEFT, -1, 20, color)
 			accidentals[step] = sharp
+		for tick in range(0, visible_ticks, 2):
+			var length := mini(2, visible_ticks - tick)
+			var x := note_x + (tick + length * 0.5) * tick_width
+			var elapsed_ticks := current_tick - maxi(entry.tick, start_tick) - tick
+			var progress := clampf(elapsed_ticks / length, 0.0, 1.0) if playing else 1.0
+			BeatMarks.draw(self, Vector2(x, 126.0), length, color, 19.0, progress)
 
-func draw_note(ticks: int, step: int, x: float, color: Color) -> void:
+func draw_note(ticks: int, step: int, x: float, color: Color, origin_y: float) -> void:
 	var center := Vector2(x, BOTTOM_LINE - step * LINE_STEP * 0.5)
 	for ledger in range(-2, step - 1, -2):
 		var y := BOTTOM_LINE - ledger * LINE_STEP * 0.5
@@ -91,19 +116,19 @@ func draw_note(ticks: int, step: int, x: float, color: Color) -> void:
 	for ledger in range(10, step + 1, 2):
 		var y := BOTTOM_LINE - ledger * LINE_STEP * 0.5
 		draw_line(Vector2(x - 11.0, y), Vector2(x + 11.0, y), color, 1.35, true)
-	draw_set_transform(center, -0.20, Vector2(1.44 if ticks == 8 else 1.25, 0.80))
-	draw_circle(Vector2.ZERO, 6.4, color, true, -1, true)
+	draw_set_transform(center + Vector2(0, origin_y), -0.20, Vector2(1.44 if ticks == 8 else 1.25, 0.80))
+	draw_circle(Vector2.ZERO, 7.7, color, true, -1, true)
 	if ticks >= 4:
-		draw_circle(Vector2.ZERO, 3.8, PAPER, true, -1, true)
-	draw_set_transform(Vector2.ZERO)
+		draw_circle(Vector2.ZERO, 4.6, PAPER, true, -1, true)
+	draw_set_transform(Vector2(0, origin_y))
 	if ticks < 8:
 		var direction := 1.0 if step >= 4 else -1.0
-		var stem := center + Vector2(-direction * 6.0, 0.0)
-		var tip := stem + Vector2(0.0, direction * 27.0)
-		draw_line(stem, tip, color, 1.7, true)
+		var stem := center + Vector2(-direction * 7.8, 0.0)
+		var tip := stem + Vector2(0.0, direction * 31.0)
+		draw_line(stem, tip, color, 2.0, true)
 		if ticks == 1:
 			draw_polyline(PackedVector2Array([tip, tip + Vector2(8.0, -direction * 6.0),
-				tip + Vector2(9.0, -direction * 13.0)]), color, 2.0, true)
+				tip + Vector2(9.0, -direction * 13.0)]), color, 2.2, true)
 	if ticks in [3, 6]:
 		draw_circle(center + Vector2(12.0, -2.0), 2.0, color, true, -1, true)
 

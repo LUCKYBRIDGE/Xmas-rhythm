@@ -169,7 +169,7 @@ func _ready() -> void:
 	track.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	score = Score.new()
 	score.position = Vector2(32, 193)
-	score.size = Vector2(656, 132)
+	score.size = Vector2(656, Score.ROW_HEIGHT * 2.0)
 	add_child(score)
 	score.hide()
 
@@ -264,7 +264,7 @@ func build_interface() -> void:
 	var carol_button := button("아름답게 장식하세", false)
 	carol_button.pressed.connect(func(): show_briefing("carol"))
 	home.add_child(carol_button)
-	var controls := label("왼쪽 · 오른쪽      PC A · D", 17, MUTED, true)
+	var controls := label("PC  A · S   /   ← · →   /   Ctrl · Space", 17, MUTED, true)
 	home.add_child(controls)
 
 	briefing_panel = panel(330, 0)
@@ -372,6 +372,7 @@ func load_round(which: String) -> void:
 	track.judge = judge
 	track.song_progress = song_progress
 	score.chart = chart
+	score.judge = judge
 	village.configure(chart)
 
 func show_briefing(which: String) -> void:
@@ -499,7 +500,7 @@ func show_play() -> void:
 	pause_button.show()
 	count_label.show()
 	track.gameplay = true
-	score.visible = score_visible
+	update_score_layout()
 
 func pause_game() -> void:
 	if state != Run.PLAYING and state != Run.COUNT_IN:
@@ -799,7 +800,7 @@ func animate_flight(delta: float) -> void:
 	var sleigh_size := 1.0 if state == Run.MENU else 1.06
 	var recoil := smoothstep(0.0, 0.16, track.launch_timer)
 	santa.position = Vector2(223.5 + sin(ambient*1.35)*5.5*coast,
-		flight_height + score_layout * 141.0 + (sin(ambient*2.85)*5.8 + sin(ambient*4.2)*1.5)*coast - recoil * 6.0)
+		flight_height + score_layout * 380.0 + (sin(ambient*2.85)*5.8 + sin(ambient*4.2)*1.5)*coast - recoil * 6.0)
 	santa.rotation = sin(ambient*1.72) * 0.036 * coast
 	santa.scale = Vector2.ONE * (sleigh_size - score_layout * 0.27 + sin(ambient*2.45)*0.012)
 	santa_material.set_shader_parameter("stride",ambient)
@@ -832,7 +833,10 @@ func on_resolved(result: Dictionary) -> void:
 	var grade: String = result["grade"]
 	track.finish_box(note, grade == "miss")
 	queued.append(result)
+	var previous_combo := song_progress.combo
 	song_progress.update(judge.results)
+	if song_progress.combo != previous_combo:
+		track.combo_flash = 1.0 if song_progress.combo > 0 else 0.45
 	if grade != "miss":
 		track.show_judgment(result)
 		var feedback: Dictionary = Grades.FEEDBACK[grade]
@@ -877,11 +881,18 @@ func toggle_vibration() -> void:
 func toggle_score() -> void:
 	score_visible = not score_visible
 	score_button.text = "악보 켬" if score_visible else "악보"
-	score.visible = score_visible and state in [Run.PLAYING, Run.COUNT_IN]
+	if state in [Run.PLAYING, Run.COUNT_IN]:
+		update_score_layout()
 	var settings := ConfigFile.new()
 	settings.load(SETTINGS_PATH)
 	settings.set_value("accessibility", "score", score_visible)
 	settings.save(SETTINGS_PATH)
+
+func update_score_layout() -> void:
+	score.visible = score_visible
+	track.score_mode = score_visible
+	var center := Track.SCORE_COUNT_CENTER if score_visible else Track.COUNT_CENTER
+	count_label.position.y = center - count_label.size.y * 0.5
 
 func update_beat_vibration(at: float) -> void:
 	var beat := floori((at + 0.0001) / chart.beat_seconds)
@@ -956,9 +967,9 @@ func _input(event: InputEvent) -> void:
 			end_contact(1000)
 	elif event is InputEventKey and not event.echo:
 		var pad := -1
-		if event.physical_keycode in [KEY_A,KEY_LEFT]:
+		if event.physical_keycode in [KEY_A, KEY_LEFT, KEY_CTRL]:
 			pad = 0
-		elif event.physical_keycode in [KEY_D,KEY_RIGHT]:
+		elif event.physical_keycode in [KEY_S, KEY_D, KEY_RIGHT, KEY_SPACE]:
 			pad = 1
 		if pad != -1:
 			var key_id: int = 2000 + int(event.physical_keycode)
@@ -981,14 +992,14 @@ func press_pad(pad: int, contact: int) -> void:
 	var at := reading()
 	pad_contacts[contact] = pad
 	track.pad_down[pad] += 1
-	var accepted := judge.press(pad, contact, at)
+	var accepted := judge.press(pad, contact, at, score_visible)
 	track.touch(pad, accepted)
 	if not chart.rest_at(at):
 		vibrate_feedback(TOUCH_VIBRATION_MS if accepted else 22, 0.86 if accepted else 0.25)
 	if not accepted:
 		return
 	var note: Chart.Entry = chart.entries[judge.contacts[contact]]
-	var hold: Dictionary = judge.active[pad]
+	var hold: Dictionary = judge.active[note.lane]
 	melody.play(note, at, hold["release_at"])
 	if not hold["resumed"]:
 		play_effect("tap", -14.0, pow(2.0, (note.pitch - 64) / 12.0))

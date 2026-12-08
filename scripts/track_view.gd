@@ -12,6 +12,8 @@ const HORIZON := 344.0
 const TOUCH_TOP := 540.0
 const PAD_TOP := 1096.0
 const PAD_GAP := 14.0
+const COUNT_CENTER := 636.0
+const SCORE_COUNT_CENTER := 809.0
 const PAD_NAMES := ["왼쪽", "오른쪽"]
 const PAD_COLORS := [Color("#391f44"), Color("#213a59")]
 const LANE_ACCENTS := [Color("#fac0e6"), Color("#afeaff")]
@@ -46,8 +48,8 @@ var count_visible := false
 var count_phase := 0.0
 var village_mood := 0.0
 var gameplay := false
+var score_mode := false
 var gifts: Array[Dictionary] = []
-var displayed_boxes: Dictionary = {}
 var departing_boxes: Dictionary = {}
 var notices: Array[Dictionary] = [{}, {}]
 var hit_timers: Array[float] = [0.0, 0.0]
@@ -61,6 +63,8 @@ var result_rank := -1
 var result_started := 0.0
 var pad_styles: Array[StyleBoxFlat] = []
 var combo_style := StyleBoxFlat.new()
+var combo_highlight := StyleBoxFlat.new()
+var combo_flash := 0.0
 var fever_style := StyleBoxFlat.new()
 var rest_style := StyleBoxFlat.new()
 
@@ -82,6 +86,8 @@ func _ready() -> void:
 	combo_style.border_color = Color("#877caa")
 	combo_style.set_border_width_all(2)
 	combo_style.set_corner_radius_all(15)
+	combo_highlight.set_border_width_all(2)
+	combo_highlight.set_corner_radius_all(11)
 	fever_style.set_border_width_all(2)
 	fever_style.set_corner_radius_all(16)
 	rest_style.bg_color = Color("#18373eea")
@@ -92,13 +98,13 @@ func _ready() -> void:
 func clear_effects() -> void:
 	gifts.clear()
 	count_visible = false
-	displayed_boxes.clear()
 	departing_boxes.clear()
 	notices = [{}, {}]
 	hit_timers.fill(0.0)
 	accepted_hits.fill(false)
 	release_timers.fill(0.0)
 	launch_timer = 0.0
+	combo_flash = 0.0
 	result_rank = -1
 
 func touch(pad: int, accepted: bool) -> void:
@@ -106,7 +112,7 @@ func touch(pad: int, accepted: bool) -> void:
 	accepted_hits[pad] = accepted
 
 func show_judgment(result: Dictionary) -> void:
-	var lane: int = result["lane"]
+	var lane: int = result.get("pad", result["lane"])
 	if notices[lane].get("id", -1) <= result["id"]:
 		notices[lane] = {"id": result["id"], "grade": result["grade"], "accuracy": result["accuracy"],
 			"start": time, "until": time + 0.73}
@@ -114,14 +120,9 @@ func show_judgment(result: Dictionary) -> void:
 			release_timers[lane] = 0.24
 
 func finish_box(note: Chart.Entry, missed := false) -> void:
-	var was_visible := displayed_boxes.has(note.id)
-	var bounds: Vector2 = displayed_boxes.get(note.id, span_bounds(note))
-	displayed_boxes.erase(note.id)
-	# A clock jump can skip notes that never reached the viewport.
-	if not was_visible and time > note.finish + chart.beat_seconds:
+	if score_mode or span_bounds(note).x >= size.y:
 		return
-	departing_boxes[note.id] = {"note": note, "bounds": bounds, "from": time,
-		"tail": maxf(time, note.finish), "missed": missed}
+	departing_boxes[note.id] = {"note": note, "from": time, "missed": missed}
 
 func deliver(result: Dictionary, fever := false) -> void:
 	var grade: String = result["grade"]
@@ -135,6 +136,7 @@ func deliver(result: Dictionary, fever := false) -> void:
 
 func update_effects(delta: float) -> void:
 	launch_timer = maxf(0.0, launch_timer - delta)
+	combo_flash = move_toward(combo_flash, 0.0, delta * 3.3)
 	for id in departing_boxes.keys():
 		if departing_bounds(departing_boxes[id]).x >= size.y:
 			departing_boxes.erase(id)
@@ -162,13 +164,15 @@ func _draw() -> void:
 		draw_result_fireworks()
 	if not gameplay or chart == null:
 		return
-	draw_track()
+	if not score_mode:
+		draw_track()
 	if count_visible:
 		draw_count_pulse()
 	draw_house_beacon()
 	draw_deliveries()
 	draw_combo_hud()
-	draw_measure()
+	if not score_mode:
+		draw_measure()
 	draw_control_hints()
 
 func draw_snow() -> void:
@@ -219,10 +223,15 @@ func draw_combo_hud() -> void:
 	centered(font, points.get_center() + Vector2(0, -12.0), "점수", 19, LILAC)
 	centered(font, points.get_center() + Vector2(0, 25.0), str(song_progress.score), 38, GOLD)
 	var bonus := song_progress.combo_bonus_percent()
-	centered(font, streak.get_center() + Vector2(0, 8.0 if bonus == 0 else -1.0),
-		"%d 콤보" % song_progress.combo, 27, GOLD if bonus > 0 else IVORY)
-	if bonus > 0:
-		centered(font, streak.get_center() + Vector2(0, 23.0), "+%d%%" % bonus, 20, GOLD)
+	var combo := song_progress.combo
+	var ink := GOLD if combo > 0 else LILAC
+	combo_highlight.bg_color = Color(ink, (0.12 if combo > 0 else 0.055) + combo_flash * 0.15)
+	combo_highlight.border_color = Color(ink, (0.36 if combo > 0 else 0.15) + combo_flash * 0.43)
+	draw_style_box(combo_highlight, streak.grow(-5.0))
+	var title := "콤보  +%d%%" % bonus if bonus > 0 else "콤보"
+	centered(font, streak.get_center() + Vector2(0, -13.0), title, 18, ink)
+	centered(font, streak.get_center() + Vector2(0, 27.0), str(combo),
+		41 + roundi(combo_flash * 4.0), IVORY.lerp(ink, combo_flash))
 	draw_fever_gauge()
 
 func draw_fever_gauge() -> void:
@@ -341,7 +350,7 @@ func draw_house_beacon() -> void:
 	draw_arc(chimney, 10.0 + glow * 2.0, 0.0, TAU, 18, Color(GOLD, 0.55), 2.0, true)
 
 func draw_count_pulse() -> void:
-	var center := Vector2(size.x * 0.5, 633.0)
+	var center := Vector2(size.x * 0.5, SCORE_COUNT_CENTER if score_mode else COUNT_CENTER)
 	var pulse := 1.0 - smoothstep(0.0, 0.50, count_phase)
 	draw_circle(center, 67.0 + pulse * 7.0, Color("#212344e8"), true, -1.0, true)
 	draw_arc(center, 66.0, 0.0, TAU, 48, Color(GOLD, 0.25), 3.0, true)
@@ -371,16 +380,7 @@ func is_retained(note: Chart.Entry) -> bool:
 	return time >= note.start and not judge.can_resume(note, time) and judge.awaits_input(note, time)
 
 func departing_bounds(box: Dictionary) -> Vector2:
-	var from: float = box["from"]
-	var tail: float = box["tail"]
-	var bounds: Vector2 = box["bounds"]
-	var at_line := Vector2(HIT, HIT + MIN_BOX_HEIGHT)
-	if time < tail:
-		var remaining := (tail - time) / (tail - from)
-		var slide := smoothstep(from, minf(tail, from + 0.20), time)
-		return Vector2(lerpf(at_line.x, bounds.x, remaining), lerpf(bounds.y, at_line.y, slide))
-	var drift := maxf(0.0, time - tail) * BOX_EXIT_SPEED
-	return (at_line if tail > from else bounds) + Vector2.ONE * drift
+	return span_bounds(box["note"])
 
 func draw_departing_box(box: Dictionary) -> void:
 	var note: Chart.Entry = box["note"]
@@ -409,8 +409,6 @@ func draw_span(note: Chart.Entry, emphasized: bool) -> void:
 	var outline := Color("#efd3e8") if note.lane == 0 else Color("#d7edfc")
 	if note.lane < 0:
 		outline = Color("#d2f7e6")
-	else:
-		displayed_boxes[note.id] = bounds
 	if holding:
 		fill = HELD_FILL
 		outline = Color("#fff0a6")
@@ -444,7 +442,7 @@ func draw_caption(note: Chart.Entry, emphasized: bool) -> void:
 	var height := bounds.y - bounds.x
 	if height < 20.0:
 		return
-	var y := minf((bounds.x + bounds.y) * 0.5, HIT - 14.0)
+	var y := (bounds.x + bounds.y) * 0.5
 	var depth := clampf((y-HORIZON) / (HIT-HORIZON), 0.0, 1.0)
 	var center := size.x * 0.5
 	if note.lane >= 0:
@@ -568,8 +566,8 @@ func primary_pad(notes: Array[Chart.Entry]) -> int:
 
 func draw_control_hints() -> void:
 	var rest := chart.rest_entry_at(time)
-	var focus: Array[Chart.Entry] = [judge.lane_focus(0, time), judge.lane_focus(1, time)]
-	var primary := primary_pad(focus) if rest == null else -1
+	var focus: Array[Chart.Entry] = [judge.pad_focus(0, time, score_mode), judge.pad_focus(1, time, score_mode)]
+	var primary := primary_pad(focus) if not score_mode and rest == null else -1
 	for pad in range(PAD_NAMES.size()):
 		var action := action_for_pad(focus[pad], rest != null, primary)
 		draw_pad(pad, focus[pad], action)
@@ -820,13 +818,14 @@ func draw_gift(where: Vector2, width: float, angle: float, tint: Color, ribbon: 
 	draw_set_transform(Vector2.ZERO)
 
 func span_bounds(note: Chart.Entry) -> Vector2:
-	# Pressing changes the lit V marks and color, never the box position.
+	# The chart moves both edges, including after a hold or a judgment ends.
 	var far := minf(LOOK_AHEAD, (note.finish - time) / chart.beat_seconds)
 	var near := maxf(0.0, (note.start - time) / chart.beat_seconds)
 	var bottom := project_y(near)
-	var top := project_y(far)
-	if note.lane >= 0 and near == 0.0:
-		top = minf(top, HIT - MIN_BOX_HEIGHT)
+	var top := project_y(maxf(0.0, far))
+	if note.lane >= 0:
+		top += maxf(0.0, time - note.finish) * BOX_EXIT_SPEED
+		bottom = maxf(bottom, top + MIN_BOX_HEIGHT)
 	return Vector2(top, bottom)
 
 func project_y(depth: float) -> float:

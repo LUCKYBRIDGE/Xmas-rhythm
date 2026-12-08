@@ -14,18 +14,21 @@ var contacts: Dictionary = {}
 var active: Dictionary = {}
 var interrupted: Dictionary = {}
 var candidates: Array[int] = [0, 0]
+var last_pressed: Chart.Entry
 
 func _init(song: Chart) -> void:
 	chart = song
 
-func press(lane: int, contact: int, time: float) -> bool:
-	if lane < 0 or lane > 1 or contacts.has(contact):
+func press(pad: int, contact: int, time: float, score_mode := false) -> bool:
+	if pad < 0 or pad > 1 or contacts.has(contact):
 		return false
 	# A touch beginning during a rest cannot be carried forward to the next note.
 	contacts[contact] = -1
-	if chart.rest_at(time) or active.has(lane):
+	if chart.rest_at(time) or hold_on_pad(active, pad) != null:
 		return false
-	if interrupted.has(lane):
+	var paused := hold_on_pad(interrupted, pad)
+	if paused != null:
+		var lane := paused.lane
 		var hold: Dictionary = interrupted[lane]
 		if time <= float(hold["resume_by"]) + EPSILON:
 			hold["gap"] = maxf(0.0, time - float(hold["lifted_at"]))
@@ -36,25 +39,61 @@ func press(lane: int, contact: int, time: float) -> bool:
 			return true
 		resolve_interruption(lane)
 
-	var chosen: Chart.Entry = null
-	var distance := INF
-	var track: Array = chart.lanes[lane]
-	for i in range(candidates[lane], track.size()):
-		var note: Chart.Entry = track[i]
-		var offset := time - note.start
-		if offset < -0.150 - EPSILON:
-			break
-		if not results.has(note.id) and in_press_window(note, time) and absf(offset) < distance - EPSILON:
-			chosen = note
-			distance = absf(offset)
-
+	var chosen := press_candidate(pad, time, score_mode)
 	if chosen == null:
 		return false
 
 	contacts[contact] = chosen.id
-	active[lane] = {"id": chosen.id, "pressed": time, "gap": 0.0, "resumed": false,
+	active[chosen.lane] = {"id": chosen.id, "pad": pad, "pressed": time, "gap": 0.0, "resumed": false,
 		"release_at": minf(chosen.silence_at, maxf(chosen.finish, time + chosen.rescue_hold()))}
+	if last_pressed == null or last_pressed.id < chosen.id:
+		last_pressed = chosen
 	return true
+
+func hold_on_pad(holds: Dictionary, pad: int) -> Chart.Entry:
+	for hold in holds.values():
+		if hold["pad"] == pad:
+			return chart.entries[hold["id"]]
+	return null
+
+func press_candidate(pad: int, time: float, score_mode: bool, preview := false) -> Chart.Entry:
+	var chosen: Chart.Entry
+	var distance := INF
+	for lane in range(2):
+		if (not score_mode and lane != pad) or active.has(lane) or interrupted.has(lane):
+			continue
+		var notes: Array = chart.lanes[lane]
+		for i in range(candidates[lane], notes.size()):
+			var note: Chart.Entry = notes[i]
+			var offset := time - note.start
+			var lookahead := chart.beat_seconds * 1.1 if preview else note.press_window
+			if offset < -lookahead - EPSILON:
+				break
+			if results.has(note.id) or offset > note.late_press_window + EPSILON:
+				continue
+			if score_mode and last_pressed != null and note.id <= last_pressed.id:
+				continue
+			if absf(offset) < distance - EPSILON:
+				chosen = note
+				distance = absf(offset)
+	return chosen
+
+func pad_focus(pad: int, time: float, score_mode: bool) -> Chart.Entry:
+	var note := hold_on_pad(active, pad)
+	if note != null:
+		return note
+	note = hold_on_pad(interrupted, pad)
+	if note != null and can_resume(note, time):
+		return note
+	if not score_mode:
+		note = lane_focus(pad, time)
+		if note != null and not is_holding(note) and not can_resume(note, time):
+			return note
+		return null
+	if chart.rest_at(time):
+		return null
+	note = press_candidate(pad, time, true)
+	return note if note != null else press_candidate(pad, time, true, true)
 
 func in_press_window(note: Chart.Entry, time: float) -> bool:
 	var offset := time - note.start
@@ -150,12 +189,11 @@ func finish_hold(note: Chart.Entry, hold: Dictionary, time: float) -> void:
 
 	var effect_at := maxf(time, note.finish) if grade == "bad" else time
 	finish(note, grade, reason, effect_at, accuracy,
-		{"start": start_error, "end": end_error, "hold": held_error, "gap": gap})
+		{"start": start_error, "end": end_error, "hold": held_error, "gap": gap}, hold["pad"])
 
 func timing_accuracy(note: Chart.Entry, error: float) -> float:
-	var dead_zone := minf(0.024, note.delivery_window * 0.28)
-	var scale := maxf(0.24, note.duration() * 0.70)
-	scale = minf(scale, 0.460)
+	var dead_zone := minf(0.037, note.delivery_window * 0.38)
+	var scale := clampf(note.duration() * 0.75, 0.27, 0.49)
 	# Round down to tenths so the displayed score and the threshold always agree.
 	return floorf(clampf(100.0 - maxf(0.0, error - dead_zone) / scale * 100.0, 0.0, 100.0) * 10.0 + EPSILON) / 10.0
 
@@ -164,7 +202,7 @@ func cancel(contact: int, time: float) -> void:
 	contacts.erase(contact)
 	if id >= 0 and not results.has(id):
 		var note: Chart.Entry = chart.entries[id]
-		finish(note, "miss", "canceled", maxf(note.finish, time))
+		finish(note, "miss", "canceled", maxf(note.finish, time), 0.0, {}, active[note.lane]["pad"])
 
 func advance(time: float) -> void:
 	for lane in range(2):
@@ -193,6 +231,7 @@ func rewind(time: float) -> void:
 	contacts.clear()
 	active.clear()
 	interrupted.clear()
+	last_pressed = null
 	candidates = [0, 0]
 	for note in chart.notes:
 		if note.start >= time - EPSILON:
@@ -216,14 +255,14 @@ func late(note: Chart.Entry, hold: Dictionary) -> void:
 	var start_error: float = hold["pressed"] - note.start
 	var error := maxf(float(hold["gap"]), maxf(absf(start_error), deadline - note.finish))
 	var accuracy := minf(59.0, timing_accuracy(note, error))
-	finish(note, "bad", "late_release", deadline, accuracy, {"start": start_error, "gap": hold["gap"]})
+	finish(note, "bad", "late_release", deadline, accuracy, {"start": start_error, "gap": hold["gap"]}, hold["pad"])
 
-func finish(note: Chart.Entry, grade: String, reason: String, at: float, accuracy := 0.0, errors: Dictionary = {}) -> void:
+func finish(note: Chart.Entry, grade: String, reason: String, at: float, accuracy := 0.0, errors: Dictionary = {}, pad := -1) -> void:
 	if results.has(note.id):
 		return
 	if is_holding(note):
 		active.erase(note.lane)
-	var result := {"id": note.id, "lane": note.lane, "grade": grade, "reason": reason,
+	var result := {"id": note.id, "lane": note.lane, "pad": note.lane if pad < 0 else pad, "grade": grade, "reason": reason,
 		"at": at, "accuracy": accuracy, "errors": errors}
 	results[note.id] = result
 	resolved.emit(result)
