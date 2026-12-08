@@ -149,7 +149,12 @@ func excerpt(from_bar: int, until_bar: int):
 	return clip
 
 func rest_at(time: float) -> bool:
+	return rest_entry_at(time) != null
+
+func rest_entry_at(time: float) -> Entry:
 	for rest in rests:
-		if rest.start <= time and time < rest.finish:
-			return true
-	return false
+		if rest.start > time:
+			break
+		if time < rest.finish:
+			return rest
+	return null

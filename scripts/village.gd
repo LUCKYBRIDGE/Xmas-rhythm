@@ -66,7 +66,7 @@ func _ready() -> void:
 	camera.fov = 43.0
 	camera.far = 105.0
 	add_child(camera)
-	camera.look_at(Vector3(0, 0.5, -8.0))
+	camera.look_at(Vector3(0, 1.94, -8.0))
 	camera.make_current()
 
 	var random := RandomNumberGenerator.new()
@@ -211,9 +211,9 @@ func project_point(point: Node3D, drawing_size: Vector2) -> Vector2:
 
 func make_house(note: Chart.Entry) -> Dictionary:
 	var home := Node3D.new()
-	home.position.x = -1.57 if note.lane == 0 else 1.57
+	home.position.x = -2.08 if note.lane == 0 else 2.08
 	home.position.x += sin(note.id * 2.6) * 0.12
-	home.scale = Vector3.ONE * 0.61
+	home.scale = Vector3.ONE * 0.65
 	home.rotation.y = deg_to_rad(8.0 if note.lane == 0 else -8.0) + sin(note.id) * 0.08
 	add_child(home)
 

@@ -165,7 +165,7 @@ func _ready() -> void:
 	add_child(track)
 	track.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	score = Score.new()
-	score.position = Vector2(32, 197)
+	score.position = Vector2(32, 193)
 	score.size = Vector2(656, 132)
 	add_child(score)
 	score.hide()
@@ -192,26 +192,27 @@ func _ready() -> void:
 	show_menu()
 
 func build_interface() -> void:
-	title_label = label("산타의 선물 박자", 29, CREAM)
-	title_label.position = Vector2(34,28)
-	title_label.size = Vector2(500,49)
+	title_label = label("산타의 선물 박자", 30, CREAM)
+	title_label.position = Vector2(25,18)
+	title_label.size = Vector2(300,46)
+	title_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	add_child(title_label)
 
-	delivery_tally = label("", 18, MUTED)
-	delivery_tally.position = Vector2(35, 79)
-	delivery_tally.size = Vector2(220, 27)
+	delivery_tally = label("", 20, GOLD)
+	delivery_tally.position = Vector2(26, 64)
+	delivery_tally.size = Vector2(298, 30)
 	add_child(delivery_tally)
 
 	pause_button = button("Ⅱ", false)
-	pause_button.position = Vector2(622,32)
-	pause_button.size = Vector2(63,57)
+	pause_button.position = Vector2(621,23)
+	pause_button.size = Vector2(75,63)
 	pause_button.pressed.connect(pause_game)
 	pause_button.tooltip_text = "일시정지"
 	add_child(pause_button)
 
 	vibration_button = button("", false)
-	vibration_button.position = Vector2(466, 32)
-	vibration_button.size = Vector2(134, 66)
+	vibration_button.position = Vector2(473, 23)
+	vibration_button.size = Vector2(134, 63)
 	vibration_button.focus_mode = Control.FOCUS_NONE
 	vibration_button.add_theme_font_size_override("font_size", 20)
 	vibration_button.text = "진동 켬" if vibration_enabled else "진동 끔"
@@ -219,16 +220,17 @@ func build_interface() -> void:
 	add_child(vibration_button)
 
 	score_button = button("악보 켬" if score_visible else "악보", false)
-	score_button.position = Vector2(337, 32)
-	score_button.size = Vector2(117, 66)
+	score_button.position = Vector2(344, 23)
+	score_button.size = Vector2(115, 63)
 	score_button.focus_mode = Control.FOCUS_NONE
 	score_button.add_theme_font_size_override("font_size", 20)
 	score_button.pressed.connect(toggle_score)
 	add_child(score_button)
 
-	count_label = label("", 62, CREAM, true)
-	count_label.position = Vector2(141,632)
-	count_label.size = Vector2(438,112)
+	count_label = label("", 84, CREAM, true)
+	count_label.position = Vector2(141,572)
+	count_label.size = Vector2(438,128)
+	count_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	count_label.pivot_offset = count_label.size * 0.5
 	count_label.add_theme_color_override("font_shadow_color", Color("#160f38"))
 	count_label.add_theme_constant_override("shadow_offset_y", 4)
@@ -765,7 +767,9 @@ func _process(delta: float) -> void:
 
 func show_count(count: int, beat: float) -> void:
 	count_label.text = str(count) if count > 0 else ""
-	count_label.scale = Vector2.ONE * (1.0 + 0.15 * (1.0 - smoothstep(0.02, 0.44, fposmod(beat, 1.0))))
+	track.count_visible = count > 0
+	track.count_phase = fposmod(beat, 1.0)
+	count_label.scale = Vector2.ONE * (1.0 + 0.15 * (1.0 - smoothstep(0.02, 0.44, track.count_phase)))
 
 func update_atmosphere(delta: float) -> void:
 	var target := song_progress.village_mood if state in [Run.PLAYING, Run.COUNT_IN, Run.COMPLETE] else 0.0
@@ -778,13 +782,13 @@ func update_atmosphere(delta: float) -> void:
 func animate_flight(delta: float) -> void:
 	var coast := 1.0 if state != Run.MENU else 0.72
 	score_layout = move_toward(score_layout, float(score.visible), delta * 5.0)
-	var flight_height := 116.0 if state == Run.MENU else 162.0
-	var sleigh_size := 1.0 if state == Run.MENU else 0.88
+	var flight_height := 116.0 if state == Run.MENU else 173.0
+	var sleigh_size := 1.0 if state == Run.MENU else 1.06
 	var recoil := smoothstep(0.0, 0.16, track.launch_timer)
 	santa.position = Vector2(223.5 + sin(ambient*1.35)*5.5*coast,
-		flight_height + score_layout * 101.0 + (sin(ambient*2.85)*5.8 + sin(ambient*4.2)*1.5)*coast - recoil * 6.0)
+		flight_height + score_layout * 141.0 + (sin(ambient*2.85)*5.8 + sin(ambient*4.2)*1.5)*coast - recoil * 6.0)
 	santa.rotation = sin(ambient*1.72) * 0.036 * coast
-	santa.scale = Vector2.ONE * (sleigh_size - score_layout * 0.23 + sin(ambient*2.45)*0.012)
+	santa.scale = Vector2.ONE * (sleigh_size - score_layout * 0.27 + sin(ambient*2.45)*0.012)
 	santa_material.set_shader_parameter("stride",ambient)
 	santa_material.set_shader_parameter("upgrade", 0.0 if state == Run.MENU else float(song_progress.sleigh_tier))
 	santa_material.set_shader_parameter("fever", state == Run.PLAYING and song_progress.fever_active(elapsed))

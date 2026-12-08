@@ -544,6 +544,39 @@ func test_last_delivery(game) -> void:
 	check(game.state == game.Run.COMPLETE and game.result_art.visible and game.track.result_rank >= 0,
 		"Animated results should appear after the last landing is visible")
 
+func test_play_hierarchy(game) -> void:
+	game.start_round("practice")
+	game.music.stop()
+	var note: Chart.Entry = game.chart.notes[0]
+	var right: Chart.Entry = game.chart.notes[1]
+	var track: Track = game.track
+	check(track.pad_rect(0).size.y >= 164.0, "The main touch target must have space for a full-size note and its V marks")
+	game.elapsed = note.start
+	track.time = game.elapsed
+	check(track.action_for_pad(note, false) == Track.PadAction.READY, "A playable note should expose the press action")
+	game.press_pad(note.lane, 41)
+	check(track.action_for_pad(note, false) == Track.PadAction.HELD, "A held note should have its own action state")
+	game.elapsed = note.finish - 0.04
+	track.time = game.elapsed
+	check(track.action_for_pad(note, false) == Track.PadAction.RELEASE, "The next action near the tail should be to release")
+	game.elapsed = note.finish
+	track.time = game.elapsed
+	game.end_contact(41)
+	track.time = right.start
+	var short_bounds := track.span_bounds(right)
+	check(short_bounds.y - short_bounds.x >= 55.0, "A half-beat box at the hit line must have room for a readable caption")
+	var fresh: Chart.Entry = game.chart.notes[2]
+	track.time = fresh.start + 0.02
+	var focus: Array[Chart.Entry] = [fresh, right]
+	var primary := track.primary_pad(focus)
+	check(primary == fresh.lane and track.action_for_pad(fresh, false, primary) == Track.PadAction.READY
+		and track.action_for_pad(right, false, primary) == Track.PadAction.LATE,
+		"When input windows overlap, the current beat should lead and the older note should offer late recovery")
+	var rest: Chart.Entry = game.chart.rests[0]
+	track.time = rest.start + rest.duration() * 0.5
+	check(game.chart.rest_entry_at(track.time) == rest and track.action_for_pad(null, true) == Track.PadAction.REST,
+		"The shared rest display must know which rest and its actual duration")
+
 func test_excerpt_scene(game) -> void:
 	game.start_round("carol")
 	game.music.stop()
@@ -631,6 +664,7 @@ func test_scene() -> void:
 	test_player_melody(game)
 	test_visible_late_input(game)
 	test_early_release_box(game)
+	test_play_hierarchy(game)
 	test_last_delivery(game)
 	test_excerpt_scene(game)
 	game.start_round("practice")

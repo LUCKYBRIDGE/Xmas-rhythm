@@ -7,28 +7,33 @@ const Grades = preload("res://scripts/delivery_grade.gd")
 const Progress = preload("res://scripts/song_progress.gd")
 const BeatMarks = preload("res://scripts/beat_marks.gd")
 
-const HIT := 840.0
-const HORIZON := 392.0
+const HIT := 888.0
+const HORIZON := 344.0
 const TOUCH_TOP := 540.0
-const PAD_TOP := 1166.0
-const PAD_GAP := 12.0
+const PAD_TOP := 1096.0
+const PAD_GAP := 14.0
 const PAD_NAMES := ["왼쪽", "오른쪽"]
-const PAD_COLORS := [Color("#482f58"), Color("#2c4269")]
-const LANE_ACCENTS := [Color("#f0b0d8"), Color("#a5ddfa")]
-const HALF_WIDTH := 302.0
-const LOOK_AHEAD := 12.0
+const PAD_COLORS := [Color("#391f44"), Color("#213a59")]
+const LANE_ACCENTS := [Color("#fac0e6"), Color("#afeaff")]
+const HALF_WIDTH := 314.0
+const LOOK_AHEAD := 8.5
 const BOX_EXIT_SECONDS := 0.44
-const MIN_BOX_HEIGHT := 30.0
+const MIN_BOX_HEIGHT := 43.0
 const IVORY := Color("#fff4d8")
 const GOLD := Color("#ffd299")
 const LILAC := Color("#c8b6ed")
 const NIGHT := Color("#111632")
 const NOTE_INK := Color("#14121c")
-const NOTE_COLORS := [Color("#d1a5cc"), Color("#9fc9e8")]
-const HELD_FILL := Color("#d5a976")
+const NOTE_COLORS := [Color("#efb9d9"), Color("#b5ddf4")]
+const HELD_FILL := Color("#e5b17a")
 const RECOVERY_INK := Color("#a0efdc")
 const NOTE_NAMES := {1: "8분", 2: "4분", 3: "점4분", 4: "2분", 6: "점2분", 8: "온"}
 const MUSIC_FONT = preload("res://assets/fonts/music.ttf")
+enum PadAction { IDLE, UPCOMING, READY, HELD, RELEASE, REJOIN, REST, LATE }
+const PAD_PROMPTS := {
+	PadAction.READY: "지금 누르기", PadAction.HELD: "누르는 중",
+	PadAction.RELEASE: "손 떼기", PadAction.REJOIN: "이어 누르기", PadAction.LATE: "늦어도 가능"
+}
 
 var chart: Chart
 var judge: Judge
@@ -37,6 +42,8 @@ var song_progress: Progress
 var font: Font
 var time := 0.0
 var ambient := 0.0
+var count_visible := false
+var count_phase := 0.0
 var village_mood := 0.0
 var gameplay := false
 var gifts: Array[Dictionary] = []
@@ -55,6 +62,7 @@ var result_started := 0.0
 var pad_styles: Array[StyleBoxFlat] = []
 var combo_style := StyleBoxFlat.new()
 var fever_style := StyleBoxFlat.new()
+var rest_style := StyleBoxFlat.new()
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -65,17 +73,25 @@ func _ready() -> void:
 	for i in range(PAD_NAMES.size()):
 		var style := StyleBoxFlat.new()
 		style.set_border_width_all(2)
-		style.set_corner_radius_all(23)
+		style.set_corner_radius_all(24)
+		style.shadow_color = Color("#090c21")
+		style.shadow_size = 4
+		style.shadow_offset = Vector2(0.0, 5.0)
 		pad_styles.append(style)
-	combo_style.bg_color = Color("#29223eea")
-	combo_style.border_color = Color("#b2a4d8")
+	combo_style.bg_color = Color("#181c37f4")
+	combo_style.border_color = Color("#877caa")
 	combo_style.set_border_width_all(2)
 	combo_style.set_corner_radius_all(15)
 	fever_style.set_border_width_all(2)
 	fever_style.set_corner_radius_all(16)
+	rest_style.bg_color = Color("#18373eea")
+	rest_style.border_color = Color("#89ccbf")
+	rest_style.set_border_width_all(2)
+	rest_style.set_corner_radius_all(21)
 
 func clear_effects() -> void:
 	gifts.clear()
+	count_visible = false
 	displayed_boxes.clear()
 	departing_boxes.clear()
 	notices = [{}, {}]
@@ -146,6 +162,9 @@ func _draw() -> void:
 	if not gameplay or chart == null:
 		return
 	draw_track()
+	if count_visible:
+		draw_count_pulse()
+	draw_house_beacon()
 	draw_deliveries()
 	draw_combo_hud()
 	draw_measure()
@@ -191,12 +210,13 @@ func draw_sleigh_trail() -> void:
 func draw_combo_hud() -> void:
 	if song_progress == null:
 		return
-	var points := Rect2(21.0, 110.0, 170.0, 76.0)
-	var streak := Rect2(202.0, 110.0, 178.0, 76.0)
-	draw_style_box(combo_style, points)
-	draw_style_box(combo_style, streak)
-	centered(font, points.get_center() + Vector2(0, -12.0), "점수", 17, LILAC)
-	centered(font, points.get_center() + Vector2(0, 24.0), str(song_progress.score), 34, GOLD)
+	var points := Rect2(21.0, 106.0, 170.0, 74.0)
+	var streak := Rect2(191.0, 106.0, 188.0, 74.0)
+	draw_style_box(combo_style, Rect2(21.0, 106.0, size.x - 42.0, 74.0))
+	draw_line(Vector2(191.0, 119.0), Vector2(191.0, 167.0), Color(LILAC, 0.35), 1.4, true)
+	draw_line(Vector2(379.0, 119.0), Vector2(379.0, 167.0), Color(LILAC, 0.35), 1.4, true)
+	centered(font, points.get_center() + Vector2(0, -12.0), "점수", 19, LILAC)
+	centered(font, points.get_center() + Vector2(0, 25.0), str(song_progress.score), 38, GOLD)
 	var bonus := song_progress.combo_bonus_percent()
 	centered(font, streak.get_center() + Vector2(0, 8.0 if bonus == 0 else -1.0),
 		"%d 콤보" % song_progress.combo, 27, GOLD if bonus > 0 else IVORY)
@@ -208,13 +228,14 @@ func draw_fever_gauge() -> void:
 	var fever := song_progress.fever_active(time)
 	var fraction := song_progress.gauge(time)
 	var spent := song_progress.fever_trigger_note >= 0 and time >= song_progress.fever_end
-	var frame := Rect2(391.0, 110.0, size.x - 412.0, 76.0)
+	var frame := Rect2(391.0, 111.0, size.x - 416.0, 62.0)
 	var tint := GOLD if fever or fraction >= 0.80 else Color("#9de1ec")
 	if spent:
 		tint = Color("#c1b8d0")
-	fever_style.bg_color = Color("#3c2b34f4") if fever else Color("#202a46f0")
-	fever_style.border_color = tint if fever else tint.darkened(0.30)
-	draw_style_box(fever_style, frame)
+	if fever:
+		fever_style.bg_color = Color("#463039")
+		fever_style.border_color = GOLD
+		draw_style_box(fever_style, frame)
 	var caption := "피버 ×2" if fever else "피버"
 	var amount := "%d%%" % roundi(fraction * 100.0)
 	if fever:
@@ -222,12 +243,12 @@ func draw_fever_gauge() -> void:
 		amount = "%d박" % maxi(1, remaining_beats)
 	elif spent:
 		amount = "완료"
-	var text_y := frame.position.y + 32.0
-	draw_string(font, Vector2(frame.position.x + 16.0, text_y), caption, HORIZONTAL_ALIGNMENT_LEFT, -1, 25, tint)
+	var text_y := frame.position.y + 27.0
+	draw_string(font, Vector2(frame.position.x + 16.0, text_y), caption, HORIZONTAL_ALIGNMENT_LEFT, -1, 23, tint)
 	var amount_width := font.get_string_size(amount, HORIZONTAL_ALIGNMENT_LEFT, -1, 22).x
 	draw_string(font, Vector2(frame.end.x - 16.0 - amount_width, text_y), amount, HORIZONTAL_ALIGNMENT_LEFT, -1, 22, IVORY)
-	var bar := Rect2(frame.position.x + 16.0, frame.position.y + 47.0, frame.size.x - 32.0, 14.0)
-	draw_rect(bar, Color("#121b30"))
+	var bar := Rect2(frame.position.x + 16.0, frame.position.y + 40.0, frame.size.x - 32.0, 11.0)
+	draw_rect(bar, Color("#313958"))
 	var fill := Rect2(bar.position, Vector2(bar.size.x * fraction, bar.size.y))
 	if fill.size.x > 0.0:
 		draw_rect(fill, tint.darkened(0.12))
@@ -243,8 +264,16 @@ func draw_track() -> void:
 	var side_top := outer_at(distant)
 	var side_bottom := outer_at(HIT)
 	var middle := size.x * 0.5
-	draw_colored_polygon(PackedVector2Array([Vector2(middle-side_top,distant), Vector2(middle+side_top,distant),
-		Vector2(middle+side_bottom,HIT), Vector2(middle-side_bottom,HIT)]), Color(0.10,0.13,0.26,0.77))
+	var road := corners(distant, HIT, -1, 1)
+	var near_road := Color("#111a3bf4")
+	var far_road := Color("#1825489c")
+	draw_polygon(road, PackedColorArray([far_road, far_road, near_road, near_road]))
+	for side in [-1.0, 1.0]:
+		var top_edge := Vector2(middle + side * side_top, distant)
+		var bottom_edge := Vector2(middle + side * side_bottom, HIT)
+		var edge: Color = LANE_ACCENTS[0] if side < 0.0 else LANE_ACCENTS[1]
+		draw_line(top_edge, bottom_edge, Color(edge, 0.16), 12.0, true)
+		draw_line(top_edge, bottom_edge, Color(edge, 0.54), 2.6, true)
 	for box in departing_boxes.values():
 		draw_departing_box(box)
 	var approaching: Array[Chart.Entry] = []
@@ -265,7 +294,7 @@ func draw_track() -> void:
 	var first_tick := maxi(0, ceili(current_beat * 2.0))
 	for tick in range(first_tick, floori((current_beat + LOOK_AHEAD) * 2.0) + 1):
 		var y := project_y(tick * 0.5 - current_beat)
-		var alpha := lerpf(0.12, 0.44, clampf((y-distant) / (HIT-distant), 0.0, 1.0))
+		var alpha := lerpf(0.12, 0.46, clampf((y-distant) / (HIT-distant), 0.0, 1.0))
 		var span := outer_at(y)
 		var tint := Color(0.83, 0.77, 0.97, alpha)
 		if tick % 2 == 0:
@@ -276,9 +305,7 @@ func draw_track() -> void:
 				Color(GOLD, 0.36 + alpha * 1.02) if bar_line else tint, 3.1 if bar_line else 1.5, true)
 		elif y < HIT - 2.0:
 			draw_dashes(y, middle-span, middle+span, tint)
-	for column in [-1, 0, 1]:
-		var color := Color(0.86, 0.74, 0.95, 0.52) if column != 0 else Color(1, 0.84, 0.64, 0.60)
-		draw_line(Vector2(middle+side_top*column,distant), Vector2(middle+side_bottom*column,HIT), color, 2.0, true)
+	draw_line(Vector2(middle, distant), Vector2(middle, HIT), Color(IVORY, 0.48), 2.2, true)
 	for note in approaching:
 		draw_caption(note, false)
 	for note in at_line:
@@ -287,9 +314,10 @@ func draw_track() -> void:
 
 	var beat_distance := absf(current_beat - roundf(current_beat))
 	var pulse := clampf(1.0 - beat_distance * 5.0, 0.0, 1.0)
+	draw_line(Vector2(middle-side_bottom,HIT+4.0), Vector2(middle+side_bottom,HIT+4.0), Color(NIGHT, 0.68), 12.0, true)
 	draw_line(Vector2(middle-side_bottom,HIT), Vector2(middle+side_bottom,HIT),
-		Color(1.0,0.62,0.25,0.18+pulse*0.11), 12.0, true)
-	draw_line(Vector2(middle-side_bottom,HIT), Vector2(middle+side_bottom,HIT), GOLD.lerp(IVORY,pulse), 4.0, true)
+		Color(1.0,0.62,0.25,0.30+pulse*0.19), 16.0, true)
+	draw_line(Vector2(middle-side_bottom,HIT), Vector2(middle+side_bottom,HIT), GOLD.lerp(IVORY,pulse), 5.0, true)
 	for lane in range(2):
 		var x := middle + (-side_bottom if lane == 0 else 0.0)
 		var strike := hit_timers[lane] / 0.21 if accepted_hits[lane] else 0.0
@@ -299,6 +327,25 @@ func draw_track() -> void:
 			var bloom := 1.0 - release_timers[lane] / 0.24
 			var center := Vector2(x + side_bottom * 0.5, HIT + 10)
 			draw_arc(center, 11.0 + bloom * 30.0, 0.12, PI - 0.12, 18, Color(GOLD, (1.0-bloom)*0.75), 2.6, true)
+
+func draw_house_beacon() -> void:
+	var id := village.current_target
+	if id < 0 or not village.houses.has(id):
+		return
+	var chimney := village.target_point(id, "good", size)
+	if chimney.y < HIT + 12.0 or chimney.y > PAD_TOP - 36.0:
+		return
+	var glow := 0.5 + sin(ambient * 7.0) * 0.5
+	draw_circle(chimney, 10.0 + glow * 4.0, Color(GOLD, 0.16), true, -1.0, true)
+	draw_arc(chimney, 10.0 + glow * 2.0, 0.0, TAU, 18, Color(GOLD, 0.55), 2.0, true)
+
+func draw_count_pulse() -> void:
+	var center := Vector2(size.x * 0.5, 633.0)
+	var pulse := 1.0 - smoothstep(0.0, 0.50, count_phase)
+	draw_circle(center, 67.0 + pulse * 7.0, Color("#212344e8"), true, -1.0, true)
+	draw_arc(center, 66.0, 0.0, TAU, 48, Color(GOLD, 0.25), 3.0, true)
+	draw_arc(center, 66.0, -PI * 0.5, -PI * 0.5 + maxf(0.01, count_phase) * TAU, 40,
+		Color(GOLD, 0.96), 4.0, true)
 
 func draw_measure() -> void:
 	if time < 0.0 or time >= chart.duration_seconds:
@@ -407,20 +454,21 @@ func draw_caption(note: Chart.Entry, emphasized: bool) -> void:
 	var center := size.x * 0.5
 	if note.lane >= 0:
 		center += outer_at(y) * (-0.5 if note.lane == 0 else 0.5)
-	var limit := 46 if emphasized else roundi(lerpf(20.0, 38.0, depth))
-	var text_size := clampi(roundi(height * 0.88), 17, limit)
-	var beat_width := clampf(text_size * 0.46, 9.0, 22.0)
+	var limit := 62 if emphasized else roundi(lerpf(22.0, 52.0, depth))
+	var stacked := height >= 78.0
+	var text_size := clampi(roundi(height * (0.70 if stacked else 0.81)), 17, limit)
+	var beat_width := clampf(text_size * 0.46, 9.0, 27.0)
 	var progress := held_progress(note) if judge.is_holding(note) or judge.can_resume(note, time) else 1.0
-	if height >= 62.0:
-		draw_note_caption(note, Vector2(center, y - 10.0), text_size, NOTE_INK)
-		BeatMarks.draw(self, Vector2(center, y + text_size * 0.48), note.ticks, NOTE_INK, beat_width, progress)
+	if stacked:
+		draw_note_caption(note, Vector2(center, y - 14.0), text_size, NOTE_INK)
+		BeatMarks.draw(self, Vector2(center, y + text_size * 0.53), note.ticks, NOTE_INK, beat_width, progress)
 	else:
 		draw_note_caption(note, Vector2(center, y), text_size, NOTE_INK, beat_width, progress)
 
 func draw_note_caption(note: Chart.Entry, where: Vector2, text_size: int, ink: Color, beat_width := 0.0, progress := 1.0) -> void:
 	var rest := note.lane < 0
 	var symbol := String.chr(note_symbol(note.ticks, rest))
-	var glyph_size := roundi(text_size * (1.48 if note.ticks == 8 else 1.12))
+	var glyph_size := roundi(text_size * (1.55 if note.ticks == 8 else 1.20))
 	var glyph_width := MUSIC_FONT.get_string_size(symbol, HORIZONTAL_ALIGNMENT_LEFT, -1, glyph_size).x
 	var dotted := note.ticks in [3, 6]
 	var gap := text_size * (0.37 if dotted else 0.20)
@@ -434,8 +482,9 @@ func draw_note_caption(note: Chart.Entry, where: Vector2, text_size: int, ink: C
 	var number := str(units) if units > 0 else ""
 	var half := note.ticks % 2 == 1
 	var suffix := "박자 쉼" if rest else "박자"
+	var suffix_size := maxi(15, roundi(text_size * 0.77))
 	var digits := font.get_string_size(number, HORIZONTAL_ALIGNMENT_LEFT, -1, text_size).x
-	var tail_width := font.get_string_size(suffix, HORIZONTAL_ALIGNMENT_LEFT, -1, text_size).x
+	var tail_width := font.get_string_size(suffix, HORIZONTAL_ALIGNMENT_LEFT, -1, suffix_size).x
 	var fraction_width := text_size * 0.69 if half else 0.0
 	var marks_width := BeatMarks.span_width(note.ticks, beat_width)
 	var marks_gap := text_size * 0.42 if beat_width > 0.0 else 0.0
@@ -451,7 +500,7 @@ func draw_note_caption(note: Chart.Entry, where: Vector2, text_size: int, ink: C
 	if half:
 		draw_fraction(x, where.y, text_size, ink)
 		x += fraction_width
-	draw_string(font, Vector2(x,baseline), suffix, HORIZONTAL_ALIGNMENT_LEFT, -1, text_size, ink)
+	draw_string(font, Vector2(x,baseline), suffix, HORIZONTAL_ALIGNMENT_LEFT, -1, suffix_size, ink)
 	if beat_width > 0.0:
 		var marks_x := x + tail_width + marks_gap + marks_width * 0.5
 		BeatMarks.draw(self, Vector2(marks_x, where.y), note.ticks, ink, beat_width, progress)
@@ -494,68 +543,114 @@ func pad_at(where: Vector2) -> int:
 			return pad
 	return -1
 
+func action_for_pad(note: Chart.Entry, resting: bool, primary := -1) -> PadAction:
+	if note != null and judge.is_holding(note):
+		var deadline: float = judge.active[note.lane]["release_at"]
+		return PadAction.RELEASE if deadline - time <= 0.10 else PadAction.HELD
+	if resting:
+		return PadAction.REST
+	if note == null:
+		return PadAction.IDLE
+	if judge.can_resume(note, time):
+		return PadAction.REJOIN
+	if not judge.awaits_input(note, time):
+		return PadAction.UPCOMING
+	if primary < 0 or primary == note.lane:
+		return PadAction.READY
+	return PadAction.LATE if note.start < time else PadAction.UPCOMING
+
+func primary_pad(notes: Array[Chart.Entry]) -> int:
+	var closest := INF
+	var lane := -1
+	for note in notes:
+		if note == null or not judge.awaits_input(note, time) or judge.can_resume(note, time):
+			continue
+		var distance := absf(note.start - time)
+		if distance < closest:
+			closest = distance
+			lane = note.lane
+	return lane
+
 func draw_control_hints() -> void:
-	var resting := chart.rest_at(time)
+	var rest := chart.rest_entry_at(time)
+	var focus: Array[Chart.Entry] = [judge.lane_focus(0, time), judge.lane_focus(1, time)]
+	var primary := primary_pad(focus) if rest == null else -1
 	for pad in range(PAD_NAMES.size()):
-		var rect := pad_rect(pad)
-		var focus: Chart.Entry = judge.lane_focus(pad, time)
-		var holding := focus != null and judge.is_holding(focus)
-		if resting and not holding:
-			focus = null
-		var ready := focus != null and judge.awaits_input(focus, time)
-		var waiting := ready and judge.can_resume(focus, time)
-		var lit := holding or ready
-		var accent: Color = LANE_ACCENTS[pad]
-		var flash := clampf(hit_timers[pad] / 0.21, 0.0, 1.0)
-		var pressed := maxf(flash, 0.40 if pad_down[pad] > 0 else 0.0)
-		var style := pad_styles[pad]
-		var base: Color = PAD_COLORS[pad]
-		var notice: Dictionary = notices[pad]
-		var has_notice: bool = notice.get("until", 0.0) > time and not notice.is_empty()
-		var release_now := holding and float(judge.active[pad]["release_at"]) - time <= 0.10
-		var ink := GOLD if holding else RECOVERY_INK if waiting else accent
-		style.bg_color = base.lerp(ink, minf(0.52, (0.17 if lit else 0.0) + pressed * 0.42))
-		if resting and not holding:
-			style.bg_color = base.darkened(0.24)
-		style.border_color = ink if lit else accent.darkened(0.24)
-		style.set_border_width_all(4 if lit else 2)
-		if has_notice and not lit:
-			var grade_tint: Color = Grades.FEEDBACK[notice["grade"]]["accent"]
-			style.border_color = grade_tint
-		draw_style_box(style, rect.grow(-pressed * 3.0))
-		if flash > 0.0 and accepted_hits[pad]:
-			var inset := 19.0 + (1.0 - flash) * 15.0
-			var y := rect.position.y + 9.0 + (1.0 - flash) * 6.0
-			draw_line(Vector2(rect.position.x + inset, y), Vector2(rect.end.x - inset, y),
-				Color(IVORY, flash * 0.72), 2.5, true)
-		if focus != null:
-			var caption: String = PAD_NAMES[pad]
-			if holding:
-				caption = "손 떼기" if release_now else "누르는 중"
-			elif waiting:
-				caption = "이어 누르기"
-			elif ready:
-				caption = "지금 누르기"
-			var x := rect.get_center().x
-			caption += " · " + note_name(focus.ticks, false)
-			centered(font, Vector2(x, rect.position.y + 23.0), caption, 20, ink if lit else LILAC)
-			draw_note_caption(focus, Vector2(x, rect.position.y + 48.0), 32, IVORY)
-			var progress := held_progress(focus) if holding or waiting else 1.0
-			BeatMarks.draw(self, Vector2(x, rect.position.y + 78.0), focus.ticks, IVORY if release_now else ink, 25.0, progress)
-			if waiting:
-				var hold: Dictionary = judge.interrupted[pad]
-				var fraction := clampf(inverse_lerp(hold["lifted_at"], hold["resume_by"], time), 0.0, 1.0)
-				var width := (rect.size.x - 36.0) * (1.0 - fraction)
-				var center := Vector2(x, rect.end.y - 7.0)
-				draw_line(center - Vector2(width * 0.5, 0.0), center + Vector2(width * 0.5, 0.0),
-					RECOVERY_INK, 2.5, true)
-			elif has_notice and not holding:
-				draw_judgment(rect, notice, true)
-		elif has_notice:
-			centered(font, Vector2(rect.get_center().x, rect.position.y + 26.0), PAD_NAMES[pad], 19, LILAC)
-			draw_judgment(rect, notice)
+		var action := action_for_pad(focus[pad], rest != null, primary)
+		draw_pad(pad, focus[pad], action)
+	if rest != null and judge.active.is_empty():
+		draw_rest_prompt(rest)
+
+func draw_pad(pad: int, note: Chart.Entry, action: PadAction) -> void:
+	var rect := pad_rect(pad)
+	var accent: Color = LANE_ACCENTS[pad]
+	var holding := action in [PadAction.HELD, PadAction.RELEASE]
+	var ready := action in [PadAction.READY, PadAction.REJOIN]
+	var active := holding or ready
+	var ink := GOLD if holding else RECOVERY_INK if action == PadAction.REJOIN else accent
+	var flash := clampf(hit_timers[pad] / 0.21, 0.0, 1.0)
+	var down := pad_down[pad] > 0
+	var style := pad_styles[pad]
+	var base: Color = PAD_COLORS[pad]
+	var notice: Dictionary = notices[pad]
+	var has_notice: bool = notice.get("until", 0.0) > time and not notice.is_empty()
+	style.bg_color = base.lerp(ink, (0.23 if active else 0.0) + (0.14 if down else 0.0))
+	style.border_color = ink if active else Color(accent, 0.56)
+	style.set_border_width_all(4 if active else 2)
+	style.shadow_offset.y = 2.0 if down else 6.0
+	if action == PadAction.REST:
+		style.bg_color = base.darkened(0.31)
+		style.border_color = Color(accent, 0.24)
+	elif action == PadAction.LATE:
+		style.border_color = Color(GOLD, 0.72)
+	elif has_notice and not active:
+		style.border_color = Grades.FEEDBACK[notice["grade"]]["accent"]
+	var plate := rect.grow(-1.0 if active else -2.0)
+	if down:
+		plate.position.y += 2.0
+		plate.size.y -= 2.0
+	draw_style_box(style, plate)
+	if active:
+		var shine := Rect2(plate.position + Vector2(19, 9), Vector2(plate.size.x - 38, 4))
+		draw_rect(shine, Color(ink, 0.30 + flash * 0.52))
+	if action == PadAction.REST:
+		return
+	var x := rect.get_center().x
+	if note != null:
+		var caption: String = PAD_PROMPTS.get(action, PAD_NAMES[pad] + " 다음 음")
+		centered(font, Vector2(x, plate.position.y + 35.0), caption, 28 if active else 21, ink if active else LILAC)
+		var y := plate.position.y + 80.0
+		draw_note_caption(note, Vector2(x, y), 58 if active else 47, IVORY)
+		var progress := held_progress(note) if holding or action == PadAction.REJOIN else 1.0
+		BeatMarks.draw(self, Vector2(x, plate.position.y + 129.0), note.ticks, IVORY if action == PadAction.RELEASE else ink, 34.0, progress)
+		if action == PadAction.REJOIN:
+			var hold: Dictionary = judge.interrupted[pad]
+			var fraction := clampf(inverse_lerp(hold["lifted_at"], hold["resume_by"], time), 0.0, 1.0)
+			var width := (plate.size.x - 46.0) * (1.0 - fraction)
+			var center := Vector2(x, plate.end.y - 13.0)
+			draw_line(center - Vector2(width * 0.5, 0.0), center + Vector2(width * 0.5, 0.0), RECOVERY_INK, 4.0, true)
+		elif has_notice and not holding:
+			draw_judgment(rect, notice, true)
 		else:
-			centered(font, rect.get_center() + Vector2(0, 10.0), PAD_NAMES[pad], 31, IVORY if lit else LILAC)
+			centered(font, Vector2(x, plate.end.y - 13.0), note_name(note.ticks, false), 18, IVORY)
+	elif has_notice:
+		centered(font, Vector2(x, rect.position.y + 49.0), PAD_NAMES[pad], 21, LILAC)
+		draw_judgment(rect, notice)
+	else:
+		var side := -1.0 if pad == 0 else 1.0
+		var center := Vector2(x, rect.get_center().y - 17.0)
+		draw_polyline(PackedVector2Array([center + Vector2(-side * 4, -11), center + Vector2(side * 9, 0),
+			center + Vector2(-side * 4, 11)]), Color(accent, 0.76), 3.4, true)
+		centered(font, Vector2(x, rect.get_center().y + 38.0), PAD_NAMES[pad], 31, LILAC)
+
+func draw_rest_prompt(rest: Chart.Entry) -> void:
+	var center := size.x * 0.5
+	var plate := Rect2(center - 220.0, PAD_TOP + 9.0, 440.0, size.y - PAD_TOP - 31.0)
+	draw_style_box(rest_style, plate)
+	centered(font, Vector2(center, plate.position.y + 35.0), "쉼표 · 손 떼고 쉬기", 26, RECOVERY_INK)
+	draw_note_caption(rest, Vector2(center, plate.position.y + 77.0), 53, IVORY)
+	var progress := clampf((time - rest.start) / rest.duration(), 0.0, 1.0)
+	BeatMarks.draw(self, Vector2(center, plate.end.y - 20.0), rest.ticks, RECOVERY_INK, 33.0, progress)
 
 func draw_judgment(rect: Rect2, notice: Dictionary, compact := false) -> void:
 	var feedback: Dictionary = Grades.FEEDBACK[notice["grade"]]
@@ -563,8 +658,8 @@ func draw_judgment(rect: Rect2, notice: Dictionary, compact := false) -> void:
 	var tint: Color = feedback["accent"]
 	var fade := clampf((notice["until"] - time) / 0.19, 0.0, 1.0)
 	var pop := 1.0 - smoothstep(0.0, 0.19, time - float(notice["start"]))
-	var font_size := 17 if compact else 29 + maxi(rank, 0) + roundi(pop * (2.0 + maxi(rank, 0)))
-	var baseline := Vector2(rect.get_center().x, rect.position.y + (99.0 if compact else 69.0))
+	var font_size := 18 if compact else 34 + maxi(rank, 0) + roundi(pop * (2.0 + maxi(rank, 0)))
+	var baseline := Vector2(rect.get_center().x, rect.position.y + (163.0 if compact else 106.0))
 	tint.a = fade
 	var caption: String = feedback["label"]
 	if rank >= 0:
@@ -744,7 +839,7 @@ func span_bounds(note: Chart.Entry) -> Vector2:
 	return Vector2(minf(top, bottom - MIN_BOX_HEIGHT) if holding or judge.can_resume(note, time) else top, bottom)
 
 func project_y(depth: float) -> float:
-	return HORIZON + (HIT-HORIZON) / maxf(0.88,1.0+depth*0.18)
+	return HORIZON + (HIT-HORIZON) / maxf(0.88,1.0 + depth * 0.243)
 
 func outer_at(y: float) -> float:
 	return minf(size.x * 0.5 - 12.0, HALF_WIDTH * (y - HORIZON) / (HIT - HORIZON))
