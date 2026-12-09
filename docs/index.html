@@ -466,6 +466,8 @@
     }
 
     const params = new URLSearchParams(location.search);
+    // `?qa`: the games publish their clock, notes and boxes so tools/qa-play.js can play with real key and mouse events.
+    window.xmasQa = params.has('qa');
     const selected = params.get('game');
     const title = selected === 'delivery' ? '선물배달' : selected === 'punch' ? '선물펀치' : null;
     window.xmasBackToSelection = () => location.assign('./');
@@ -839,7 +841,7 @@
           await new Engine({
             executable: 'index',
             mainPack: selected + '.pck',
-            fileSizes: {"index.wasm":39514754,"delivery.pck":5431288,"punch.pck":941028},
+            fileSizes: {"index.wasm":39514754,"delivery.pck":5432472,"punch.pck":941476},
             onProgress(current, total) {
               if (total <= 0) return;
               progress.max = total;
