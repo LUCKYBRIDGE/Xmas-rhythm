@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# -*- coding: utf-8 -*-
 """Build assets/fonts/village-ui-extra.ttf: glyphs the game text uses that the village-ui subset lacks.
 
 Source: Noto Sans KR Regular (OFL), the same design as village-ui (Noto Sans CJK KR Regular).
@@ -20,8 +21,9 @@ SPARE = "가각간갈감갑값갔강같개거걱건걸검것게겠겨격견결�
 
 def used_text():
     chars = set()
-    # Song titles live in the chart files, so they count as game text too.
-    for path in [*ROOT.glob("scripts/*.gd"), *ROOT.glob("modes/**/*.gd"), *ROOT.glob("assets/audio/*.json")]:
+    # Charts and the selected destination both supply text to the Godot UI.
+    for path in [*ROOT.glob("scripts/*.gd"), *ROOT.glob("modes/**/*.gd"), *ROOT.glob("assets/audio/*.json"),
+                 ROOT / "planning/world/data/regions.mjs"]:
         for literal in re.findall(r'"([^"\n]*)"', path.read_text(encoding="utf-8")):
             chars.update(ch for ch in literal if ord(ch) > 127)
     return chars

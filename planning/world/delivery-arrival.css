@@ -1,0 +1,125 @@
+.arrival-dialog {
+  --ink: #102e36;
+  --paper: #fff1d7;
+  --gold: #ffdb91;
+  box-sizing: border-box;
+  width: min(820px, calc(100vw - 40px));
+  height: min(740px, calc(100dvh - 40px));
+  max-width: none;
+  max-height: none;
+  margin: auto;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid #c9b985a6;
+  border-radius: 19px;
+  background: #102c33;
+  color: var(--paper);
+  box-shadow: 0 24px 100px #030b17c9, 0 0 0 5px #d4bb7a0a;
+  font: 500 16px/1.35 "Village UI", system-ui, sans-serif;
+  text-align: start;
+}
+.arrival-dialog::backdrop {
+  background: linear-gradient(#03131fe8, #061c28e8), url("../../menu-sky.webp") center / cover;
+}
+.arrival-card { height: 100%; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; }
+.arrival-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  padding: 16px clamp(16px, 4vw, 32px);
+  background: linear-gradient(105deg, #113b41, #142e36);
+  border-bottom: 1px solid #e5c98168;
+}
+.arrival-heading p, .arrival-receipt p, .arrival-heading h1 { margin: 0; }
+.arrival-location { font-size: 13px; color: #cfdfcf; letter-spacing: .065em; }
+.arrival-heading h1 { margin-top: 2px; font-size: clamp(27px, 5vw, 42px); line-height: 1.1; overflow-wrap: anywhere; }
+.arrival-postmark {
+  display: grid;
+  flex: none;
+  place-content: center;
+  width: 50px;
+  height: 50px;
+  border: 3px double #e3c88d;
+  border-radius: 50%;
+  color: #e3c88d;
+  font: 700 12px/1.15 ui-monospace, monospace;
+  letter-spacing: .12em;
+  text-align: center;
+  transform: rotate(9deg);
+}
+.arrival-postmark span { font-size: 17px; }
+.arrival-stage { position: relative; isolation: isolate; overflow: hidden; background: #133740; }
+.arrival-stage canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; pointer-events: none; }
+.arrival-stage::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  border: 9px solid transparent;
+  background: linear-gradient(#f4dfaa70,#f4dfaa70) left top/22px 1px,
+    linear-gradient(#f4dfaa70,#f4dfaa70) left top/1px 22px,
+    linear-gradient(#f4dfaa70,#f4dfaa70) right bottom/22px 1px,
+    linear-gradient(#f4dfaa70,#f4dfaa70) right bottom/1px 22px;
+  background-repeat: no-repeat;
+}
+.arrival-receipt {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  color: var(--ink);
+  background: var(--paper);
+  padding: 18px clamp(16px, 4vw, 32px) 16px;
+}
+.arrival-receipt::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 4px;
+  background: repeating-linear-gradient(125deg, #b9564b 0 10px, #f7e7cc 10px 20px, #558285 20px 30px, #f7e7cc 30px 40px);
+}
+.arrival-message { font-size: 15px; font-weight: 650; }
+.arrival-count { display: flex; align-items: baseline; gap: 4px; }
+.arrival-count strong { font-size: clamp(30px, 5vw, 46px); line-height: 1.15; font-variant-numeric: tabular-nums; }
+.arrival-count span { font-size: 19px; }
+.arrival-progress { font: 550 13px/1.4 system-ui, sans-serif; color: #4a625f; }
+.arrival-action {
+  display: flex; align-items: center; justify-content: center; gap: 9px; flex: none;
+  padding: 10px 16px; min-height: 44px;
+  background: transparent; color: var(--ink); border: 1px solid #73847a; border-radius: 999px;
+  cursor: pointer; font: inherit; font-weight: 700;
+}
+.arrival-action i { font: 24px/.7 system-ui, sans-serif; }
+.arrival-action:hover { background: #ecdfc5; }
+.is-received .arrival-action { color: #fff2db; background: #184951; border-color: #184951; }
+.is-received .arrival-action:hover { background: #225c64; }
+.arrival-action:focus-visible { outline: 3px solid #aa5030; outline-offset: 3px; }
+@media (max-width: 540px) {
+  .arrival-dialog { width: calc(100vw - 16px); height: min(740px, calc(100dvh - 20px)); border-radius: 16px; }
+  .arrival-heading { padding-block: 13px; }
+  .arrival-postmark { width: 41px; height: 41px; }
+  .arrival-receipt { padding: 15px 13px; gap: 6px; }
+  .arrival-action { padding-inline: 12px; gap: 6px; font-size: 14px; }
+}
+@media (max-height: 480px) {
+  .arrival-dialog { height: calc(100dvh - 10px); width: min(760px, calc(100vw - 20px)); border-radius: 12px; }
+  .arrival-heading { padding-block: 6px; }
+  .arrival-heading h1 { font-size: 23px; }
+  .arrival-location { font-size: 11px; }
+  .arrival-postmark { width: 33px; height: 33px; font-size: 10px; }
+  .arrival-postmark span { font-size: 12px; }
+  .arrival-receipt { padding-block: 8px 5px; }
+  .arrival-count strong { font-size: 25px; }
+  .arrival-message, .arrival-progress { font-size: 12px; }
+}
+
+.arrival-count[hidden] { display: none; }
+.arrival-receipt .arrival-overflow { margin-block: 4px; font-size: 14px; font-weight: 650; }
+@media (prefers-reduced-motion: no-preference) {
+  .arrival-dialog:not(.is-received) .arrival-stage {
+    animation: arrival-approach .72s cubic-bezier(.2,.75,.25,1) both;
+  }
+  @keyframes arrival-approach {
+    from { clip-path: inset(5% 5% round 12px); filter: brightness(.78); }
+    to { clip-path: inset(0 round 0); filter: brightness(1); }
+  }
+}

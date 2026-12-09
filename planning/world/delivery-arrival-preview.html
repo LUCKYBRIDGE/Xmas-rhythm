@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>리듬 산타 · 목적지 수령 미리보기</title>
+  <style>
+    @font-face { font-family: "Village UI"; src: url("../../village-ui.otf"); }
+    @font-face { font-family: "Village UI"; src: url("../../village-ui-extra.ttf"); }
+    body {
+      margin: 0; min-height: 100dvh; background: #102c33; color: #fff1d7;
+      font: 1rem/1.45 "Village UI", system-ui, sans-serif;
+      display: grid; place-items: center;
+    }
+    main { box-sizing: border-box; width: min(420px, 100%); padding: 24px; }
+    h1 { font-size: 1.6rem; }
+    form { display: grid; gap: 14px; }
+    label { display: grid; gap: 4px; }
+    select, input, button { box-sizing: border-box; min-height: 44px; font: inherit; }
+    select, input { width: 100%; padding: 6px 9px; border: 1px solid #adc5b5; border-radius: 8px; }
+    label:has(input[type=checkbox]) { display: flex; align-items: center; gap: 8px; }
+    input[type=checkbox] { width: 20px; }
+    button { background: #fff1d7; color: #102c33; border: 0; border-radius: 8px; cursor: pointer; }
+    button:disabled { opacity: .65; }
+    :focus-visible { outline: 3px solid #ffdb91; outline-offset: 3px; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>목적지 수령 미리보기</h1>
+    <p>미리보기의 수량은 선물 지갑에 기록되지 않습니다.</p>
+    <form>
+      <label>목적지<select id="destination"></select></label>
+      <label>이번에 받은 선물<input id="amount" type="number" min="1" step="1" required></label>
+      <label><input id="reduced" type="checkbox">수령 장면 바로 보기</label>
+      <button type="submit" disabled>재생</button>
+    </form>
+    <p id="status" role="status"></p>
+  </main>
+  <script type="module">
+    import { REGION_FIELDS, regions } from "./data/regions.mjs";
+    import { prepareDeliveryArrival, showDeliveryArrival } from "./delivery-arrival.mjs";
+
+    const form = document.querySelector("form");
+    const select = document.getElementById("destination");
+    const amount = document.getElementById("amount");
+    const reduced = document.getElementById("reduced");
+    const play = form.querySelector("button");
+    const status = document.getElementById("status");
+    const at = field => REGION_FIELDS.indexOf(field);
+    const places = new Map(regions.map(row => [row[at("id")], {
+      name: row[at("name")], target: row[at("children")],
+    }]).filter(([, place]) => place.target > 0));
+    const sorted = [...places].sort(([, a], [, b]) => a.name.localeCompare(b.name, "ko"));
+    select.replaceChildren(...sorted.map(([id, place]) => new Option(place.name, id)));
+    select.value = places.has("410") ? "410" : sorted[0][0];
+
+    function setAmount() {
+      const { target } = places.get(select.value);
+      amount.max = target;
+      amount.value = Math.min(target, 130000);
+    }
+    setAmount();
+    select.addEventListener("change", setAmount);
+    form.addEventListener("submit", async event => {
+      event.preventDefault();
+      if (play.disabled) return;
+      play.disabled = true;
+      status.textContent = "";
+      const areaId = select.value;
+      const sent = amount.valueAsNumber;
+      try {
+        await showDeliveryArrival({ areaId, ...places.get(areaId),
+          amount: sent, sent, reducedMotion: reduced.checked });
+      } catch (error) {
+        console.error(error);
+        status.textContent = "배달 장면을 불러오지 못했어요.";
+      } finally {
+        play.disabled = false;
+        play.focus();
+      }
+    });
+
+    play.disabled = false;
+    prepareDeliveryArrival().catch(console.error);
+  </script>
+</body>
+</html>

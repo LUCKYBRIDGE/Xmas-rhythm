@@ -42,7 +42,7 @@ function project(lon, lat) {
 
 // The part of a territory the camera should frame: its largest landmass plus the islands near it.
 // Far-away parts (Alaska and Hawaii for the United States, overseas departments for France) are left out.
-export function focusBounds(rings, projectPoint = project) {
+export function focusBounds(rings, projectPoint = project, nearbyRatio = 1.25) {
   const boxes = rings.map(ring => {
     const box = { minX: Infinity, maxX: -Infinity, minY: Infinity, maxY: -Infinity, area: 0 };
     let previous;
@@ -60,7 +60,7 @@ export function focusBounds(rings, projectPoint = project) {
   }).filter(box => Number.isFinite(box.minX));
   if (!boxes.length) return undefined;
   const main = boxes.reduce((best, box) => (box.area > best.area ? box : best));
-  const reach = Math.max(main.maxX - main.minX, main.maxY - main.minY, .004) * 1.25;
+  const reach = Math.max(main.maxX - main.minX, main.maxY - main.minY, .004) * nearbyRatio;
   const focus = { minX: main.minX, maxX: main.maxX, minY: main.minY, maxY: main.maxY };
   for (const box of boxes) {
     const gapX = Math.max(0, box.minX - main.maxX, main.minX - box.maxX);

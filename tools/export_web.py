@@ -48,6 +48,12 @@ def build_packs(executable, stage):
         )
         if check.returncode != 0 or "ERROR:" in check.stderr:
             raise SystemExit(f"{preset} did not start from its exported files:\n{check.stdout}{check.stderr}")
+        if mode == "delivery":
+            subprocess.run(
+                [*command, "--path", str(stage), "--main-pack", str(pack),
+                 "--script", str(ROOT / "tools/check_delivery_pack.gd")],
+                cwd=ROOT, check=True,
+            )
         sizes[pack.name] = pack.stat().st_size
     return sizes
 
@@ -120,6 +126,8 @@ def main():
             shutil.copyfile(ROOT / "web" / name, stage / name)
         copy_world(stage)
         if args.preview:
+            shutil.copyfile(ROOT / "planning/world/delivery-arrival-preview.html",
+                            stage / "world/map/arrival-preview.html")
             for name in SHARED_FILES:
                 shutil.copyfile(DOCS / name, stage / name)
             (stage / ".gdignore").touch()

@@ -15,6 +15,7 @@ func check() -> void:
 		for name in DirAccess.get_files_at(folder):
 			if name.ends_with(".gd") or name.ends_with(".json"):
 				files.append(folder.path_join(name))
+	files.append("res://planning/world/data/regions.mjs")
 	var literal := RegEx.create_from_string("\"([^\"\\n]*)\"")
 	for path in files:
 		for found in literal.search_all(FileAccess.get_file_as_string(path)):

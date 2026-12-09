@@ -463,6 +463,31 @@
     window.xmasOpenGame = mode => location.assign(mode === 'punch' ? '?guide=punch' : mode === 'delivery' ? '?go=delivery' : '?game=' + encodeURIComponent(mode));
     window.xmasChooseDestination = () => location.assign('?go=delivery');
 
+    // The game calls this only after its destination receipt has committed.
+    let arrivalOpen = false;
+    window.xmasShowDeliveryArrival = async (json, onClosed) => {
+      if (selected !== 'delivery' || arrivalOpen) {
+        onClosed();
+        return;
+      }
+      const canvas = document.getElementById('canvas');
+      arrivalOpen = true;
+      canvas.inert = true;
+      try {
+        const details = JSON.parse(json);
+        const { showDeliveryArrival } = await import('./world/map/delivery-arrival.mjs');
+        await showDeliveryArrival({ ...details,
+          reducedMotion: details.reducedMotion || matchMedia('(prefers-reduced-motion: reduce)').matches });
+      } catch (error) {
+        console.error('배달 도착 장면을 열지 못했어요.', error);
+      } finally {
+        arrivalOpen = false;
+        canvas.inert = false;
+        canvas.focus({ preventScroll: true });
+        onClosed();
+      }
+    };
+
     // Shared gift wallet. Godot sends JSON commands; the reply comes back only after IndexedDB commits.
     const walletModule = import('./web/gift-wallet.mjs');
     const walletReady = walletModule.then(module => module.openWallet());
@@ -801,6 +826,11 @@
             },
           }).startGame();
           loadingPanel.remove();
+          if (selected === 'delivery' && window.xmasDestination) {
+            import('./world/map/delivery-arrival.mjs')
+              .then(module => module.prepareDeliveryArrival())
+              .catch(error => console.warn('배달 장면 미리 읽기 실패', error));
+          }
         } catch (error) {
           showLoadError(error);
         }

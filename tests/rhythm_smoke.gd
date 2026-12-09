@@ -782,6 +782,7 @@ func test_excerpt_scene(game) -> void:
 			"reason":"short_hold" if low else "aligned", "id":note.id}
 	game.song_progress.update(game.judge.results)
 	game.complete_round()
+	preload("res://tests/delivery_arrival.gd").run(game, check)
 	var best: Dictionary = game.records.best_for("carol").duplicate()
 	check(game.section_button.visible and game.section_button.text == "4~5마디 연습" and not best.is_empty(),
 		"The full result must expose its weaker bars and record the completed song")

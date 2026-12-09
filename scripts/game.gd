@@ -1,5 +1,7 @@
 extends Control
 
+signal delivery_arrived(details: Dictionary)
+
 const Chart = preload("res://scripts/rhythm_chart.gd")
 const Judge = preload("res://scripts/rhythm_judge.gd")
 const Track = preload("res://scripts/track_view.gd")
@@ -84,6 +86,9 @@ var shake := Feel.Shake.new()
 var wallet: GiftWallet
 var run_id := ""
 var run_token := 0
+var last_arrival_token := -1
+var arrival_closed_callback: JavaScriptObject
+var waiting_for_arrival := false
 var run_error := ""
 var shortage_song := ""
 var wallet_line: Label
@@ -243,6 +248,11 @@ func _ready() -> void:
 	shake.reduced = reduced_effects
 	haptics.enabled = vibration_enabled
 	if OS.has_feature("web"):
+		if str(JavaScriptBridge.eval("typeof window.xmasShowDeliveryArrival")) == "function":
+			var shell := JavaScriptBridge.get_interface("window")
+			arrival_closed_callback = JavaScriptBridge.create_callback(close_delivery_arrival)
+			delivery_arrived.connect(func(details: Dictionary):
+				shell.xmasShowDeliveryArrival(JSON.stringify(details), arrival_closed_callback))
 		if str(JavaScriptBridge.eval("typeof navigator.vibrate")) == "function":
 			web_navigator = JavaScriptBridge.get_interface("navigator")
 		if str(JavaScriptBridge.eval("typeof window.xmasSetSidePads")) == "function":
@@ -764,7 +774,7 @@ func close_route_map() -> void:
 
 func practice_from_map() -> void:
 	if map_panel.visible and not route_view.selection.is_empty():
-		start_round(map_song, route_view.selection)
+		request_start(map_song, route_view.selection)
 
 func show_menu() -> void:
 	stop_audio()
@@ -898,7 +908,7 @@ func start_count_in(at: float) -> void:
 
 func practice_offered_section() -> void:
 	if state == Run.COMPLETE and not section_offer.is_empty():
-		start_round(round_id, section_offer)
+		request_start(round_id, section_offer)
 
 func retry_song() -> void:
 	request_start(round_id, active_section if state == Run.PAUSED else {})
@@ -978,13 +988,30 @@ func complete_round() -> void:
 		play_effect(summary["sound"], -7.0)
 	intermission_grades.text = grade_summary()
 	intermission_grades.show()
-	settle_round(is_excerpt)
 	resume_button.hide()
 	next_button.visible = round_id == "practice" and not is_excerpt
 	section_button.visible = not section_offer.is_empty()
 	section_button.text = ("이 구간 다시 연습" if is_excerpt else Review.section_name(section_offer) + " 연습") if section_button.visible else ""
 	replay_button.text = "곡 전체 연주" if is_excerpt else "다시 연주"
 	replay_button.show()
+	waiting_for_arrival = arrival_closed_callback != null and not destination.is_empty() \
+		and not is_excerpt and GiftWallet.is_formal(round_id) and not run_id.is_empty()
+	if waiting_for_arrival:
+		intermission.hide()
+		result_art.hide()
+	else:
+		focus_song_result()
+	settle_round(is_excerpt)
+
+func close_delivery_arrival(_args: Array) -> void:
+	if not waiting_for_arrival or state != Run.COMPLETE:
+		return
+	waiting_for_arrival = false
+	result_art.show()
+	intermission.show()
+	focus_song_result()
+
+func focus_song_result() -> void:
 	fit_intermission(525.0)
 	if next_button.visible:
 		next_button.grab_focus()
@@ -1597,6 +1624,7 @@ func on_delivery_run(result: Dictionary, token: int) -> void:
 		run_error = str(result.get("code", "SAVE_UNAVAILABLE"))
 
 func abandon_run() -> void:
+	waiting_for_arrival = false
 	if not run_id.is_empty():
 		wallet.cancel_run(run_id)
 	run_id = ""
@@ -1623,15 +1651,16 @@ func settle_round(is_excerpt: bool) -> void:
 	result_wallet.text = "선물을 정리하는 중…"
 	var settling := run_id
 	run_id = ""
-	wallet.finish_run(settling, count, on_round_settled.bind(count), str(destination.get("areaId", "")),
+	wallet.finish_run(settling, count, on_round_settled.bind(count, run_token), str(destination.get("areaId", "")),
 		Grades.for_accuracy(judge.song_accuracy()))
 
-func on_round_settled(result: Dictionary, count: int) -> void:
-	if state != Run.COMPLETE:
+func on_round_settled(result: Dictionary, count: int, token: int) -> void:
+	if state != Run.COMPLETE or token != run_token:
 		return
 	if not result.get("ok", false):
 		result_wallet.text = "이 기기에 선물을 기록하지 못했어요."
 		result_wallet.add_theme_color_override("font_color", Color("#ffb59e"))
+		close_delivery_arrival([])
 		return
 	var ready := int(result["receipt"].get("balances", {}).get("ready", 0))
 	var arrival: Dictionary = result["receipt"].get("arrival", {})
@@ -1648,6 +1677,8 @@ func on_round_settled(result: Dictionary, count: int) -> void:
 			result_wallet.text = "%s 어린이 모두에게 도착! 완료!" % place
 		elif amount > 0:
 			result_wallet.text = "%s에 선물 %s개 도착!  ·  %s 채움" % [place, GiftWallet.short(amount), percent_text(sent, target)]
+		elif sent < target:
+			result_wallet.text = "%s에 도착한 선물이 없어요." % place
 		else:
 			result_wallet.text = "%s 이미 모두 받았어요. 선물은 보낼 선물로 모아 두었어요." % with_josa(place, "은", "는")
 		if amount > 0 and amount < loaded:
@@ -1672,3 +1703,10 @@ func on_round_settled(result: Dictionary, count: int) -> void:
 		haptics.play("reward")
 	result_world_button.visible = wallet.can_open_world() and (ready > 0 or not arrival.is_empty())
 	fit_intermission(525.0)
+	if (intermission.visible or waiting_for_arrival) and not arrival.is_empty() and not result["receipt"].get("replayed", false) \
+			and token != last_arrival_token and arrival.get("areaId") == destination.get("areaId"):
+		last_arrival_token = token
+		delivery_arrived.emit(arrival.merged({"name": destination["name"], "reducedMotion": reduced_effects,
+			"heldForLater": maxi(0, loaded - int(arrival.get("amount", 0)))}))
+	else:
+		close_delivery_arrival([])
