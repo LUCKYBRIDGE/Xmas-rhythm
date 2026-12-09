@@ -5,9 +5,10 @@ const UI_FONT = Fonts.UI
 const PunchPreview = preload("res://modes/gift_punch/preview.gd")
 const PUNCH_SCENE := "res://modes/gift_punch/game.tscn"
 const DELIVERY_SCENE := "res://main.tscn"
-const CREAM := Color("#fff1d2")
-const MUTED := Color("#d1dbef")
-const GOLD := Color("#ffd299")
+const Kit = preload("res://modes/shared/ui_kit.gd")
+const CREAM := Kit.INK
+const MUTED := Kit.INK_SOFT
+const GOLD := Kit.GOLD
 
 @onready var body: VBoxContainer = $Panel/Body
 var choices: VBoxContainer
@@ -25,7 +26,7 @@ func _ready() -> void:
 	ui_theme.set_color("font_color", "Label", CREAM)
 	theme = ui_theme
 
-	var frame := surface(Color("#131a34f5"), Color("#97a6c8"), 28)
+	var frame := Kit.panel()
 	frame.content_margin_left = 30.0
 	frame.content_margin_right = 30.0
 	frame.content_margin_top = 27.0
@@ -56,13 +57,13 @@ func _ready() -> void:
 	back_button = mode_button("게임 선택", false)
 	back_button.custom_minimum_size.y = 83
 	back_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	back_button.add_theme_font_size_override("font_size", 30)
+	back_button.add_theme_font_size_override("font_size", Fonts.step(30))
 	back_button.pressed.connect(show_choices)
 	actions.add_child(back_button)
 	start_button = mode_button("펀치 시작", true)
 	start_button.custom_minimum_size.y = 83
 	start_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	start_button.add_theme_font_size_override("font_size", 30)
+	start_button.add_theme_font_size_override("font_size", Fonts.step(30))
 	start_button.pressed.connect(func(): get_tree().change_scene_to_file(PUNCH_SCENE))
 	actions.add_child(start_button)
 	preview.hide()
@@ -92,7 +93,9 @@ func caption(value: String, size_px: int, ink: Color) -> Label:
 	result.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	result.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	result.add_theme_color_override("font_color", ink)
-	result.add_theme_font_size_override("font_size", size_px)
+	var px := Fonts.step(size_px)
+	result.add_theme_font_size_override("font_size", px)
+	result.add_theme_font_override("font", Fonts.face_for(px))
 	return result
 
 func mode_button(value: String, primary: bool) -> Button:
@@ -100,19 +103,6 @@ func mode_button(value: String, primary: bool) -> Button:
 	result.text = value
 	result.custom_minimum_size.y = 119
 	result.add_theme_font_size_override("font_size", 36)
-	for state in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
-		result.add_theme_color_override(state, CREAM)
-	result.add_theme_stylebox_override("normal", surface(Color("#a12d45") if primary else Color("#263c58"),
-		Color("#eda4a3") if primary else Color("#7faabd"), 20))
-	result.add_theme_stylebox_override("hover", surface(Color("#b73a53") if primary else Color("#345470"), CREAM, 20))
-	result.add_theme_stylebox_override("pressed", surface(Color("#81223a") if primary else Color("#1b2e48"), GOLD, 20))
-	result.add_theme_stylebox_override("focus", surface(Color.TRANSPARENT, GOLD, 20))
-	return result
-
-func surface(fill: Color, edge: Color, radius: int) -> StyleBoxFlat:
-	var result := StyleBoxFlat.new()
-	result.bg_color = fill
-	result.border_color = edge
-	result.set_border_width_all(2)
-	result.set_corner_radius_all(radius)
+	result.add_theme_font_override("font", Fonts.BOLD)
+	Kit.style_button(result, Kit.BERRY if primary else Kit.RAISED)
 	return result

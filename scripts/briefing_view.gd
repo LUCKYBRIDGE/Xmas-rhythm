@@ -5,27 +5,20 @@ const Track = preload("res://scripts/track_view.gd")
 const BeatMarks = preload("res://scripts/beat_marks.gd")
 const UI = preload("res://modes/shared/fonts.gd").BOLD
 const MUSIC = preload("res://assets/fonts/music.ttf")
-const GOLD := Color("#ffd393")
-const CREAM := Color("#fff1dc")
-const MUTED := Color("#dad0ee")
+const Kit = preload("res://modes/shared/ui_kit.gd")
+const GOLD := Kit.GOLD
+const CREAM := Kit.INK
+const MUTED := Kit.INK_SOFT
 const CARD_HEIGHT := 107.0
 
 var chart: Chart
 var notes: Array[int] = []
 var rests: Array[int] = []
-var card := StyleBoxFlat.new()
-var meter_card := StyleBoxFlat.new()
+var card := Kit.flat(Kit.CARD, Kit.SMALL)
+var meter_card := Kit.card(Kit.GOLD_DEEP)
 
 func _ready() -> void:
 	mouse_filter = MOUSE_FILTER_IGNORE
-	card.bg_color = Color("#302749")
-	card.border_color = Color("#61527c")
-	card.set_border_width_all(1)
-	card.set_corner_radius_all(13)
-	meter_card.bg_color = Color("#3c2d4b")
-	meter_card.border_color = Color("#a37a92")
-	meter_card.set_border_width_all(1)
-	meter_card.set_corner_radius_all(16)
 
 func configure(song: Chart) -> void:
 	chart = song

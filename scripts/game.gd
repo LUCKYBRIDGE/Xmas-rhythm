@@ -30,12 +30,10 @@ const SLEIGH_MOTION = preload("res://scripts/sleigh.gdshader")
 const VIEW := Vector2(720.0,1280.0)
 const GAME_TITLE := "리듬 산타"
 const MenuNavigation = preload("res://modes/menu_navigation.gd")
-const CREAM := Color("#fff1d2")
-const MUTED := Color("#d1dbef")
-const GOLD := Color("#ffd299")
-const INDIGO := Color("#151534")
-const CRANBERRY := Color("#a12d45")
-const RIBBON := Color("#eda4a3")
+const Kit = preload("res://modes/shared/ui_kit.gd")
+const CREAM := Kit.INK
+const MUTED := Kit.INK_SOFT
+const GOLD := Kit.GOLD
 const SETTINGS_PATH := "user://settings.cfg"
 const BEAT_VIBRATION_MS := 28
 const TOUCH_VIBRATION_MS := 60
@@ -317,7 +315,7 @@ func build_interface() -> void:
 	count_label.size = Vector2(438,128)
 	count_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	count_label.pivot_offset = count_label.size * 0.5
-	count_label.add_theme_color_override("font_shadow_color", Color("#160f38"))
+	count_label.add_theme_color_override("font_shadow_color", Kit.OUTLINE)
 	count_label.add_theme_constant_override("shadow_offset_y", 4)
 	add_child(count_label)
 
@@ -349,10 +347,11 @@ func build_interface() -> void:
 	mode_hint = label("", 22, MUTED, true)
 	briefing_box.add_child(mode_hint)
 	update_mode_controls()
-	briefing_cost = label("", 25, Color("#ffe6b0"), true)
+	briefing_cost = label("", 25, GOLD, true)
 	briefing_cost.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	# The trip reads as a sleigh ticket: what goes on board and where it flies.
-	var ticket := panel_style(Color("#2b2440"), Color("#d6a34a"), 18)
+	var ticket := Kit.card(Kit.GOLD_DEEP)
+	ticket.border_color = Kit.GOLD_DEEP
 	ticket.border_width_left = 6
 	ticket.content_margin_top = 10.0
 	ticket.content_margin_bottom = 10.0
@@ -421,14 +420,11 @@ func build_interface() -> void:
 	practice_hint.hide()
 	result_wallet = label("", 25, GOLD, true)
 	result_wallet.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	var wallet_style := panel_style(Color("#26304f"), Color("#6f7fa8"), 16)
-	wallet_style.content_margin_top = 8.0
-	wallet_style.content_margin_bottom = 8.0
-	result_wallet.add_theme_stylebox_override("normal", wallet_style)
+	result_wallet.add_theme_stylebox_override("normal", Kit.inset())
 	result_wallet.hide()
 	dialog.add_child(result_wallet)
 	result_world_button = button("세계지도에서 선물 보내기", true)
-	result_world_button.add_theme_stylebox_override("normal", panel_style(Color("#1d5a6b"), Color("#9fe8ff"), 16))
+	Kit.style_button(result_world_button, Kit.TEAL)
 	result_world_button.pressed.connect(func(): wallet.open_world(result_run_id))
 	result_world_button.hide()
 	dialog.add_child(result_world_button)
@@ -496,7 +492,7 @@ func build_home() -> void:
 	menu = panel(382.0, 0.0)
 	menu.position.x = 30.0
 	menu.size.x = 660.0
-	menu.add_theme_stylebox_override("panel", panel_style(Color("#131a34f5"), Color("#97a6c8"), 28))
+	menu.add_theme_stylebox_override("panel", Kit.panel())
 	var home := panel_body(menu)
 	home.add_theme_constant_override("separation", 12)
 	var wordmark := HBoxContainer.new()
@@ -507,9 +503,9 @@ func build_home() -> void:
 		if caption == GAME_TITLE:
 			var title := label(caption, 66, CREAM, true)
 			title.add_theme_constant_override("outline_size", 8)
-			title.add_theme_color_override("font_outline_color", Color("#391a32"))
+			title.add_theme_color_override("font_outline_color", Kit.OUTLINE)
 			title.add_theme_constant_override("shadow_offset_y", 4)
-			title.add_theme_color_override("font_shadow_color", Color("#060919"))
+			title.add_theme_color_override("font_shadow_color", Kit.SHADOW)
 			wordmark.add_child(title)
 		else:
 			var note := label(caption, 40, GOLD, true)
@@ -518,18 +514,12 @@ func build_home() -> void:
 			wordmark.add_child(note)
 	home_hint = label("", 22, GOLD, true)
 	wallet_line = label("", 24, GOLD, true)
-	var wallet_style := panel_style(Color("#222a4a"), Color("#6f7fa8"), 16)
-	wallet_style.content_margin_top = 8.0
-	wallet_style.content_margin_bottom = 8.0
-	wallet_line.add_theme_stylebox_override("normal", wallet_style)
+	wallet_line.add_theme_stylebox_override("normal", Kit.inset())
 	home.add_child(wallet_line)
 	destination_button = button("", false)
 	destination_button.custom_minimum_size.y = 84.0
 	destination_button.add_theme_font_size_override("font_size", Fonts.step(26))
-	var teal := Color("#1f7487")
-	destination_button.add_theme_stylebox_override("normal", lip_style(teal, false))
-	destination_button.add_theme_stylebox_override("hover", lip_style(teal.lightened(0.08), false))
-	destination_button.add_theme_stylebox_override("pressed", lip_style(teal.darkened(0.1), true))
+	Kit.style_button(destination_button, Kit.TEAL)
 	destination_button.pressed.connect(func(): wallet.choose_destination())
 	destination_button.visible = OS.has_feature("web")
 	home.add_child(destination_button)
@@ -590,7 +580,7 @@ func build_home() -> void:
 
 # Formal songs from easiest to hardest. Difficulty and multiplier live in GiftWallet.SONG_LEVELS.
 const HOME_SONGS := ["silent", "carol", "wish", "jingle", "angels", "rush"]
-const HANDS_RED := Color("#ffb59e")
+const HANDS_RED := Kit.WARN
 
 static func song_length(seconds: float) -> String:
 	var total := roundi(seconds)
@@ -611,7 +601,7 @@ func add_home_song(grid: GridContainer, which: String) -> void:
 	grid.add_child(card)
 	var name_label := label(song.title, 28, CREAM)
 	name_label.position = Vector2(18, 8)
-	name_label.add_theme_color_override("font_outline_color", Color("#0d1226"))
+	name_label.add_theme_color_override("font_outline_color", Kit.OUTLINE)
 	name_label.add_theme_constant_override("outline_size", 6)
 	card.add_child(name_label)
 	var sub := label("%s  %s" % [level_stars(which), GiftWallet.multiplier_text(which)], 20, GOLD)
@@ -630,7 +620,7 @@ func add_home_song(grid: GridContainer, which: String) -> void:
 	card.add_child(best)
 	# A thin bar along the bottom fills to the best accuracy, so progress shows across the whole list.
 	var track_bar := ColorRect.new()
-	track_bar.color = Color("#00000066")
+	track_bar.color = Kit.INSET
 	track_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	track_bar.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
 	track_bar.offset_left = 18.0
@@ -678,7 +668,7 @@ func set_home_practice(practice: bool) -> Button:
 		var best_label: Label = entry["best"]
 		var stars: int = {"perfect": 3, "great": 2, "good": 1, "okay": 1}.get(grade, 0)
 		best_label.text = ("추천!" if song == featured else "첫 도전!") if best.is_empty() else "%s %d%%" % ["★".repeat(stars) + "☆".repeat(3 - stars), floori(accuracy)]
-		var fresh_ink := CREAM if song == featured else Color("#9be6c7")
+		var fresh_ink := CREAM if song == featured else Kit.PINE
 		best_label.add_theme_color_override("font_color", fresh_ink if best.is_empty() else accent)
 		var fill: ColorRect = entry["fill"]
 		fill.color = accent
@@ -1529,17 +1519,7 @@ func quiet_button(caption: String) -> Button:
 	element.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	element.add_theme_font_size_override("font_size", Fonts.step(22))
 	element.add_theme_font_override("font", Fonts.BOLD)
-	for state_color in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
-		element.add_theme_color_override(state_color, MUTED)
-	element.add_theme_color_override("font_hover_color", CREAM)
-	var flat := panel_style(Color(1, 1, 1, 0.04), Color.TRANSPARENT, 14)
-	flat.set_border_width_all(0)
-	var hover := panel_style(Color(1, 1, 1, 0.10), Color.TRANSPARENT, 14)
-	hover.set_border_width_all(0)
-	element.add_theme_stylebox_override("normal", flat)
-	element.add_theme_stylebox_override("hover", hover)
-	element.add_theme_stylebox_override("pressed", hover)
-	element.add_theme_stylebox_override("focus", panel_style(Color.TRANSPARENT, GOLD, 14))
+	Kit.style_quiet(element)
 	return element
 
 func choice_button(caption: String, action: Callable) -> Button:
@@ -1547,42 +1527,18 @@ func choice_button(caption: String, action: Callable) -> Button:
 	element.custom_minimum_size.y = 91.0
 	element.toggle_mode = true
 	element.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	element.add_theme_color_override("font_pressed_color", INDIGO)
-	element.add_theme_color_override("font_hover_pressed_color", INDIGO)
-	var selected := panel_style(Color("#d4e3fc"), Color("#e7f0ff"), 16)
-	element.add_theme_stylebox_override("pressed", selected)
-	element.add_theme_stylebox_override("hover_pressed", selected)
+	Kit.style_choice(element)
 	element.pressed.connect(action)
 	return element
 
 func style_button(element: Button, primary: bool, padding := -1.0) -> void:
-	for state_color in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
-		element.add_theme_color_override(state_color, CREAM)
-	# Chunky game buttons: a darker lip under the face that sinks away when pressed.
-	var face := Color("#c4435c") if primary else Color("#34466e")
-	var normal := lip_style(face, false)
-	var hover := lip_style(face.lightened(0.08), false)
-	var pressed := lip_style(face.darkened(0.1), true)
-	pressed.border_color = GOLD
-	for style in [normal, hover, pressed]:
-		style.content_margin_left = padding
-		style.content_margin_right = padding
-	element.add_theme_stylebox_override("normal", normal)
-	element.add_theme_stylebox_override("hover", hover)
-	element.add_theme_stylebox_override("pressed", pressed)
-	element.add_theme_stylebox_override("focus",panel_style(Color.TRANSPARENT,GOLD,16))
-
-func lip_style(face: Color, pressed: bool) -> StyleBoxFlat:
-	var style := panel_style(face, face.darkened(0.45), 18)
-	style.border_width_bottom = 2 if pressed else 8
-	style.content_margin_top = 8.0 if pressed else 2.0
-	return style
+	Kit.style_button(element, Kit.BERRY if primary else Kit.RAISED, padding)
 
 func panel(y: float, height: float) -> PanelContainer:
 	var element := PanelContainer.new()
 	element.position = Vector2(47.0,y)
 	element.size = Vector2(626.0,height)
-	element.add_theme_stylebox_override("panel",panel_style(Color("#151c37f4"),Color("#8494b8"),27))
+	element.add_theme_stylebox_override("panel", Kit.panel())
 	add_child(element)
 	return element
 
@@ -1596,14 +1552,6 @@ func panel_body(element: PanelContainer) -> VBoxContainer:
 	box.add_theme_constant_override("separation",19)
 	margin.add_child(box)
 	return box
-
-func panel_style(color: Color, border: Color, radius: int) -> StyleBoxFlat:
-	var style := StyleBoxFlat.new()
-	style.bg_color = color
-	style.border_color = border
-	style.set_border_width_all(2)
-	style.set_corner_radius_all(radius)
-	return style
 
 # Shared gift wallet ---------------------------------------------------------
 
@@ -1749,7 +1697,7 @@ func settle_round(is_excerpt: bool) -> void:
 			count += 1
 	if run_id.is_empty():
 		result_wallet.text = "선물이 부족해 정산하지 못했어요." if run_error == "INSUFFICIENT_STOCK" else "이 기기에 선물을 기록하지 못했어요."
-		result_wallet.add_theme_color_override("font_color", Color("#ffb59e"))
+		result_wallet.add_theme_color_override("font_color", Kit.WARN)
 		return
 	result_wallet.text = "선물을 정리하는 중…"
 	var settling := run_id
@@ -1762,7 +1710,7 @@ func on_round_settled(result: Dictionary, count: int, token: int) -> void:
 		return
 	if not result.get("ok", false):
 		result_wallet.text = "이 기기에 선물을 기록하지 못했어요."
-		result_wallet.add_theme_color_override("font_color", Color("#ffb59e"))
+		result_wallet.add_theme_color_override("font_color", Kit.WARN)
 		close_delivery_arrival([])
 		return
 	var ready := int(result["receipt"].get("balances", {}).get("ready", 0))
