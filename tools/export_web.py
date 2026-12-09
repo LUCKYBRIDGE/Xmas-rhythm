@@ -122,6 +122,7 @@ def main():
         shutil.copyfile(ROOT / "assets/fonts/village-ui-extra.ttf", stage / "village-ui-extra.ttf")
         shutil.copyfile(ROOT / "assets/fonts/music.ttf", stage / "music.ttf")
         shutil.copyfile(ROOT / "assets/fonts/OFL.txt", stage / "OFL.txt")
+        shutil.copyfile(ROOT / "planning/promo/share-kakao.jpg", stage / "share-kakao.jpg")
         for name in ("info.html", "site-footer.js", "site-footer.css"):
             shutil.copyfile(ROOT / "web" / name, stage / name)
         copy_world(stage)
