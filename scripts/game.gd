@@ -11,6 +11,7 @@ const Score = preload("res://scripts/score_view.gd")
 const Briefing = preload("res://scripts/briefing_view.gd")
 const MedalBadge = preload("res://modes/shared/medal_badge.gd")
 const ResultStars = preload("res://modes/shared/result_stars.gd")
+const MetalTile = preload("res://modes/shared/metal_tile.gd")
 const Grades = preload("res://scripts/delivery_grade.gd")
 const Progress = preload("res://scripts/song_progress.gd")
 const Review = preload("res://scripts/round_review.gd")
@@ -139,7 +140,7 @@ var intermission_body: Label
 var intermission_grades: Label
 var intermission_record: Label
 var result_metrics: HBoxContainer
-var metric_values: Array[Label] = []
+var metric_values: Array[MetalTile] = []
 var timing_review: Label
 var practice_hint: Label
 var next_button: Button
@@ -396,24 +397,12 @@ func build_interface() -> void:
 	result_metrics = HBoxContainer.new()
 	result_metrics.add_theme_constant_override("separation", 8)
 	dialog.add_child(result_metrics)
-	# The result is four grade tiles, best to worst, each in its grade's color.
-	for group in RESULT_GROUPS:
-		var accent: Color = Grades.FEEDBACK[group[1][0]]["accent"]
-		var tile := PanelContainer.new()
-		tile.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		var tile_style := panel_style(Color(accent.darkened(0.78), 0.92), accent.darkened(0.25), 16)
-		tile_style.border_width_bottom = 5
-		tile_style.content_margin_top = 6.0
-		tile_style.content_margin_bottom = 6.0
-		tile.add_theme_stylebox_override("panel", tile_style)
+	# The result is four grade tiles, best to worst, cast in the badge metals: gold, silver, bronze, frost.
+	var metals := [MedalBadge.GOLD, MedalBadge.SILVER, MedalBadge.BRONZE, MedalBadge.SNOW]
+	for i in range(RESULT_GROUPS.size()):
+		var tile := MetalTile.new(metals[i], RESULT_GROUPS[i][0], i * 0.25)
 		result_metrics.add_child(tile)
-		var values := VBoxContainer.new()
-		values.add_theme_constant_override("separation", -4)
-		tile.add_child(values)
-		values.add_child(label(group[0], 22, accent, true))
-		var value := label("", 38, CREAM, true)
-		values.add_child(value)
-		metric_values.append(value)
+		metric_values.append(tile)
 	result_metrics.hide()
 	intermission_record = label("", 22, GOLD, true)
 	intermission_record.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -1054,6 +1043,7 @@ func complete_round() -> void:
 	var counts := grade_counts()
 	for i in range(metric_values.size()):
 		metric_values[i].text = str(counts[i])
+		metric_values[i].restart(reduced_effects)
 	result_metrics.show()
 	timing_review.hide()
 	practice_hint.text = next_goal_line(accuracy)
