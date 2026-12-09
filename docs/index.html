@@ -85,6 +85,24 @@
     .loop b { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: #ffd299; color: #1b1535; font-size: 11px; flex: none; }
     .choice.world { background: #1d5a6b; border-color: #9fe8ff; }
     .choice .badge { align-self: center; margin-top: 6px; padding: 3px 10px; border-radius: 999px; background: #9fe8ff; color: #0f2a35; font-size: 13px; }
+    .backup-open { display: inline-block; margin-top: 14px; padding: 6px 10px; border: 0; background: none; color: #c9d4ee; font: inherit; font-size: 14px; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+    .backup-open:focus-visible, .backup button:focus-visible, .backup label:focus-within { outline: 3px solid #ffd299; outline-offset: 3px; }
+    .backup { box-sizing: border-box; width: min(460px, calc(100% - 24px)); max-height: calc(100dvh - 24px); overflow: auto; padding: 20px 18px 18px; border: 1px solid #798bad; border-radius: 22px; background: #141b35; color: #fff1d2; }
+    .backup::backdrop { background: #070b19cc; }
+    .backup h2 { margin: 0 0 6px; font-size: 22px; }
+    .backup p { margin: 0 0 14px; color: #d1dbef; font-size: 15px; line-height: 1.45; }
+    .backup .row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .backup button, .backup label.pick { display: grid; place-items: center; min-height: 48px; box-sizing: border-box; padding: 8px 10px; border: 1px solid #85a1c9; border-radius: 14px; background: #263c58; color: #fff1d2; font: inherit; font-weight: 700; cursor: pointer; text-align: center; }
+    .backup label.pick input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+    .backup .danger { background: #a12d45; border-color: #eda4a3; }
+    .backup .quiet { margin-top: 10px; width: 100%; background: none; border-color: #ffffff33; font-weight: 400; }
+    .backup table { width: 100%; margin: 4px 0 10px; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
+    .backup th, .backup td { padding: 6px 4px; border-bottom: 1px solid #ffffff1a; text-align: right; }
+    .backup th:first-child { text-align: left; color: #c9d4ee; font-weight: 400; white-space: nowrap; }
+    .backup thead th { color: #ffd299; }
+    .backup .warn { padding: 10px 12px; border-radius: 12px; background: #5a1f2c; color: #ffe0d8; font-size: 14px; }
+    .backup .msg { min-height: 1.4em; margin: 10px 0 0; font-size: 14px; color: #c8f4ff; }
+    .backup .msg.error { color: #ffc2b4; }
     .guide-notes.rests strong { color: #9fe8ff; }
     .guide-notes h2 { margin: 6px 0 0; font-size: 16px; color: #ffd299; text-align: left; }
     .guide-notes { display: grid; gap: 7px; margin: 0 0 20px; padding: 0; list-style: none; }
@@ -206,7 +224,29 @@
     <a class="choice primary" href="?game=delivery">선물 배달<small>캐럴을 연주해 선물을 실어요. 성공한 음표 1개 = 선물 1만 개</small></a>
     <a class="choice" href="?guide=punch">선물펀치<small>상자를 두드려 선물을 모아요. 쉼표 상자는 시간을 늘려요.</small></a>
     <a class="choice world" href="world/map/" id="world-choice">세계지도<small>237개 나라·지역 어린이에게 선물을 보내요.</small><span class="badge" id="world-badge" hidden></span></a>
+    <button class="backup-open" type="button" id="backup-open" hidden>선물 기록 백업 · 불러오기</button>
   </main>
+  <dialog class="backup" id="backup" aria-labelledby="backup-title">
+    <h2 id="backup-title">선물 기록 백업</h2>
+    <p>선물 기록은 이 브라우저에만 저장돼요. 파일로 저장해 두면 사이트 데이터를 지우거나 다른 기기로 옮겨도 이어서 할 수 있어요.</p>
+    <div class="row">
+      <button type="button" id="backup-save">백업 파일 저장</button>
+      <label class="pick">백업 파일 불러오기<input type="file" id="backup-file" accept=".json,application/json"></label>
+    </div>
+    <section id="backup-compare" hidden aria-live="polite">
+      <table>
+        <thead><tr><th></th><th>지금 기록</th><th>백업 파일</th></tr></thead>
+        <tbody id="backup-rows"></tbody>
+      </table>
+      <p class="warn">바꾸면 지금 기록은 사라지고 백업 내용으로 바뀌어요. 두 기록을 합치지는 않아요. 진행 중인 판은 끝나지 않은 것으로 처리돼요.</p>
+      <div class="row">
+        <button type="button" id="backup-save-current">지금 기록 먼저 저장</button>
+        <button type="button" class="danger" id="backup-apply">이 백업으로 바꾸기</button>
+      </div>
+    </section>
+    <p class="msg" id="backup-msg" role="status"></p>
+    <button type="button" class="quiet" id="backup-close">닫기</button>
+  </dialog>
   <main class="picker" id="punch-guide" hidden>
     <h1>선물펀치</h1>
     <p>30초 동안 상자를 두드려 선물을 모아요.<br>빈 곳을 누르면 콤보가 끊겨요.</p>
@@ -329,8 +369,11 @@
     async function showWallet() {
       const note = document.getElementById('wallet-note');
       try {
-        const [{ shortGifts }, wallet] = await Promise.all([walletModule, walletReady]);
+        const [module, wallet] = await Promise.all([walletModule, walletReady]);
+        const { shortGifts } = module;
+        window.walletFormat = module;
         const summary = await wallet.summary();
+        document.getElementById('backup-open').hidden = false;
         document.getElementById('wallet-owned').textContent = shortGifts(summary.owned);
         document.getElementById('wallet-ready').textContent = shortGifts(summary.ready);
         document.getElementById('wallet-sent').textContent = shortGifts(summary.dispatched);
@@ -347,6 +390,114 @@
         note.classList.add('error');
       }
     }
+
+
+    // Backup and restore (contract v1). Restoring replaces the whole wallet after the file is checked and compared.
+    const backupDialog = document.getElementById('backup');
+    const backupMsg = document.getElementById('backup-msg');
+    let pendingBackup = null;
+    const BACKUP_REASONS = {
+      format: '리듬 산타 선물 기록 파일이 아니에요.',
+      version: '이 버전에서 읽을 수 없는 기록 파일이에요. 새로고침한 뒤 다시 시도해 주세요.',
+      dataset: '다른 인구 자료로 만든 기록이라 불러올 수 없어요.',
+      balance: '선물 수가 서로 맞지 않는 파일이에요. 원래 파일인지 확인해 주세요.',
+      history: '보낸 기록과 잔액이 맞지 않는 파일이에요. 원래 파일인지 확인해 주세요.',
+      delivery: '나라·지역 기록이 올바르지 않은 파일이에요.',
+      locked: '아직 열리지 않은 연령대 기록이 들어 있는 파일이에요.',
+      profile: '기록 정보가 올바르지 않은 파일이에요.',
+      size: '파일이 너무 커요. 리듬 산타에서 저장한 파일인지 확인해 주세요.',
+    };
+    function say(text, error = false) {
+      backupMsg.textContent = text;
+      backupMsg.classList.toggle('error', error);
+    }
+    async function childTargets() {
+      try {
+        const { REGION_FIELDS, regions } = await import('./world/map/data/regions.mjs');
+        const id = REGION_FIELDS.indexOf('id');
+        const children = REGION_FIELDS.indexOf('children');
+        return Object.fromEntries(regions.map(row => [row[id], row[children]]));
+      } catch {
+        return undefined; // the map data is optional for the check; balances and history are always verified
+      }
+    }
+    async function saveBackup() {
+      const wallet = await walletReady;
+      const backup = await wallet.exportBackup();
+      const day = new Date(backup.exportedAt);
+      const stamp = [day.getFullYear(), day.getMonth() + 1, day.getDate()].map(n => String(n).padStart(2, '0')).join('-');
+      const url = URL.createObjectURL(new Blob([JSON.stringify(backup)], { type: 'application/json' }));
+      const link = Object.assign(document.createElement('a'), { href: url, download: '리듬산타-선물기록-' + stamp + '.json' });
+      document.body.append(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      say('백업 파일을 저장했어요. 다운로드 폴더를 확인해 주세요.');
+    }
+    function compareRows(now, file) {
+      const { formatGifts } = window.walletFormat;
+      const date = value => value ? new Date(value).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '지금';
+      const rows = [
+        ['저장 시각', '지금', date(file.exportedAt)],
+        ['보유 선물', formatGifts(now.owned), formatGifts(file.owned)],
+        ['보낼 선물', formatGifts(now.ready), formatGifts(file.ready)],
+        ['누적 배달', formatGifts(now.dispatched), formatGifts(file.dispatched)],
+        ['완료한 지역', now.completedChild + '곳', file.completedChild + '곳'],
+      ];
+      const body = document.getElementById('backup-rows');
+      body.replaceChildren(...rows.map(cells => {
+        const tr = document.createElement('tr');
+        cells.forEach((text, index) => tr.append(Object.assign(document.createElement(index ? 'td' : 'th'), { textContent: text })));
+        return tr;
+      }));
+    }
+    async function readBackupFile(file) {
+      pendingBackup = null;
+      document.getElementById('backup-compare').hidden = true;
+      if (!file) return;
+      const module = await walletModule;
+      if (file.size > module.BACKUP_MAX_BYTES) return say(BACKUP_REASONS.size, true);
+      let data;
+      try {
+        data = JSON.parse(await file.text());
+      } catch {
+        return say(BACKUP_REASONS.format, true);
+      }
+      const targets = await childTargets();
+      const checked = module.checkBackup(data, { targets });
+      if (!checked.ok) return say(BACKUP_REASONS[checked.reason] || BACKUP_REASONS.format, true);
+      const wallet = await walletReady;
+      compareRows(await wallet.summary(), checked.summary);
+      pendingBackup = { data, targets };
+      document.getElementById('backup-compare').hidden = false;
+      say('파일을 확인했어요. 두 기록을 비교한 뒤 바꿀지 정해 주세요.');
+    }
+    async function applyBackup() {
+      if (!pendingBackup) return;
+      const wallet = await walletReady;
+      const result = await wallet.restore(pendingBackup.data, { targets: pendingBackup.targets });
+      if (!result.ok) return say(BACKUP_REASONS[result.reason] || '기록을 바꾸지 못했어요. 다시 시도해 주세요.', true);
+      pendingBackup = null;
+      document.getElementById('backup-compare').hidden = true;
+      document.getElementById('backup-file').value = '';
+      say('백업 기록으로 바꿨어요.');
+      showWallet();
+    }
+    function guard(task) {
+      return (...args) => task(...args).catch(error => {
+        console.error(error);
+        say('이 브라우저에서는 선물 기록을 다룰 수 없어요.', true);
+      });
+    }
+    document.getElementById('backup-open').addEventListener('click', () => {
+      say('');
+      backupDialog.showModal();
+    });
+    document.getElementById('backup-close').addEventListener('click', () => backupDialog.close());
+    document.getElementById('backup-save').addEventListener('click', guard(saveBackup));
+    document.getElementById('backup-save-current').addEventListener('click', guard(saveBackup));
+    document.getElementById('backup-file').addEventListener('change', guard(event => readBackupFile(event.target.files[0])));
+    document.getElementById('backup-apply').addEventListener('click', guard(applyBackup));
 
     if (title) {
       document.getElementById('game-picker').hidden = true;
@@ -384,6 +535,7 @@
     } else {
       showWallet();
       window.addEventListener('pageshow', event => { if (event.persisted) showWallet(); });
+      walletReady.then(wallet => wallet.subscribe(showWallet)).catch(() => {});
     }
   </script>
 </body>

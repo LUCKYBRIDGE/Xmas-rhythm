@@ -173,3 +173,103 @@ export function newId(prefix = "op") {
   const random = globalThis.crypto?.randomUUID?.() ?? Math.random().toString(36).slice(2) + Date.now().toString(36);
   return prefix + "-" + random;
 }
+
+// Backup (contract v1 §오류, 백업): one JSON file holds the wallet and the map. Restoring replaces, never merges.
+export const BACKUP_FORMAT = "santa-gift-wallet-backup";
+export const BACKUP_MAX_BYTES = 20 * 1024 * 1024;
+
+const byKey = key => (a, b) => (a[key] < b[key] ? -1 : a[key] > b[key] ? 1 : 0);
+
+export function buildBackup({ profile, deliveries = [], operations = [], runs = [] }, now = Date.now()) {
+  return {
+    format: BACKUP_FORMAT, schemaVersion: SCHEMA_VERSION, datasetId: DATASET_ID, exportedAt: now,
+    profile,
+    deliveries: [...deliveries].sort(byKey("key")),
+    operations: [...operations].sort(byKey("operationId")),
+    // Only settled runs matter: they keep retried results from paying twice. Unfinished runs are dropped.
+    runs: runs.filter(run => run.status === "settled").sort(byKey("runId")),
+  };
+}
+
+const bad = reason => ({ ok: false, code: "BAD_BACKUP", reason });
+const isObject = value => value !== null && typeof value === "object" && !Array.isArray(value);
+
+// Validate a parsed backup before anything is written. `targets` maps child areaId → target when the map data is known.
+export function checkBackup(data, { targets } = {}) {
+  if (!isObject(data) || data.format !== BACKUP_FORMAT) return bad("format");
+  if (data.schemaVersion !== SCHEMA_VERSION) return bad("version");
+  if (data.datasetId !== DATASET_ID) return bad("dataset");
+  if (!Number.isSafeInteger(data.exportedAt) || data.exportedAt < 0) return bad("format");
+  const { profile, deliveries, operations, runs } = data;
+  if (!isObject(profile) || ![deliveries, operations, runs].every(Array.isArray)) return bad("format");
+  if (profile.key !== PROFILE_KEY || typeof profile.profileId !== "string" || !profile.profileId) return bad("profile");
+  if (!Number.isSafeInteger(profile.epoch) || profile.epoch < 1 || !Number.isSafeInteger(profile.revision) || profile.revision < 1) return bad("profile");
+  if (!conserved(profile)) return bad("balance");
+  if (!Array.isArray(profile.unlocked) || !profile.unlocked.includes("child")
+    || !profile.unlocked.every(id => COHORTS.includes(id)) || new Set(profile.unlocked).size !== profile.unlocked.length) return bad("profile");
+  if (!isObject(profile.completed) || !Object.entries(profile.completed).every(([id, n]) => COHORTS.includes(id) && isCount(n))) return bad("profile");
+  const adultsOpen = profile.unlocked.length > 1;
+  if (adultsOpen !== ((profile.completed.child ?? 0) === AREA_COUNT)) return bad("locked");
+
+  const sentByKey = new Map();
+  let sentTotal = 0;
+  let childDone = 0;
+  for (const row of deliveries) {
+    if (!isObject(row) || typeof row.areaId !== "string" || !row.areaId || !COHORTS.includes(row.cohortId)) return bad("delivery");
+    if (row.key !== deliveryKey(row.areaId, row.cohortId) || sentByKey.has(row.key)) return bad("delivery");
+    if (!isCount(row.sent) || row.sent < 1) return bad("delivery");
+    if (!profile.unlocked.includes(row.cohortId)) return bad("locked");
+    if (targets && row.cohortId === "child") {
+      const target = targets[row.areaId];
+      if (!target || row.sent > target) return bad("delivery");
+      if (row.sent === target) childDone += 1;
+    }
+    sentByKey.set(row.key, row.sent);
+    sentTotal += row.sent;
+  }
+  if (!Number.isSafeInteger(sentTotal) || sentTotal !== profile.dispatched) return bad("balance");
+  if (targets && childDone !== (profile.completed.child ?? 0)) return bad("delivery");
+
+  // The history must add up to the final balances: every gift is accounted for by a receipt.
+  const seen = new Set();
+  const opSent = new Map();
+  let punchBundles = 0;
+  let loadedBundles = 0;
+  for (const op of operations) {
+    if (!isObject(op) || typeof op.operationId !== "string" || !op.operationId || seen.has(op.operationId) || !isObject(op.args)) return bad("history");
+    seen.add(op.operationId);
+    if (op.kind === "dispatch") {
+      const { areaId, cohortId, amount } = op.args;
+      if (!isCount(amount) || amount < 1) return bad("history");
+      const key = deliveryKey(areaId, cohortId);
+      opSent.set(key, (opSent.get(key) ?? 0) + amount);
+    } else if (op.kind === "finish") {
+      const bundles = op.args.bundles;
+      if (!isCount(bundles) || op.operationId !== "finish/" + op.args.runId) return bad("history");
+      if (op.receipt?.kind === "punch") punchBundles += bundles;
+      else if (op.receipt?.kind === "delivery") loadedBundles += bundles;
+      else return bad("history");
+    } else return bad("history");
+  }
+  if (opSent.size !== sentByKey.size || [...opSent].some(([key, sent]) => sentByKey.get(key) !== sent)) return bad("history");
+  if (punchBundles !== profile.earnedBundles || loadedBundles * BUNDLE !== profile.ready + profile.dispatched) return bad("history");
+
+  const runIds = new Set();
+  for (const run of runs) {
+    if (!isObject(run) || typeof run.runId !== "string" || run.status !== "settled" || runIds.has(run.runId)) return bad("history");
+    if (!seen.has("finish/" + run.runId)) return bad("history");
+    runIds.add(run.runId);
+  }
+  return {
+    ok: true,
+    backup: data,
+    summary: { ...summarize(profile), exportedAt: data.exportedAt, areas: deliveries.filter(row => row.cohortId === "child").length },
+  };
+}
+
+// The profile written by a restore: a new epoch so runs and sends from before the restore are refused.
+export function restoredProfile(backupProfile, currentProfile, now = Date.now()) {
+  const epoch = Math.max(backupProfile.epoch, currentProfile?.epoch ?? 0) + 1;
+  const revision = Math.max(backupProfile.revision, currentProfile?.revision ?? 0) + 1;
+  return { ...backupProfile, epoch, revision, restoredAt: now };
+}
