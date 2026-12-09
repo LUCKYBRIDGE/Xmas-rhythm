@@ -31,6 +31,8 @@ const HELD_FILL := Color("#ffda87")
 const RECOVERY_INK := Color("#a0efdc")
 const NOTE_NAMES := {1: "8분", 2: "4분", 3: "점4분", 4: "2분", 6: "점2분", 8: "온"}
 const MUSIC_FONT = preload("res://assets/fonts/music.ttf")
+# Height of a dotted note's dot above the glyph baseline, in em: a little above the notehead's middle.
+const NOTE_DOT_RISE := 0.18
 enum PadAction { IDLE, UPCOMING, READY, HELD, RELEASE, REJOIN, REST, LATE }
 const PAD_PROMPTS := {
 	PadAction.READY: "지금 누르기", PadAction.HELD: "누르는 중",
@@ -516,7 +518,10 @@ func draw_note_caption(note: Chart.Entry, where: Vector2, text_size: int, ink: C
 	var x := where.x - (width + (marks_width + marks_gap if with_marks else 0.0)) * 0.5
 	draw_string(MUSIC_FONT, Vector2(x, where.y + glyph_size * y_shift), symbol, HORIZONTAL_ALIGNMENT_LEFT, -1, glyph_size, ink)
 	if dotted:
-		draw_circle(Vector2(x + glyph_width + gap * 0.26, where.y + text_size * 0.05), maxf(1.4, text_size*0.061), ink, true, -1, true)
+		# A note's dot sits beside its head, just above the head's middle (the head is the glyph's
+		# bottom 0.27 em); a rest's dot stays at the rest's middle.
+		var dot_y := where.y + text_size * 0.05 if rest else where.y + glyph_size * (y_shift - NOTE_DOT_RISE)
+		draw_circle(Vector2(x + glyph_width + gap * 0.26, dot_y), maxf(1.4, text_size*0.061), ink, true, -1, true)
 	x += glyph_width + gap
 	var baseline := where.y + text_size * 0.36
 	if not number.is_empty():

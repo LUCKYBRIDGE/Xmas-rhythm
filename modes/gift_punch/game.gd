@@ -47,6 +47,8 @@ var contacts: Dictionary = {}
 var audio: Array[AudioStreamPlayer] = []
 var sound_cursor := 0
 var web_document: JavaScriptObject
+# QA play (`?qa`): publish the open boxes to the page for tools/qa-play.js. Off for players.
+var qa_window: JavaScriptObject
 var web_visibility_callback: JavaScriptObject
 var pause_button: Button
 var timer: Label
@@ -100,6 +102,8 @@ func _ready() -> void:
 	wallet = GiftWallet.new()
 	if OS.has_feature("web"):
 		web_document = JavaScriptBridge.get_interface("document")
+		if str(JavaScriptBridge.eval("window.xmasQa === true ? 'on' : 'off'")) == "on":
+			qa_window = JavaScriptBridge.get_interface("window")
 		if web_document != null:
 			web_visibility_callback = JavaScriptBridge.create_callback(on_web_visibility)
 			web_document.addEventListener("visibilitychange", web_visibility_callback)
@@ -204,6 +208,8 @@ func _process(delta: float) -> void:
 			tick_final_seconds()
 	board.advance(at)
 	update_hud(at)
+	if qa_window != null:
+		qa_window.xmasQaBoxes = JSON.stringify(data.active.map(func(gift): return [gift.slot, gift.required_hits - gift.hits, gift.rest]) if state == State.PLAYING else [])
 	if state == State.CLEARING and board.settled():
 		show_results()
 

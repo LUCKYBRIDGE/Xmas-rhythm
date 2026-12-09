@@ -466,6 +466,8 @@
     }
 
     const params = new URLSearchParams(location.search);
+    // `?qa`: the games publish their clock, notes and boxes so tools/qa-play.js can play with real key and mouse events.
+    window.xmasQa = params.has('qa');
     const selected = params.get('game');
     const title = selected === 'delivery' ? '선물배달' : selected === 'punch' ? '선물펀치' : null;
     window.xmasBackToSelection = () => location.assign('./');

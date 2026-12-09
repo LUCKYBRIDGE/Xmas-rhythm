@@ -495,6 +495,19 @@ func test_two_hands() -> void:
 	var score := Judge.new(song)
 	check(score.press(1, 4, 0.0, true) and score.press(0, 5, 0.0, true) and score.contacts[4] != score.contacts[5],
 		"In score mode the second hand takes the other chord tone")
+	# Back-to-back notes in one hand: lifting a frame after the boundary and pressing again is not "late".
+	var right: Array = song.notes.filter(func(note): return note.lane == 1)
+	var hand := Judge.new(song)
+	var boundary: float = right[0].finish
+	check(right[1].start == boundary and hand.press(1, 6, right[0].start), "The right hand starts a legato pair")
+	hand.advance(boundary + 0.03)
+	hand.release(6, boundary + 0.03)
+	check(hand.press(1, 7, boundary + 0.035), "The same hand presses the next note right after lifting")
+	hand.advance(right[1].finish)
+	hand.release(7, right[1].finish)
+	check(hand.results.has(right[0].id) and hand.results[right[0].id]["grade"] == "perfect"
+		and hand.results[right[1].id]["grade"] == "perfect",
+		"A handover lift 30 ms after a back-to-back boundary keeps both notes perfect: %s" % [hand.results.values().map(func(r): return r["grade"] + "/" + r["reason"])])
 	var clip = song.excerpt(0, 1)
 	check(clip.has_harmony and clip.notes.size() == 3 and clip.notes[0].lane == 0 and clip.notes[0].ticks == 6,
 		"A practice section keeps its chord tones and holds")
@@ -786,9 +799,11 @@ func test_excerpt_scene(game) -> void:
 	var best: Dictionary = game.records.best_for("carol").duplicate()
 	check(game.section_button.visible and game.section_button.text == "4~5마디 연습" and not best.is_empty(),
 		"The full result must expose its weaker bars and record the completed song")
-	check(game.result_metrics.visible and game.metric_values[0].text.ends_with("%")
-		and game.practice_hint.text.begins_with("4마디") and not game.effects_button.visible,
-		"The result should prioritize current metrics and advice within the suggested measures")
+	var tiles: int = game.metric_values.reduce(func(total, value): return total + int(value.text), 0)
+	check(game.result_metrics.visible and game.metric_values.size() == 4 and tiles == game.chart.notes.size()
+		and game.practice_hint.text.begins_with("다음 목표") and not game.timing_review.visible
+		and not game.result_map_button.visible and not game.effects_button.visible,
+		"The result shows four grade tiles that add up to every note, and one next goal")
 	game.section_button.pressed.emit()
 	check(game.state == game.Run.COUNT_IN and not game.music.playing and game.chart.first_measure == 3
 		and game.count_label.text == "4", "A suggested section starts with a fresh count and its original bar number")

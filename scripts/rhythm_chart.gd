@@ -1,6 +1,7 @@
 extends RefCounted
 
 class Entry:
+	const HANDOVER_GRACE := 0.08
 	var id: int
 	var tick: int
 	var ticks: int
@@ -24,7 +25,10 @@ class Entry:
 
 	func release_deadline(release_at: float) -> float:
 		var grace := minf(0.250, duration() * 0.72)
-		return maxf(release_at, minf(next_press_at, release_at + grace))
+		# When the same hand plays the next note right away, it lifts at the boundary a frame or two
+		# after this note ends. Without this handover grace every back-to-back pair judged "late".
+		var handover := minf(grace, HANDOVER_GRACE)
+		return maxf(release_at + handover, minf(next_press_at, release_at + grace))
 
 var entries: Array[Entry] = []
 var notes: Array[Entry] = []
