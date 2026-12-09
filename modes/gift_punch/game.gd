@@ -4,8 +4,9 @@ const Round = preload("res://modes/gift_punch/round.gd")
 const Board = preload("res://modes/gift_punch/board.gd")
 const Records = preload("res://modes/gift_punch/records.gd")
 const UI_FONT = preload("res://assets/fonts/village-ui.otf")
-const TAP_SOUND = preload("res://assets/audio/tap.ogg")
-const OPEN_SOUND = preload("res://assets/audio/perfect.ogg")
+const TAP_SOUND = preload("res://assets/audio/punch-hit.ogg")
+const OPEN_SOUND = preload("res://assets/audio/punch-open.ogg")
+const LAND_SOUND = preload("res://assets/audio/punch-land.ogg")
 const FROST_SOUND = preload("res://assets/audio/snow.ogg")
 const MenuNavigation = preload("res://modes/menu_navigation.gd")
 const SETTINGS := "user://settings.cfg"
@@ -14,6 +15,7 @@ const GOLD := Color("#ffd299")
 const MUTED := Color("#c7d8ef")
 const RED := Color("#ac3d56")
 const CLOCK_WIDTH := 620.0
+const OPEN_VIBRATION_MS := 93
 
 enum State { PLAYING, PAUSED, CLEARING, RESULTS }
 
@@ -29,6 +31,9 @@ var sound_cursor := 0
 var vibration_enabled := true
 var vibration_until := 0
 var web_navigator: JavaScriptObject
+var web_activation: JavaScriptObject
+var web_open_pattern: JavaScriptObject
+var pending_vibration: Dictionary = {}
 var web_document: JavaScriptObject
 var web_visibility_callback: JavaScriptObject
 var pause_button: Button
@@ -44,6 +49,9 @@ var summary: Label
 var detail: Label
 var hall_record: Label
 var primary: Button
+var vibration_controls: HBoxContainer
+var vibration_switch: Button
+var vibration_test: Button
 
 func _ready() -> void:
 	var ui_theme := Theme.new()
@@ -56,14 +64,17 @@ func _ready() -> void:
 	if OS.has_feature("web"):
 		if str(JavaScriptBridge.eval("typeof navigator.vibrate")) == "function":
 			web_navigator = JavaScriptBridge.get_interface("navigator")
+			web_activation = web_navigator.userActivation
+			web_open_pattern = JavaScriptBridge.create_object("Array", 43, 19, 31)
 		web_document = JavaScriptBridge.get_interface("document")
 		if web_document != null:
 			web_visibility_callback = JavaScriptBridge.create_callback(on_web_visibility)
 			web_document.addEventListener("visibilitychange", web_visibility_callback)
-	for i in range(5):
+	for i in range(7):
 		var player := AudioStreamPlayer.new()
 		add_child(player)
 		audio.append(player)
+	board.gifts_landed.connect(on_gifts_landed)
 	records = Records.new()
 	build_ui()
 	start_round()
@@ -82,6 +93,7 @@ func start_round() -> void:
 	data.expired.connect(on_expired)
 	board.reset(data)
 	contacts.clear()
+	pending_vibration.clear()
 	for player in audio:
 		player.stop()
 	started_ms = Time.get_ticks_msec()
@@ -117,6 +129,10 @@ func _process(_delta: float) -> void:
 func _input(event: InputEvent) -> void:
 	if event is InputEventScreenTouch and (not event.pressed or event.canceled):
 		contacts.erase(event.index)
+		if event.canceled:
+			pending_vibration.clear()
+		else:
+			flush_vibration()
 	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and not event.pressed:
 		contacts.erase("mouse")
 
@@ -141,13 +157,15 @@ func punch_at(where: Vector2, contact: Variant) -> void:
 	var at := elapsed()
 	if point.y < 182 or at > Round.DURATION_MS:
 		return
-	if data.tap(board.target_at(point), at):
+	var gift := board.target_at(point)
+	if data.tap(gift, at):
+		board.strike(point, gift, data.combo)
 		hint.hide()
 	else:
 		var broken := data.miss(at)
 		board.mark_miss(point, at, broken)
 		if broken:
-			play_sound(TAP_SOUND, -23.0, 0.62)
+			play_sound(TAP_SOUND, -21.0, 0.58)
 	update_combo()
 	board.queue_redraw()
 	get_viewport().set_input_as_handled()
@@ -155,11 +173,14 @@ func punch_at(where: Vector2, contact: Variant) -> void:
 func on_punched(gift: Round.Gift, opened: bool) -> void:
 	if opened:
 		board.seal_open(gift)
-		play_sound(OPEN_SOUND, -6.0, 1.0 + 0.06 * gift.required_hits)
-		vibrate(56, 0.68)
+		play_sound(OPEN_SOUND, -5.5, 0.96 + 0.045 * gift.required_hits)
+		hit_vibration(OPEN_VIBRATION_MS, 0.86, web_open_pattern)
 	else:
-		play_sound(TAP_SOUND, -6.0, 0.98 + 0.12 * gift.hits)
-		vibrate(23, 0.36)
+		play_sound(TAP_SOUND, -4.5, 0.95 + 0.12 * gift.hits)
+		hit_vibration(24 + 3 * gift.hits, 0.38 + 0.08 * gift.hits)
+
+func on_gifts_landed(count: int) -> void:
+	play_sound(LAND_SOUND, -16.0, 1.0 + minf(count, 5) * 0.07)
 
 func on_expired(gift: Round.Gift) -> void:
 	board.freeze(gift, data.time_ms)
@@ -198,6 +219,7 @@ func pause_round() -> void:
 		return
 	state = State.PAUSED
 	contacts.clear()
+	pending_vibration.clear()
 	for player in audio:
 		player.stop()
 	vibrate(0)
@@ -221,6 +243,7 @@ func show_panel(title: String, result: String, body: String, best: String, actio
 	detail.text = body
 	hall_record.text = best
 	hall_record.visible = not best.is_empty()
+	vibration_controls.visible = state == State.PAUSED
 	primary.text = action
 	veil.show()
 	panel.show()
@@ -253,17 +276,62 @@ func play_sound(stream: AudioStream, db: float, pitch: float) -> void:
 	player.pitch_scale = pitch
 	player.play()
 
-func vibrate(duration: int, strength := 1.0) -> void:
+func supports_vibration() -> bool:
+	return web_navigator != null or OS.get_name() in ["Android", "iOS"]
+
+func hit_vibration(duration: int, strength: float, pattern: JavaScriptObject = null) -> void:
 	if not vibration_enabled:
 		return
+	# A fresh browser page can unlock vibration only after the first finger lifts.
+	if web_activation != null and not bool(web_activation.hasBeenActive):
+		if duration >= pending_vibration.get("duration", 0):
+			pending_vibration = {"duration": duration, "strength": strength, "pattern": pattern,
+				"deadline": Time.get_ticks_msec() + 300}
+		return
+	vibrate(duration, strength, pattern)
+
+func flush_vibration() -> void:
+	if pending_vibration.is_empty():
+		return
+	var pending := pending_vibration
+	pending_vibration = {}
+	if state == State.PLAYING and Time.get_ticks_msec() <= pending.deadline:
+		vibrate(pending.duration, pending.strength, pending.pattern)
+
+func vibrate(duration: int, strength := 1.0, pattern: JavaScriptObject = null) -> bool:
+	if (duration > 0 and not vibration_enabled) or (duration == 0 and vibration_until == 0):
+		return false
 	var end := Time.get_ticks_msec() + duration
 	if duration > 0 and end < vibration_until:
-		return
+		return false
 	if web_navigator != null:
-		web_navigator.vibrate(duration)
+		if not bool(web_navigator.vibrate(pattern if pattern != null else duration)):
+			return false
 	elif OS.get_name() in ["Android", "iOS"]:
 		Input.vibrate_handheld(duration, strength)
+	else:
+		return false
 	vibration_until = end if duration > 0 else 0
+	return true
+
+func update_vibration_controls() -> void:
+	vibration_switch.disabled = not supports_vibration()
+	vibration_switch.text = "진동 미지원" if vibration_switch.disabled else ("진동 켬" if vibration_enabled else "진동 끔")
+	vibration_test.disabled = vibration_switch.disabled or not vibration_enabled
+
+func toggle_vibration() -> void:
+	vibration_enabled = not vibration_enabled
+	if not vibration_enabled:
+		pending_vibration.clear()
+		vibrate(0)
+	var settings := ConfigFile.new()
+	settings.load(SETTINGS)
+	settings.set_value("accessibility", "vibration", vibration_enabled)
+	settings.save(SETTINGS)
+	update_vibration_controls()
+
+func try_vibration() -> void:
+	detail.text = "진동 요청을 보냈어요." if vibrate(OPEN_VIBRATION_MS, 0.86, web_open_pattern) else "진동을 시작하지 못했어요."
 
 func build_ui() -> void:
 	var hud := Panel.new()
@@ -343,6 +411,16 @@ func build_ui() -> void:
 	primary = menu_button("", true)
 	primary.pressed.connect(select_primary)
 	actions.add_child(primary)
+	vibration_controls = HBoxContainer.new()
+	vibration_controls.add_theme_constant_override("separation", 12)
+	content.add_child(vibration_controls)
+	vibration_switch = menu_button("", false)
+	vibration_switch.pressed.connect(toggle_vibration)
+	vibration_controls.add_child(vibration_switch)
+	vibration_test = menu_button("진동 테스트", false)
+	vibration_test.pressed.connect(try_vibration)
+	vibration_controls.add_child(vibration_test)
+	update_vibration_controls()
 
 func text_label(value: String, px: int, ink: Color, centered := false) -> Label:
 	var element := Label.new()

@@ -221,6 +221,29 @@ def delivery_effects():
             synth(out, onset, duration - onset, pitch, level, color)
         write_audio(name, out)
 
+def punch_effects():
+    rng = np.random.default_rng(238)
+    for name, duration, weight in [("punch-hit", .095, .65), ("punch-open", .265, 1.0)]:
+        count = round(duration * RATE)
+        t = np.arange(count) / RATE
+        phase = 2 * np.pi * (108 * t + 1.36 * (1 - np.exp(-52 * t)))
+        attack = np.minimum(t / .0015, 1)
+        thump = (np.sin(phase) + .28 * np.sin(2.05 * phase)) * np.exp(-t / (.021 * weight))
+        noise = rng.normal(0, 1, count + 4)
+        snap = (noise[4:] - np.convolve(noise, np.ones(5) / 5, mode="valid")) * np.exp(-t / .006)
+        signal = np.tanh(attack * (.51 * weight * thump + .16 * snap))
+        signal *= np.clip((duration - t) / .012, 0, 1)
+        out = np.column_stack((signal, signal))
+        if name == "punch-open":
+            synth(out, .022, .225, 84, .24, "bell", -.16)
+            synth(out, .055, .200, 91, .19, "bell", .17)
+        write_audio(name, out)
+
+    landing = np.zeros((round(.12 * RATE), 2))
+    synth(landing, 0, .12, 89, .19, "tick")
+    write_audio("punch-land", landing)
+
 if __name__ == "__main__":
     build_songs()
     effects()
+    punch_effects()

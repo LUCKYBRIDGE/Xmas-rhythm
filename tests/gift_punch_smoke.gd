@@ -84,18 +84,22 @@ func test_game() -> void:
 	var save_path := "user://test-gift-punch-%d.cfg" % Time.get_ticks_usec()
 	game.records = Records.new(save_path)
 	var first: Round.Gift = game.data.active[0]
-	var first_point: Vector2 = Board.CENTERS[first.slot]
+	var first_point: Vector2 = Board.CENTERS[first.slot] + Vector2(21, -18)
 	touch(11, first_point, true)
 	touch(11, first_point, true)
 	touch(11, first_point, false)
 	check(game.data.gifts == 1 and game.board.displayed_gifts == 0,
 		"Count the hit once and show it in the HUD only after arrival")
+	check(game.board.impacts.size() == 1 and game.board.impacts[0].opened
+		and game.board.impacts[0].point == first_point, "The opening burst appears at the actual touch point")
 	game._process(0.0)
 	var half: Round.Gift = game.data.active[0]
 	var half_point: Vector2 = Board.CENTERS[half.slot]
 	touch(12, half_point, true)
 	touch(12, half_point, true)
 	check(half.hits == 1 and game.data.gifts == 1, "Holding or repeating a contact must not add hits")
+	check(game.board.impacts.size() == 2 and not game.board.impacts[1].opened,
+		"A partial hit gets one short effect, without an opening burst")
 	touch(13, half_point, true)
 	check(game.data.gifts == 3, "A second finger can hit that same box")
 	touch(12, half_point, false)
@@ -121,6 +125,7 @@ func test_game() -> void:
 	game._process(0.0)
 	check(game.panel.visible and game.board.now == paused_frame and a.hits == 1,
 		"Pause must preserve the clock and current progress")
+	check(game.vibration_controls.visible, "Vibration settings are available from Pause")
 	game.primary.pressed.emit()
 	check(not game.panel.visible and game.elapsed() >= paused_frame, "Resume returns to the current board")
 	game.started_ms = Time.get_ticks_msec() - 29900
@@ -136,6 +141,7 @@ func test_game() -> void:
 	game.started_ms -= 650
 	game._process(0.0)
 	check(game.panel.visible and game.summary.text == "선물 %d개" % total, "Final popup must include all opened gifts")
+	check(not game.vibration_controls.visible, "The result keeps the pause-only settings hidden")
 	check(Records.new(save_path).best_gifts == total, "The 30-second best score must reload locally")
 	game.primary.pressed.emit()
 	check(game.data.gifts == 0 and game.data.active.size() == 1, "Retry starts a fresh round")
