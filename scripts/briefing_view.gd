@@ -3,7 +3,7 @@ extends Control
 const Chart = preload("res://scripts/rhythm_chart.gd")
 const Track = preload("res://scripts/track_view.gd")
 const BeatMarks = preload("res://scripts/beat_marks.gd")
-const UI = preload("res://assets/fonts/village-ui.otf")
+const UI = preload("res://modes/shared/fonts.gd").BOLD
 const MUSIC = preload("res://assets/fonts/music.ttf")
 const GOLD := Color("#ffd393")
 const CREAM := Color("#fff1dc")

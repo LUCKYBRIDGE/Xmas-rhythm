@@ -5,7 +5,8 @@ const Board = preload("res://modes/gift_punch/board.gd")
 const Records = preload("res://modes/gift_punch/records.gd")
 const Feel = preload("res://modes/shared/feel.gd")
 const GiftWallet = preload("res://modes/shared/gift_wallet.gd")
-const UI_FONT = preload("res://assets/fonts/village-ui.otf")
+const Fonts = preload("res://modes/shared/fonts.gd")
+const UI_FONT = Fonts.UI
 const TAP_SOUND = preload("res://assets/audio/punch-hit.ogg")
 const OPEN_SOUND = preload("res://assets/audio/punch-open.ogg")
 const LAND_SOUND = preload("res://assets/audio/punch-land.ogg")
@@ -93,7 +94,7 @@ class GiftIcon extends Control:
 		draw_circle(Vector2(w * 0.64, w * 0.22), w * 0.12, Color("#ffd299"))
 
 func _ready() -> void:
-	preload("res://modes/shared/fonts.gd").install()
+	Fonts.install()
 	var ui_theme := Theme.new()
 	ui_theme.default_font = UI_FONT
 	theme = ui_theme
@@ -594,7 +595,7 @@ func build_ui() -> void:
 	pause_button.size = Vector2(94, 84)
 	pause_button.custom_minimum_size = Vector2(94, 84)
 	pause_button.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	pause_button.add_theme_font_size_override("font_size", 36)
+	pause_button.add_theme_font_size_override("font_size", Fonts.step(36))
 	pause_button.tooltip_text = "쉬기"
 	pause_button.pressed.connect(pause_or_continue)
 	add_child(pause_button)
@@ -703,7 +704,7 @@ func build_ui() -> void:
 	content.add_child(wallet_label)
 	primary = menu_button("", true)
 	primary.custom_minimum_size.y = 96
-	primary.add_theme_font_size_override("font_size", 38)
+	primary.add_theme_font_size_override("font_size", Fonts.step(38))
 	primary.pressed.connect(select_primary)
 	content.add_child(primary)
 	var actions := HBoxContainer.new()
@@ -731,7 +732,9 @@ func build_ui() -> void:
 func text_label(value: String, px: int, ink: Color, centered := false) -> Label:
 	var element := Label.new()
 	element.text = value
-	element.add_theme_font_size_override("font_size", px)
+	var size := Fonts.step(px)
+	element.add_theme_font_size_override("font_size", size)
+	element.add_theme_font_override("font", Fonts.face_for(size))
 	element.add_theme_color_override("font_color", ink)
 	element.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	if centered:
@@ -744,7 +747,8 @@ func menu_button(value: String, main: bool) -> Button:
 	element.text = value
 	element.custom_minimum_size = Vector2(0, 74)
 	element.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	element.add_theme_font_size_override("font_size", 28)
+	element.add_theme_font_size_override("font_size", Fonts.step(28))
+	element.add_theme_font_override("font", Fonts.BOLD)
 	var face := Color("#c4435c") if main else Color("#34466e")
 	element.add_theme_stylebox_override("normal", lip(face, face))
 	element.add_theme_stylebox_override("hover", lip(face.lightened(0.08), face))

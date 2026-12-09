@@ -1,6 +1,7 @@
 extends Control
 
-const UI_FONT = preload("res://assets/fonts/village-ui.otf")
+const Fonts = preload("res://modes/shared/fonts.gd")
+const UI_FONT = Fonts.UI
 const PunchPreview = preload("res://modes/gift_punch/preview.gd")
 const PUNCH_SCENE := "res://modes/gift_punch/game.tscn"
 const DELIVERY_SCENE := "res://main.tscn"
@@ -16,11 +17,11 @@ var back_button: Button
 var start_button: Button
 
 func _ready() -> void:
-	preload("res://modes/shared/fonts.gd").install()
+	Fonts.install()
 	get_window().title = "리듬 산타"
 	var ui_theme := Theme.new()
 	ui_theme.default_font = UI_FONT
-	ui_theme.default_font_size = 26
+	ui_theme.default_font_size = Fonts.BODY
 	ui_theme.set_color("font_color", "Label", CREAM)
 	theme = ui_theme
 

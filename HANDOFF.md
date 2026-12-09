@@ -40,7 +40,7 @@ make web-build && make web-serve   # 현재 소스의 공개 게임을 http://12
 | `planning/game-feel.md` | 손맛·화면 부품·재도전 장치 기준 | |
 | `tools/render_punch.gd`, `tools/render_delivery.gd` | 주요 장면을 PNG로 저장(`SHOT_DIR`) | 화면 확인용 |
 | `tools/punch_balance.gd` | 가상 플레이어 4종으로 펀치 한 판 묶음 수·메달 분포·곡 재고 회복 판 수 측정(`make punch-balance`, `ROUNDS=`) | 결과 표는 `modes/gift_punch/IMPLEMENTATION.md#밸런스-측정` |
-| `tools/font_fallback.py`, `assets/fonts/village-ui-extra.ttf` | 기본 글꼴에 없는 한글을 채우는 보조 글꼴 | 새 문자열 추가 후 `make check`가 빠진 글자를 알려 줌 |
+| `modes/shared/fonts.gd`, `tools/font_ui.py`, `assets/fonts/ui-*.otf`, `display-jua.woff2` | 서체 3종(본문 Medium · 강조 Bold · 제목 Jua)과 6단 크기(18·22·28·36·52·84). 본문 글꼴은 쓰는 글자만 남긴 Pretendard 서브셋 | 새 한글을 넣고 `make check`가 빠진 글자를 알려 주면 `tools/font_ui.py` 재실행 |
 | `modes/mode_select.tscn`, `web/shell.html` | 네이티브·웹 첫 화면(게임 선택) | 웹 메뉴는 엔진을 불러오기 전에 뜬다 |
 | `web/site-footer.js·css`, `web/info.html` | 공용 하단(문의하기·개인정보처리방침·출처·© 놀퀴즈)과 안내 페이지 | 웹 첫 화면과 세계지도 시안이 함께 쓴다 |
 | `tools/export_web.py` | 웹 빌드. `--preview`는 `build/web-preview/`, 옵션 없으면 `docs/`. 세계지도 시안을 `world/map/`으로, 지갑·하단을 `web/`으로 복사 | `docs/`는 배포할 때만 갱신. `docs/CNAME` 유지 |
@@ -101,7 +101,8 @@ make web-build && make web-serve   # 현재 소스의 공개 게임을 http://12
 | `dc17736` | 펀치 결과 메달을 금속 배지(`medal_badge.gd`)로: 3톤 광택·별 동전·빛줄기·반짝임, 튕기며 등장. 펀치 팩은 `export_presets.cfg`에 파일을 하나씩 적으므로 새 스크립트는 거기에도 추가해야 한다(빠지면 내보내기가 조용히 실패) |
 | `12ce8f1` | 배달 결과 머리를 금별 3개 + 판정 금속 배지로, 메달 배지를 `modes/shared/`로 옮겨 두 팩에 포함, `make check`가 `SCRIPT ERROR`·`Parse Error`도 실패로 잡음 |
 | `792a5f1` | 배달 결과 네 칸을 금·은·동·서리빛 금속 판(`metal_tile.gd`)으로, 0인 칸은 흐리게·엇갈린 빛줄기 |
-| 이번 커밋 · 디자인 진단 | [planning/design-review.md](planning/design-review.md): 투박함의 원인 8가지(단일 굵기 서체·23종 크기, 150색, 테두리 상자, 화풍 충돌, 과밀, 아이콘·움직임 부재, 스타일 함수 중복)와 효과순 처방 |
+| `2a75f1f` | [planning/design-review.md](planning/design-review.md): 투박함의 원인 8가지(단일 굵기 서체·23종 크기, 150색, 테두리 상자, 화풍 충돌, 과밀, 아이콘·움직임 부재, 스타일 함수 중복)와 효과순 처방 |
+| 이번 커밋 · 서체와 곡 목록 | 서체 1단계: Noto Regular 한 굵기 → Pretendard 서브셋 Medium·Bold(Snowfield Sans) + 제목·큰 숫자 Jua, 크기 6단(`Fonts.step`). 웹의 가짜 굵게 사라짐. 곡 목록: 추천곡 한 칸만 빨강(처음엔 고요한 밤), "곡을 누르면 출발해요" 안내, 연습곡·연주하는 법·다른 게임은 낮은 보조 줄로 |
 
 ## 수령 장면 편집과 미리보기
 
@@ -116,7 +117,7 @@ make web-build && make web-serve   # 현재 소스의 공개 게임을 http://12
 
 ## 다음에 할 일 (우선순위 순)
 
-0. **디자인 기초 교체(사용자 확인 후).** [design-review.md](planning/design-review.md)의 1~3단계: 서체(Pretendard 3굵기 + Jua)와 타입 스케일, 색 토큰과 공용 Theme, 패널 재질과 화면당 주 행동 하나.
+0. **디자인 기초 교체 2~3단계(사용자 확인 후).** [design-review.md](planning/design-review.md): 서체는 끝남. 다음은 색 토큰과 공용 Theme, 그다음 패널 재질과 화면당 주 행동 하나(곡 목록은 끝남, 시작 안내·결과는 남음).
 1. **휴대폰 실기기 검수.** 대량 투하 프레임을 꼭 본다: `2ae59f5`가 지도·상자 캔버스에 `willReadFrequently`를 켰는데, 크롬은 이 캔버스를 GPU 대신 CPU로 그린다. 그래픽 칩이 없는 환경에선 빨라지지만 휴대폰에선 52만 개 투하가 더 느려질 수 있으니 실기기에서 비교해 보고 필요하면 되돌린다. 안드로이드 크롬에서 진동 패턴의 세기·길이, 펀치 상자 타격감, 쉼표 연장 연출, 배달 판정 진동을 직접 느껴 보고 [손맛 지침](planning/game-feel.md)의 값을 조정. 연주 뒤 목적지 선물비의 프레임·아이의 수령 타이밍과 수동 지도 배달도 함께 확인한다.
 2. **화음 곡 실기기 손맛.** ★4·★5에서 화음은 직전 음을 뗀 손으로 바로 누르는 경우가 있다(천사들의 노래 46곳, 썰매 질주 69곳). 휴대폰으로 쳐 보고 너무 빡빡하면 `tools/make_music.py`의 `harmonize`에서 화음 자리를 줄인다.
 3. **펀치 메달 기준 결정.** 압박 단계·무작위 쉼표 적용 후 가상 측정: 처음 하는 사람 평균 55묶음(놓침 43%), 보통 115(19%), 익숙한 사람 194(9%). 메달(동 20 · 은 45 · 금 75)은 보통 이상이면 늘 금메달이라, 실기기 몇 판과 함께 올릴지 사용자에게 확인. 표는 `modes/gift_punch/IMPLEMENTATION.md#밸런스-측정`.

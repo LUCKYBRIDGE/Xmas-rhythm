@@ -122,4 +122,4 @@ python3 planning/world/check_design.py
 - **음악** — 프란츠 그루버의 〈고요한 밤〉(1818), 영국 전통 캐럴 〈We Wish You a Merry Christmas〉(〈즐거운 크리스마스〉), 프랑스 전통 캐럴 〈Les Anges dans nos campagnes〉(〈천사들의 노래〉)의 멜로디를 바탕으로 게임용 반주·화음을 `tools/make_music.py`에서 합성했습니다. 모두 저작권 보호 기간이 끝난 전통 곡입니다.
 - **음악** — 전통 웨일스 곡 *Nos Galan*의 멜로디를 바탕으로 이 게임의 〈아름답게 장식하세〉 음원과 음표 길이를 만들었습니다. 프로젝트 음원은 도구로 직접 합성했습니다. [전통 멜로디 참고](https://abcnotation.com/tunePage?a=trillian.mit.edu/~jc/music/abc/mirror/granis.net/rlwalker/abc/deckthehalls/0000)
 - **그림** — 프로젝트의 도안을 참고해 제작한 눈 덮인 밤 배경과 산타 썰매 스프라이트, 배달을 마친 산타의 결과 화면 일러스트를 사용했습니다.
-- **글꼴** — Noto Sans CJK KR을 서브셋으로 만든 Snowfield UI, Noto Sans KR을 서브셋으로 만든 보조 글꼴 Snowfield UI Extra(`tools/font_fallback.py`로 다시 생성), Noto Music을 사용합니다. [OFL 1.1](assets/fonts/OFL.txt)
+- **글꼴** — 본문은 Pretendard를 서브셋으로 만든 Snowfield Sans Medium·Bold(`tools/font_ui.py`로 다시 생성, [OFL 1.1](assets/fonts/Pretendard-OFL.txt)), 제목·큰 숫자는 Jua([OFL 1.1](assets/fonts/Jua-OFL.txt)), 악보 기호는 Noto Music([OFL 1.1](assets/fonts/OFL.txt))을 사용합니다.

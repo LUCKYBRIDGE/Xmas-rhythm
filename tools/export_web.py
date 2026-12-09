@@ -118,8 +118,8 @@ def main():
         )
         shutil.copyfile(ROOT / "assets/art/winter-sky.webp", stage / "menu-sky.webp")
         shutil.copyfile(ROOT / "assets/art/sleigh.webp", stage / "menu-sleigh.webp")
-        shutil.copyfile(ROOT / "assets/fonts/village-ui.otf", stage / "village-ui.otf")
-        shutil.copyfile(ROOT / "assets/fonts/village-ui-extra.ttf", stage / "village-ui-extra.ttf")
+        for name in ("ui-medium.otf", "ui-bold.otf", "display-jua.woff2", "Pretendard-OFL.txt", "Jua-OFL.txt"):
+            shutil.copyfile(ROOT / "assets/fonts" / name, stage / name)
         shutil.copyfile(ROOT / "assets/fonts/music.ttf", stage / "music.ttf")
         shutil.copyfile(ROOT / "assets/fonts/OFL.txt", stage / "OFL.txt")
         share_image = ROOT / "planning/promo/share-kakao-nolsanta.jpg"

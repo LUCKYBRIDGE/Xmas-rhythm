@@ -3,7 +3,7 @@
 extends Control
 
 const MedalBadge = preload("res://modes/shared/medal_badge.gd")
-const FONT = preload("res://assets/fonts/village-ui.otf")
+const FONT = preload("res://modes/shared/fonts.gd").DISPLAY
 
 var metal := MedalBadge.GOLD
 var caption := ""

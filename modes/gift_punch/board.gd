@@ -4,7 +4,7 @@ signal gifts_landed(count: int)
 
 const Round = preload("res://modes/gift_punch/round.gd")
 const Notes = preload("res://modes/gift_punch/notes.gd")
-const FONT = preload("res://assets/fonts/village-ui.otf")
+const FONT = preload("res://modes/shared/fonts.gd").DISPLAY
 const CENTERS := [Vector2(144, 535), Vector2(360, 535), Vector2(576, 535),
 	Vector2(144, 885), Vector2(360, 885), Vector2(576, 885)]
 const HIT_SIZE := Vector2(196, 204)

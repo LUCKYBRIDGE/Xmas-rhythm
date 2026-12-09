@@ -20,7 +20,8 @@ const DeliveryRoute = preload("res://scripts/delivery_route.gd")
 const Feel = preload("res://modes/shared/feel.gd")
 const GiftWallet = preload("res://modes/shared/gift_wallet.gd")
 
-const UI_FONT = preload("res://assets/fonts/village-ui.otf")
+const Fonts = preload("res://modes/shared/fonts.gd")
+const UI_FONT = Fonts.UI
 const SKY = preload("res://assets/art/winter-sky.webp")
 const SKY_MOTION = preload("res://scripts/winter_sky.gdshader")
 const SLEIGH = preload("res://assets/art/sleigh.webp")
@@ -160,11 +161,11 @@ var score_button: Button
 var delivery_tally: Label
 
 func _ready() -> void:
-	preload("res://modes/shared/fonts.gd").install()
+	Fonts.install()
 	get_window().title = GAME_TITLE
 	var ui_theme := Theme.new()
 	ui_theme.default_font = UI_FONT
-	ui_theme.default_font_size = 24
+	ui_theme.default_font_size = Fonts.BODY
 	theme = ui_theme
 	sky = TextureRect.new()
 	sky.texture = SKY
@@ -219,7 +220,7 @@ func _ready() -> void:
 	add_child(result_art)
 
 	track = Track.new()
-	track.font = UI_FONT
+	track.font = Fonts.BOLD
 	track.village = village
 	add_child(track)
 	track.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -288,7 +289,7 @@ func build_interface() -> void:
 	pause_button = button("Ⅱ", false)
 	pause_button.position = Vector2(612,3)
 	pause_button.size = Vector2(102,TOUCH_BUTTON_HEIGHT)
-	pause_button.add_theme_font_size_override("font_size", 30)
+	pause_button.add_theme_font_size_override("font_size", Fonts.step(30))
 	pause_button.pressed.connect(pause_game)
 	pause_button.tooltip_text = "일시정지"
 	add_child(pause_button)
@@ -297,7 +298,7 @@ func build_interface() -> void:
 	vibration_button.position = Vector2(462, 3)
 	vibration_button.size = Vector2(142, TOUCH_BUTTON_HEIGHT)
 	vibration_button.focus_mode = Control.FOCUS_NONE
-	vibration_button.add_theme_font_size_override("font_size", 23)
+	vibration_button.add_theme_font_size_override("font_size", Fonts.step(23))
 	vibration_button.disabled = not haptics.supported() and OS.has_feature("web")
 	vibration_button.text = "진동 미지원" if vibration_button.disabled else ("진동 켬" if vibration_enabled else "진동 끔")
 	vibration_button.pressed.connect(toggle_vibration)
@@ -307,7 +308,7 @@ func build_interface() -> void:
 	score_button.position = Vector2(342, 3)
 	score_button.size = Vector2(112, TOUCH_BUTTON_HEIGHT)
 	score_button.focus_mode = Control.FOCUS_NONE
-	score_button.add_theme_font_size_override("font_size", 23)
+	score_button.add_theme_font_size_override("font_size", Fonts.step(23))
 	score_button.pressed.connect(toggle_score)
 	add_child(score_button)
 
@@ -361,7 +362,7 @@ func build_interface() -> void:
 	briefing_box.add_child(briefing_cost)
 	start_button = button("연주 시작", true)
 	start_button.custom_minimum_size.y = TOUCH_BUTTON_HEIGHT
-	start_button.add_theme_font_size_override("font_size", 34)
+	start_button.add_theme_font_size_override("font_size", Fonts.step(34))
 	start_button.pressed.connect(on_start_pressed)
 	briefing_box.add_child(start_button)
 	var song_actions := HBoxContainer.new()
@@ -441,7 +442,7 @@ func build_interface() -> void:
 	actions.add_theme_constant_override("separation", 12)
 	dialog.add_child(actions)
 	section_button = button("", false)
-	section_button.add_theme_font_size_override("font_size", 23)
+	section_button.add_theme_font_size_override("font_size", Fonts.step(23))
 	section_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	section_button.pressed.connect(practice_offered_section)
 	section_button.hide()
@@ -452,7 +453,7 @@ func build_interface() -> void:
 	actions.add_child(replay_button)
 	effects_button = button("효과 줄이기", false)
 	effects_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	effects_button.add_theme_font_size_override("font_size", 23)
+	effects_button.add_theme_font_size_override("font_size", Fonts.step(23))
 	effects_button.text = "효과 줄이기 켬" if reduced_effects else "효과 줄이기"
 	effects_button.pressed.connect(toggle_effects)
 	effects_button.hide()
@@ -515,8 +516,7 @@ func build_home() -> void:
 			note.add_theme_font_override("font", Track.MUSIC_FONT)
 			note.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 			wordmark.add_child(note)
-	home_hint = label("", 25, MUTED, true)
-	home.add_child(home_hint)
+	home_hint = label("", 22, GOLD, true)
 	wallet_line = label("", 24, GOLD, true)
 	var wallet_style := panel_style(Color("#222a4a"), Color("#6f7fa8"), 16)
 	wallet_style.content_margin_top = 8.0
@@ -525,7 +525,7 @@ func build_home() -> void:
 	home.add_child(wallet_line)
 	destination_button = button("", false)
 	destination_button.custom_minimum_size.y = 84.0
-	destination_button.add_theme_font_size_override("font_size", 26)
+	destination_button.add_theme_font_size_override("font_size", Fonts.step(26))
 	var teal := Color("#1f7487")
 	destination_button.add_theme_stylebox_override("normal", lip_style(teal, false))
 	destination_button.add_theme_stylebox_override("hover", lip_style(teal.lightened(0.08), false))
@@ -539,8 +539,11 @@ func build_home() -> void:
 	for caption in ["곡 연주", "구간 연습"]:
 		var practice := not home_tabs.is_empty()
 		var tab := choice_button(caption, set_home_practice.bind(practice))
+		tab.custom_minimum_size.y = 64.0
 		tabs.add_child(tab)
 		home_tabs.append(tab)
+	# Says where the game starts: a song card, not the buttons under the list.
+	home.add_child(home_hint)
 	# Six formal songs in a two-column grid, easiest first, so the whole list fits one screen.
 	var grid := GridContainer.new()
 	grid.columns = 2
@@ -549,23 +552,19 @@ func build_home() -> void:
 	home.add_child(grid)
 	for which in HOME_SONGS:
 		add_home_song(grid, which)
+	# Secondary actions share one quiet row, so nothing there looks like the way into the game.
 	var footer := HBoxContainer.new()
-	footer.add_theme_constant_override("separation", 12)
+	footer.add_theme_constant_override("separation", 8)
 	home.add_child(footer)
-	var practice_button := button("연습곡", false)
-	practice_button.custom_minimum_size.y = 89.0
-	practice_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var practice_button := quiet_button("연습곡")
 	practice_button.pressed.connect(open_home_song.bind("practice"))
 	footer.add_child(practice_button)
 	home_songs["practice"] = {"card": practice_button, "compact": true,
 		"bars": Chart.load_song("res://assets/audio/practice.json").measure_count()}
-	guide_button = button("연주하는 법", false)
-	guide_button.custom_minimum_size.y = 89.0
-	guide_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	guide_button = quiet_button("연주하는 법")
 	guide_button.pressed.connect(show_guide)
 	footer.add_child(guide_button)
-	var mode_select_button := button("게임 선택", false)
-	mode_select_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var mode_select_button := quiet_button("다른 게임")
 	mode_select_button.pressed.connect(show_mode_select)
 	footer.add_child(mode_select_button)
 
@@ -656,25 +655,21 @@ func set_home_practice(practice: bool) -> Button:
 	home_practice = practice
 	home_tabs[0].set_pressed_no_signal(not practice)
 	home_tabs[1].set_pressed_no_signal(practice)
-	home_hint.text = "연습할 곡 → 마디를 골라요" if practice else "곡을 골라 연주하면 썰매에 선물이 실려요"
-	# One screen: songs show the destination button, practice (which delivers nothing) shows the hint instead.
-	home_hint.visible = practice
+	home_hint.text = "연습할 곡을 누르고 마디를 골라요" if practice else "곡을 누르면 출발해요 · 빨간 곡부터 추천!"
 	destination_button.visible = OS.has_feature("web") and not practice
-	# Featured: the practice song for a newcomer, then the easiest song not yet cleared once.
+	# Featured: the easiest song not yet cleared once; the one red card on the screen.
 	# Cleared means a best of at least "보통이에요" (60%), so a run where nothing landed doesn't skip a song.
 	var cleared := func(song: String) -> bool: return float(records.best_for(song).get("accuracy", 0.0)) >= 60.0
-	var featured := "practice"
-	if not records.best_for("practice").is_empty() or HOME_SONGS.any(func(song): return not records.best_for(song).is_empty()):
-		featured = HOME_SONGS[HOME_SONGS.size() - 1]
-		for song in HOME_SONGS:
-			if not cleared.call(song):
-				featured = song
-				break
+	var featured: String = HOME_SONGS[HOME_SONGS.size() - 1]
+	for song in HOME_SONGS:
+		if not cleared.call(song):
+			featured = song
+			break
 	for song in home_songs:
 		var entry: Dictionary = home_songs[song]
-		style_button(entry["card"], song == featured, 18.0)
 		if entry["compact"]:
 			continue
+		style_button(entry["card"], song == featured, 18.0)
 		var detail: Label = entry["detail"]
 		var best := records.best_for(song)
 		var accuracy := float(best.get("accuracy", 0.0))
@@ -682,8 +677,9 @@ func set_home_practice(practice: bool) -> Button:
 		var accent: Color = Grades.FEEDBACK[grade]["accent"]
 		var best_label: Label = entry["best"]
 		var stars: int = {"perfect": 3, "great": 2, "good": 1, "okay": 1}.get(grade, 0)
-		best_label.text = "첫 도전!" if best.is_empty() else "%s %d%%" % ["★".repeat(stars) + "☆".repeat(3 - stars), floori(accuracy)]
-		best_label.add_theme_color_override("font_color", Color("#9be6c7") if best.is_empty() else accent)
+		best_label.text = ("추천!" if song == featured else "첫 도전!") if best.is_empty() else "%s %d%%" % ["★".repeat(stars) + "☆".repeat(3 - stars), floori(accuracy)]
+		var fresh_ink := CREAM if song == featured else Color("#9be6c7")
+		best_label.add_theme_color_override("font_color", fresh_ink if best.is_empty() else accent)
 		var fill: ColorRect = entry["fill"]
 		fill.color = accent
 		fill.anchor_right = clampf(accuracy / 100.0, 0.0, 1.0)
@@ -905,7 +901,7 @@ func pause_game() -> void:
 	score.hide()
 	intermission_title.text = "잠시 쉬어요"
 	intermission_title.add_theme_color_override("font_color", CREAM)
-	intermission_title.add_theme_font_size_override("font_size", 41)
+	intermission_title.add_theme_font_size_override("font_size", Fonts.step(41))
 	intermission_title.show()
 	result_stars.hide()
 	grade_badge.hide()
@@ -1016,7 +1012,7 @@ func complete_round() -> void:
 		create_tween().tween_property(grade_badge, "scale", Vector2.ONE, 0.4).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	# The title line is only for a practice section; a full song is named in the line under the badge.
 	intermission_title.text = Review.section_name(active_section) + " 연습" if is_excerpt else ""
-	intermission_title.add_theme_font_size_override("font_size", 30)
+	intermission_title.add_theme_font_size_override("font_size", Fonts.step(30))
 	intermission_title.add_theme_color_override("font_color", CREAM)
 	intermission_title.visible = is_excerpt
 	if is_excerpt:
@@ -1509,7 +1505,9 @@ func label(value: String, size_px: int, tint: Color, centered := false) -> Label
 	var element := Label.new()
 	element.text = value
 	element.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	element.add_theme_font_size_override("font_size",size_px)
+	var px := Fonts.step(size_px)
+	element.add_theme_font_size_override("font_size", px)
+	element.add_theme_font_override("font", Fonts.face_for(px))
 	element.add_theme_color_override("font_color",tint)
 	element.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER if centered else HORIZONTAL_ALIGNMENT_LEFT
 	return element
@@ -1518,8 +1516,30 @@ func button(value: String, primary: bool) -> Button:
 	var element := Button.new()
 	element.text = value
 	element.custom_minimum_size = Vector2(0,66)
-	element.add_theme_font_size_override("font_size",27)
+	element.add_theme_font_size_override("font_size", Fonts.step(28))
+	element.add_theme_font_override("font", Fonts.BOLD)
 	style_button(element, primary)
+	return element
+
+## A low, borderless button for secondary actions: readable, but never mistaken for a start button.
+func quiet_button(caption: String) -> Button:
+	var element := Button.new()
+	element.text = caption
+	element.custom_minimum_size = Vector2(0, 56)
+	element.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	element.add_theme_font_size_override("font_size", Fonts.step(22))
+	element.add_theme_font_override("font", Fonts.BOLD)
+	for state_color in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
+		element.add_theme_color_override(state_color, MUTED)
+	element.add_theme_color_override("font_hover_color", CREAM)
+	var flat := panel_style(Color(1, 1, 1, 0.04), Color.TRANSPARENT, 14)
+	flat.set_border_width_all(0)
+	var hover := panel_style(Color(1, 1, 1, 0.10), Color.TRANSPARENT, 14)
+	hover.set_border_width_all(0)
+	element.add_theme_stylebox_override("normal", flat)
+	element.add_theme_stylebox_override("hover", hover)
+	element.add_theme_stylebox_override("pressed", hover)
+	element.add_theme_stylebox_override("focus", panel_style(Color.TRANSPARENT, GOLD, 14))
 	return element
 
 func choice_button(caption: String, action: Callable) -> Button:

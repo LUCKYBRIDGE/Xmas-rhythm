@@ -15,7 +15,7 @@
   background: #102c33;
   color: var(--paper);
   box-shadow: 0 24px 100px #030b17c9, 0 0 0 5px #d4bb7a0a;
-  font: 500 16px/1.35 "Village UI", system-ui, sans-serif;
+  font: 500 16px/1.35 "Snowfield Sans", system-ui, sans-serif;
   text-align: start;
 }
 .arrival-dialog::backdrop {
@@ -77,7 +77,7 @@
   height: 4px;
   background: repeating-linear-gradient(125deg, #b9564b 0 10px, #f7e7cc 10px 20px, #558285 20px 30px, #f7e7cc 30px 40px);
 }
-.arrival-message { font-size: 15px; font-weight: 650; }
+.arrival-message { font-size: 15px; font-weight: 700; }
 .arrival-count { display: flex; align-items: baseline; gap: 4px; }
 .arrival-count strong { font-size: clamp(30px, 5vw, 46px); line-height: 1.15; font-variant-numeric: tabular-nums; }
 .arrival-count span { font-size: 19px; }
@@ -113,7 +113,7 @@
 }
 
 .arrival-count[hidden] { display: none; }
-.arrival-receipt .arrival-overflow { margin-block: 4px; font-size: 14px; font-weight: 650; }
+.arrival-receipt .arrival-overflow { margin-block: 4px; font-size: 14px; font-weight: 700; }
 @media (prefers-reduced-motion: no-preference) {
   .arrival-dialog:not(.is-received) .arrival-stage {
     animation: arrival-approach .72s cubic-bezier(.2,.75,.25,1) both;

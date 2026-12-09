@@ -2,13 +2,13 @@
 
 importer="font_data_dynamic"
 type="FontFile"
-uid="uid://ccr2wu5pay6pu"
-path="res://.godot/imported/village-ui.otf-6a721801d77bb00374514384ad237c5c.fontdata"
+uid="uid://bo31vdsaf8m6t"
+path="res://.godot/imported/display-jua.woff2-0c9f42be1bc974ffbd377c3f0fcabcd3.fontdata"
 
 [deps]
 
-source_file="res://assets/fonts/village-ui.otf"
-dest_files=["res://.godot/imported/village-ui.otf-6a721801d77bb00374514384ad237c5c.fontdata"]
+source_file="res://assets/fonts/display-jua.woff2"
+dest_files=["res://.godot/imported/display-jua.woff2-0c9f42be1bc974ffbd377c3f0fcabcd3.fontdata"]
 
 [params]
 

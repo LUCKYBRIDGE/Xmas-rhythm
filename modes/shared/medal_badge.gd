@@ -2,7 +2,7 @@
 ## a light sweep that crosses it now and then, and small twinkles at the corners.
 extends Control
 
-const FONT = preload("res://assets/fonts/village-ui.otf")
+const FONT = preload("res://modes/shared/fonts.gd").DISPLAY
 # light, body, shade, rim, ink for each medal: bronze, silver, gold. White letters with a dark metal outline.
 const METALS := [
 	[Color("#ffe6cf"), Color("#c97a3e"), Color("#6e3614"), Color("#ffcf9e"), Color("#ffffff")],

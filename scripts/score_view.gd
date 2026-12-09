@@ -3,7 +3,7 @@ extends Control
 const Chart = preload("res://scripts/rhythm_chart.gd")
 const Judge = preload("res://scripts/rhythm_judge.gd")
 const BeatMarks = preload("res://scripts/beat_marks.gd")
-const UI_FONT = preload("res://assets/fonts/village-ui.otf")
+const UI_FONT = preload("res://modes/shared/fonts.gd").BOLD
 const MUSIC_FONT = preload("res://assets/fonts/music.ttf")
 const LINE_STEP := 11.0
 const BOTTOM_LINE := 96.0
