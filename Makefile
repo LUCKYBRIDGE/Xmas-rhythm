@@ -3,7 +3,7 @@ GODOT ?= $(if $(wildcard .local/toolchain/Godot.app/Contents/MacOS/Godot),$(LOCA
 PYTHON ?= python3
 PORT ?= 8080
 
-.PHONY: help doctor editor check web-build web-serve world-check world-serve
+.PHONY: help doctor editor check web-build web-serve world-check world-serve punch-balance
 
 help:
 	@printf '%s\n' 'make doctor    Print the selected Godot and Python versions' \
@@ -12,7 +12,8 @@ help:
 		'make web-build Build both game packs and the local preview' \
 		'make web-serve Serve the preview on 127.0.0.1 (PORT=8080)' \
 		'make world-check Test world delivery geometry, routes, and territory colors' \
-		'make world-serve Serve the world delivery prototype on 127.0.0.1:8182'
+		'make world-serve Serve the world delivery prototype on 127.0.0.1:8182' \
+		'make punch-balance Simulate punch rounds for four player skills (ROUNDS=100)'
 
 doctor:
 	@$(PYTHON) --version
@@ -42,3 +43,6 @@ world-check:
 
 world-serve:
 	$(PYTHON) -m http.server 8182 --bind 127.0.0.1
+
+punch-balance:
+	"$(GODOT)" --headless --path . --script res://tools/punch_balance.gd

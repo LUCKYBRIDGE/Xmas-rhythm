@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createMemoryStore, createWallet, shortGifts } from "../web/gift-wallet.mjs";
-import { AREA_COUNT, BUNDLE, conserved, plan, newProfile, SONG_LIMITS, START_GIFTS } from "../web/gift-wallet-core.mjs";
+import { AREA_COUNT, BUNDLE, checkBackup, conserved, plan, newProfile, SONG_LIMITS, START_GIFTS } from "../web/gift-wallet-core.mjs";
 
 const fixture = JSON.parse(readFileSync(new URL("../planning/world/examples.json", import.meta.url)));
 const wallet = () => createWallet(createMemoryStore(), { channel: null });
@@ -140,4 +140,85 @@ test("short amounts read naturally in Korean", () => {
   assert.equal(shortGifts(516_368), "51.6만");
   assert.equal(shortGifts(3632), "3,632");
   assert.equal(shortGifts(250_000_000), "2.5억");
+});
+
+async function playedWallet(store = createMemoryStore()) {
+  const w = createWallet(store, { channel: null });
+  const punch = await w.startRun({ kind: "punch" });
+  await w.finishRun(punch.receipt.runId, 12);
+  const song = await w.startRun({ kind: "delivery", songId: "carol" });
+  await w.finishRun(song.receipt.runId, 40);
+  await w.dispatch({ areaId: "798", amount: 3632, target: 3632 });
+  await w.dispatch({ areaId: "410", amount: 100_000, target: 6_446_600 });
+  await w.dispatch({ areaId: "410", amount: 5, target: 6_446_600 });
+  await w.startRun({ kind: "punch" }); // left unfinished on purpose
+  return { w, store, song };
+}
+
+test("a backup restores the same balances and map on a fresh device, under a new epoch", async () => {
+  const { w } = await playedWallet();
+  const backup = JSON.parse(JSON.stringify(await w.exportBackup()));
+  assert.equal(backup.runs.length, 2, "only settled runs travel");
+  const checked = checkBackup(backup, { targets: { "798": 3632, "410": 6_446_600 } });
+  assert.ok(checked.ok, checked.reason);
+  assert.equal(checked.summary.completedChild, 1);
+  assert.equal(checked.summary.areas, 2);
+
+  const other = wallet();
+  await other.summary();
+  const restored = await other.restore(backup);
+  assert.ok(restored.ok);
+  assert.deepEqual(triple(await other.summary()), triple(await w.summary()));
+  assert.deepEqual(await other.deliveries(), await w.deliveries());
+  assert.ok(restored.summary.epoch > backup.profile.epoch);
+  assert.ok(conserved((await other.exportBackup()).profile));
+});
+
+test("after a restore, runs and sends from before it are refused and the same send id replays", async () => {
+  const store = createMemoryStore();
+  const { w, song } = await playedWallet(store);
+  const backup = await w.exportBackup();
+  const late = await w.startRun({ kind: "punch" });
+  assert.ok((await w.restore(backup)).ok);
+  assert.equal((await w.finishRun(late.receipt.runId, 30)).code, "UNKNOWN_RUN");
+  assert.equal((await w.finishRun(song.receipt.runId, 40)).code, "RUN_CANCELED");
+  const before = await w.summary();
+  const sendId = backup.operations.find(op => op.kind === "dispatch").operationId;
+  const op = backup.operations.find(item => item.operationId === sendId);
+  const replay = await w.dispatch({ operationId: sendId, ...op.args });
+  assert.equal(replay.receipt.replayed, true);
+  assert.deepEqual(await w.summary(), before);
+});
+
+test("broken or tampered backups are refused before anything is written", async () => {
+  const { w } = await playedWallet();
+  const good = await w.exportBackup();
+  const copy = () => structuredClone(good);
+  const cases = {
+    format: [b => { b.format = "other"; }],
+    version: [b => { b.schemaVersion = 2; }],
+    dataset: [b => { b.datasetId = "x"; }],
+    balance: [b => { b.profile.owned += BUNDLE; }, b => { b.deliveries[0].sent += 1; b.profile.dispatched += 1; b.profile.ready -= 1; }],
+    history: [b => { b.profile.earnedBundles += 1; b.profile.owned += BUNDLE; }, b => { b.operations.push(structuredClone(b.operations[0])); }],
+    delivery: [b => { b.deliveries.push(structuredClone(b.deliveries[0])); }],
+    locked: [b => { b.profile.unlocked = ["child", "youth"]; }],
+  };
+  for (const [reason, edits] of Object.entries(cases)) {
+    for (const edit of edits) {
+      const b = copy();
+      edit(b);
+      const result = checkBackup(b);
+      assert.equal(result.ok, false, reason);
+      if (reason !== "balance" && reason !== "delivery") assert.equal(result.reason, reason);
+    }
+  }
+  assert.equal(checkBackup(good, { targets: { "798": 3632 } }).reason, "delivery", "unknown area");
+  assert.equal(checkBackup(good, { targets: { "798": 4000, "410": 6_446_600 } }).reason, "delivery", "completion count differs");
+
+  const target = wallet();
+  const start = await target.summary();
+  const tampered = copy();
+  tampered.profile.owned += 1;
+  assert.equal((await target.restore(tampered)).code, "BAD_BACKUP");
+  assert.deepEqual(await target.summary(), start);
 });
