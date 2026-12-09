@@ -29,3 +29,16 @@ export function receivingPose(elapsed) {
   if (elapsed < 1190) return 4;
   return 5;
 }
+
+// Centre of the parcel when the receiver closes their hands (atlas pose 2).
+export const CATCH_TIME = 440;
+export function catchPoint(anchor, viewport, index, slot) {
+  const { width, height } = viewport;
+  const size = Math.min(66, Math.max(30, Math.min(width, height) * .12)) * (1 + (index % 4 - 1.5) * .085);
+  const x = Math.min(width - size * .24, Math.max(size * .24, anchor.x * width));
+  const floor = Math.min(height - 6, Math.max(size * .78, anchor.y * height));
+  const offsetX = [121 - 90.5, 265 - 257, 412 - 422.5][slot];
+  const handY = [299, 284, 281][slot];
+  return { x: x + offsetX * size / 512 + 2 * Math.sin(CATCH_TIME / 195 + slot),
+    y: floor + (handY - 490) * size / 512 - size * .01 };
+}

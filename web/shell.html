@@ -459,7 +459,7 @@
     const selected = params.get('game');
     const title = selected === 'delivery' ? '선물배달' : selected === 'punch' ? '선물펀치' : null;
     window.xmasBackToSelection = () => location.assign('./');
-    window.xmasOpenWorld = () => location.assign('world/map/');
+    window.xmasOpenWorld = runId => location.assign('world/map/' + (runId ? '?run=' + encodeURIComponent(runId) : ''));
     window.xmasOpenGame = mode => location.assign(mode === 'punch' ? '?guide=punch' : mode === 'delivery' ? '?go=delivery' : '?game=' + encodeURIComponent(mode));
     window.xmasChooseDestination = () => location.assign('?go=delivery');
 

@@ -11,13 +11,14 @@ export const COLORS = {
   teal: '#94e1c3',
 };
 
-export const TIMING = { approach: 720, drop: 1560, receive: 3090, arrival: 3650, finish: 5650 };
+export const TIMING = { launch: 260, approach: 720, drop: 1560, receive: 3090, arrival: 4170, finish: 5650 };
 
 export function dispatchPhase(elapsed) {
   if (elapsed >= TIMING.arrival) return 'arrival';
   if (elapsed >= TIMING.receive) return 'receive';
   if (elapsed >= TIMING.drop) return 'drop';
-  return 'flight';
+  if (elapsed >= TIMING.approach) return 'approach';
+  return elapsed >= TIMING.launch ? 'flight' : 'launch';
 }
 
 export const cap = (value, min, max) => Math.min(max, Math.max(min, value));
@@ -134,7 +135,7 @@ export function deliveryShower(amount) {
   const style = deliveryStyle(amount);
   const count = showerSize(amount);
   const intensity = showerIntensity(amount);
-  const tier = { ...showers[style.id], id: style.id, count, intensity };
+  const tier = { ...showers[style.id], id: style.id, streams: style.streams, cadence: style.cadence, count, intensity };
   const drops = Array.from({ length: count }, (_, index) => {
     const depth = index % 5 === 3 ? 2 : index % 2;
     const seed = scatter(index + 7);
@@ -142,10 +143,10 @@ export function deliveryShower(amount) {
       depth, seed,
       delay: count <= 2 ? index * 210 : (index % 3) * 217 + seed * 180,
       angle: index * 2.39996323,
-      duration: 560 + depth * 60 + scatter(index + 91) * 110 - intensity * 140,
+      duration: 720 + depth * 70 + scatter(index + 91) * 150,
       variant: index % giftPalettes.length,
-      // In a barrage part of the gifts rain straight from the sky instead of the sleigh.
-      sky: intensity > .7 && index % 3 === 1,
+      stream: scatter(index + 63),
+      wrapColor: giftPalettes[index % giftPalettes.length][1],
     };
   });
   return { tier, drops };
@@ -156,16 +157,39 @@ function scatter(seed) {
   return value - Math.floor(value);
 }
 
-function trajectory(start, end, height) {
-  const lift = cap(Math.hypot(end.x - start.x, end.y - start.y) * .34, 25, 116);
-  const peak = cap(Math.min(start.y, end.y) - lift, 23, height - 22);
+function trajectory(start, end, viewport) {
+  const { width, height } = viewport;
+  const distance = Math.hypot(end.x - start.x, end.y - start.y);
+  const lift = cap(distance * .38, 30, 120);
+  const turn = cap(width * .13, 28, 102) * (end.x >= start.x ? 1 : -1);
+  const takeoff = { x: cap(start.x - turn, 24, width - 24), y: cap(start.y - lift, 30, height - 26) };
+  const bank = { x: cap(end.x + turn, 30, width - 30), y: cap(end.y - lift * .62, 24, height - 26) };
+  // Pull away from the destination first, swing wide, then turn toward the release path.
   return progress => {
-    const reverse = 1 - progress;
+    const inverse = 1 - progress;
+    const course = Math.sin(progress * Math.PI * 2) * Math.sin(progress * Math.PI);
     return {
-      x: mix(start.x, end.x, progress),
-      y: reverse ** 3 * start.y + 3 * reverse ** 2 * progress * peak
-        + 3 * reverse * progress ** 2 * peak + progress ** 3 * end.y,
+      x: inverse ** 3 * start.x + 3 * inverse ** 2 * progress * takeoff.x
+        + 3 * inverse * progress ** 2 * bank.x + progress ** 3 * end.x,
+      y: inverse ** 3 * start.y + 3 * inverse ** 2 * progress * takeoff.y
+        + 3 * inverse * progress ** 2 * bank.y + progress ** 3 * end.y + course * cap(height * .057, 12, 34),
     };
+  };
+}
+
+function sleighPose(path, time, look, { lift = 0, recoil = 0, align = 0 } = {}) {
+  const position = path(time);
+  const before = path(Math.max(0, time - look));
+  const beforeTurn = path(Math.max(0, time - look * 2));
+  const dx = position.x - before.x;
+  const dy = position.y - before.y;
+  const turn = dx - (before.x - beforeTurn.x);
+  const axis = cap(dx / 25, -1, 1) * (1 - align) + align * .35;
+  return {
+    position, yaw: axis,
+    roll: cap(axis * .66 + turn * .028 - lift * .18 + recoil * .11, -.92, .92),
+    pitch: cap(dy / 28 - lift * .42 + recoil * .33, -.72, .72),
+    recoil, lift,
   };
 }
 
@@ -184,12 +208,15 @@ function drawRibbon(context, curve, from, to, { id, ribbon, edge }) {
     const point = curve(mix(from, to, index / 28));
     context.lineTo(point.x, point.y);
   }
+  context.lineCap = 'round';
   context.strokeStyle = ink;
-  context.shadowColor = ribbon;
-  context.shadowBlur = wide ? 19 : 11;
-  context.lineWidth = wide ? 3.8 : 2;
+  context.globalAlpha = .24;
+  context.lineWidth = wide ? 22 : 13;
   context.stroke();
-  context.shadowBlur = 0;
+  context.globalAlpha = .93;
+  context.lineWidth = wide ? 4.6 : 3.1;
+  context.stroke();
+  context.globalAlpha = 1;
   context.fillStyle = edge;
   for (let index = 1; index <= (wide ? 12 : 5); index += 1) {
     const clock = Math.max(0, to - index * .027);
@@ -199,16 +226,53 @@ function drawRibbon(context, curve, from, to, { id, ribbon, edge }) {
   context.restore();
 }
 
-function drawSleigh(context, sprite, position, previous, width, opacity) {
-  const size = cap(width * .147, 53, 132);
-  const slope = Math.atan2(position.y - previous.y, Math.abs(position.x - previous.x) + .001);
+function sackMouth(pose, viewport, scale) {
+  const size = cap(Math.min(viewport.width, viewport.height * 1.9) * .23, 58, 168) * scale;
+  const angle = pose.roll;
+  const offset = size * .085;
+  return {
+    x: pose.position.x - pose.recoil * 4 - Math.sin(angle) * offset,
+    y: pose.position.y - 3 - pose.lift * 10 - pose.recoil * 8 + Math.cos(angle) * offset,
+    angle, radius: size * .117,
+  };
+}
+
+function drawSackOpening(ctx, mouth, opening, time, intensity) {
+  if (opening <= 0) return;
+  const r = mouth.radius;
+  ctx.save();
+  ctx.translate(mouth.x, mouth.y);
+  ctx.rotate(mouth.angle);
+  ctx.scale(1, .22 + .45 * opening);
+  drawGlow(ctx, 0, 0, r * (2.1 + intensity), '#ffbe5a', opening * .80);
+  ctx.beginPath();
+  ctx.ellipse(0, 0, r, r, 0, 0, fullCircle);
+  ctx.fillStyle = '#6f2733';
+  ctx.fill();
+  ctx.strokeStyle = '#ffcb83';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  ctx.fillStyle = '#fff1ba';
+  for (let i = 0; i < 5; i++) {
+    const theta = i * fullCircle / 5 + time * .004;
+    drawSpark(ctx, Math.cos(theta) * r * 1.18, Math.sin(theta) * r, 1 + opening * 1.3);
+  }
+  ctx.restore();
+}
+
+function drawSleigh(context, sprite, pose, viewport, opacity, scale) {
+  const { position, yaw, roll, pitch, recoil, lift } = pose;
+  const size = cap(Math.min(viewport.width, viewport.height * 1.9) * .23, 58, 168) * scale;
   context.save();
-  context.translate(position.x, position.y - 3);
-  context.rotate(cap(slope * .36, -.27, .27));
+  context.translate(position.x - recoil * 4, position.y - 3 - lift * 10 - recoil * 8);
+  context.rotate(roll);
   context.globalAlpha = opacity;
   if (sprite.complete && sprite.naturalWidth) {
-    context.shadowColor = '#ffc367ad';
-    context.shadowBlur = 15;
+    drawGlow(context, 0, 0, size * .49, '#da9244', .45);
+    // Foreshorten the runners on the turn and pitch the body independently of the route.
+    context.transform(1 - Math.abs(yaw) * .29, pitch * .12, -yaw * .24, 1 - Math.abs(pitch) * .27, 0, 0);
+    context.shadowColor = '#ffc367b0';
+    context.shadowBlur = 12;
     context.drawImage(sprite, -size / 2, -size * .69, size, size);
   } else {
     context.fillStyle = COLORS.gold;
@@ -269,6 +333,53 @@ function drawGift(context, x, y, size, spin, variant) {
   context.restore();
 }
 
+// Bake a turn of each wrapped box once. The visible faces and ribbon follow
+// the same three-dimensional rotation, including when the underside turns up.
+const tumbleFrames = new Map();
+const TURN_FRAMES = 24;
+function tumblingParcel(variant, frame) {
+  const key = variant * TURN_FRAMES + frame;
+  if (tumbleFrames.has(key)) return tumbleFrames.get(key);
+  const stamp = document.createElement('canvas');
+  stamp.width = stamp.height = 80;
+  const ctx = stamp.getContext('2d');
+  ctx.translate(40, 40);
+  ctx.scale(39, 39);
+  const [lid, front, side, ribbon] = giftPalettes[variant];
+  const turn = frame * fullCircle / TURN_FRAMES;
+  const yaw = turn + .51;
+  const pitch = -.39 + Math.sin(turn) * .95;
+  function project([x, y, z]) {
+    const horizontal = x * Math.cos(yaw) + z * Math.sin(yaw);
+    const depth = z * Math.cos(yaw) - x * Math.sin(yaw);
+    return [horizontal, y * Math.cos(pitch) - depth * Math.sin(pitch), y * Math.sin(pitch) + depth * Math.cos(pitch)];
+  }
+  const faces = [
+    { at: (u,v) => [u,v,.43], color: front }, { at: (u,v) => [-u,v,-.43], color: side },
+    { at: (u,v) => [.48,v,-u*.9], color: side }, { at: (u,v) => [-.48,v,u*.9], color: front },
+    { at: (u,v) => [u,-.40,v*1.075], color: lid }, { at: (u,v) => [u,.40,-v*1.075], color: side },
+  ];
+  for (const face of faces) face.depth = project(face.at(0,0))[2];
+  for (const { at, color } of faces.filter(face => face.depth > 0).sort((a,b) => a.depth - b.depth)) {
+    const quad = (x0,y0,x1,y1,fill) => polygon(ctx, fill, [[x0,y0],[x1,y0],[x1,y1],[x0,y1]]
+      .map(([u,v]) => project(at(u,v)).slice(0,2)));
+    quad(-.48,-.40,.48,.40,color);
+    quad(-.068,-.40,.068,.40,ribbon);
+    quad(-.48,-.055,.48,.055,ribbon);
+  }
+  if (project([0,-.40,0])[2] > 0) {
+    ctx.strokeStyle = ribbon;
+    ctx.lineWidth = .045;
+    for (const sign of [-1,1]) {
+      const bow = [[0,-.42,0],[sign*.23,-.68,.03],[sign*.40,-.55,.02],[0,-.42,0]].map(project);
+      ctx.beginPath(); ctx.moveTo(bow[0][0],bow[0][1]);
+      ctx.bezierCurveTo(bow[1][0],bow[1][1],bow[2][0],bow[2][1],bow[3][0],bow[3][1]); ctx.stroke();
+    }
+  }
+  tumbleFrames.set(key, stamp);
+  return stamp;
+}
+
 function drawDropImpact(context, x, y, elapsed, color, intensity = 0) {
   const life = 350 + intensity * 250;
   const progress = cap(elapsed / life, 0, 1);
@@ -322,6 +433,7 @@ function drawGiftTail(context, x, y, tailX, tailY, color, alpha, width) {
 }
 
 const SWEEP = TIMING.receive - TIMING.drop;
+const RELEASE_BEAT = 165;
 
 // The sleigh crosses the destination from west to east during the drop phase.
 function sweepPath(span, viewport) {
@@ -333,7 +445,10 @@ function sweepPath(span, viewport) {
     left, width, pad,
     at: time => {
       const t = time / SWEEP;
-      return { x: left + width * t, y: y - Math.sin(Math.min(t, 1.2) * Math.PI * 1.6) * 6 - Math.max(0, t - 1) * viewport.height * .9 };
+      return {
+        x: left + width * t,
+        y: y + Math.sin(Math.min(t, 1) * Math.PI * 2) * 9 - Math.max(0, t - .86) ** 1.35 * viewport.height,
+      };
     },
     releaseFor: x => cap((x - left) / width, 0, 1) * SWEEP,
   };
@@ -349,10 +464,77 @@ function drawGroundShadow(context, x, y, size, strength) {
   context.restore();
 }
 
+function spillPoint(drop, endX, endY, t) {
+  const rim = drop.mouth.radius;
+  const arc = t * (1 - t);
+  const startX = drop.mouth.x + (drop.seed - .5) * rim;
+  return {
+    x: mix(startX, endX, t * t) + arc * (drop.mouth.drift + drop.fan + (drop.stream - .5) * rim * 9),
+    y: mix(drop.mouth.y, endY, t * t) + arc * rim * (drop.stream * 2.4 - 1.8),
+  };
+}
+
+// Each ribbon follows boxes travelling to the same side of the destination.
+function drawEnchantedStream(ctx, flight, time, projectLanding, path, viewport) {
+  const streams = flight.tier.streams;
+  if (!streams || time < 0) return;
+  const rows = Array.from({ length: streams }, () =>
+    Array.from({ length: 8 }, () => ({ x: 0, y: 0, count: 0 })));
+  for (const drop of flight.drops) {
+    const t = (time - drop.release) / drop.duration;
+    if (t < 0 || t >= 1 || drop.receiver?.hand) continue;
+    const landing = projectLanding(drop.landing);
+    const point = spillPoint(drop, landing.x, landing.y, t);
+    const bin = rows[drop.lane][Math.floor(t * 8)];
+    bin.x += point.x;
+    bin.y += point.y;
+    bin.count++;
+  }
+  const pose = sweepPose(path, flight, time);
+  const mouth = sackMouth(pose, viewport, 1 - pose.lift * .22);
+  const colors = streams === 3 ? ['#9ef6d4', '#ffdf96', '#c8b9ff'] : ['#ffe7a1', '#ffbd75'];
+  ctx.save();
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  for (const [lane, bins] of rows.entries()) {
+    const points = bins.filter(bin => bin.count).map(bin => ({ x: bin.x / bin.count, y: bin.y / bin.count }));
+    if (points.length < 2) continue;
+    // Once the last parcel leaves, the ribbon detaches and follows its tail.
+    const start = time <= flight.lastRelease ? mouth : points.shift();
+    const trail = new Path2D();
+    trail.moveTo(start.x, start.y);
+    for (let i = 0; i < points.length; i++) {
+      const point = points[i], next = points[i + 1] ?? point;
+      trail.quadraticCurveTo(point.x, point.y, (point.x + next.x) / 2, (point.y + next.y) / 2);
+    }
+    ctx.strokeStyle = colors[lane];
+    const strength = points.length / bins.length;
+    if (streams > 1) {
+      ctx.globalAlpha = strength * .18;
+      ctx.lineWidth = mouth.radius * (1.2 + .4 * streams);
+      ctx.stroke(trail);
+    }
+    ctx.globalAlpha = strength * .83;
+    ctx.lineWidth = 1.2 + .7 * streams;
+    ctx.stroke(trail);
+    if (streams === 3) {
+      ctx.fillStyle = colors[lane];
+      for (const [i, point] of points.entries()) {
+        const phase = time * .005 + lane * 2 + i;
+        drawSpark(ctx, point.x + Math.sin(phase) * mouth.radius, point.y + Math.cos(phase) * 4, 1.5 + Math.sin(phase) ** 2 * 2);
+      }
+    }
+  }
+  ctx.restore();
+}
+
 function drawTossedGift(context, drop, age, landing, release, viewport, flight) {
   const { angle, duration, depth, seed, variant } = drop;
   const layer = FALL_LAYERS[depth];
-  const size = cap(Math.min(viewport.width, viewport.height) * .034, 9, 19) * layer.size * (.85 + seed * .25);
+  const leadGift = flight.drops.length < 12 || (depth === 2 && seed > .8);
+  const size = cap(Math.min(viewport.width, viewport.height) * .045, 12, 24)
+    * layer.size * (.85 + seed * .25) * (leadGift ? 1.32 : 1);
+  if (drop.receiver?.hand && age >= duration) return;
   if (age >= duration) {
     const after = age - duration;
     drawDropImpact(context, landing.x, landing.y, after, flight.tier.edge, flight.tier.intensity);
@@ -373,41 +555,92 @@ function drawTossedGift(context, drop, age, landing, release, viewport, flight) 
     return;
   }
   const progress = age / duration;
-  const travel = 1 - (1 - progress) ** 1.6;
-  const arc = Math.sin(progress * Math.PI) * (14 + seed * 18) * layer.size;
-  const x = mix(release.x, landing.x, travel);
-  const y = mix(release.y, landing.y - size * .35, progress ** 1.75) - arc;
-  drawGroundShadow(context, landing.x, landing.y, size * (.4 + .6 * progress), progress);
+  const rim = release.radius;
+  const { x, y } = spillPoint(drop, landing.x, landing.y - (drop.receiver?.hand ? 0 : size * .35), progress);
+  const tail = spillPoint(drop, landing.x, landing.y - (drop.receiver?.hand ? 0 : size * .35), Math.max(0, progress - .095));
+  const emerge = cap(age / 120, 0, 1);
+  const boxSize = mix(Math.min(rim * .68, size), size, emerge)
+    * (drop.receiver?.hand ? 1 - .58 * progress ** 4 : 1);
+  const spin = (seed - .5) * .7 + (drop.stream - .5) * (5 + depth * 2) * progress;
+  drawGroundShadow(context, landing.x, landing.y, size, progress ** 3);
   context.save();
-  context.globalAlpha *= layer.alpha * cap(progress * 6, 0, 1);
-  const behind = Math.max(0, progress - .16);
-  const tailX = mix(release.x, landing.x, 1 - (1 - behind) ** 1.6);
-  const tailY = mix(release.y, landing.y - size * .35, behind ** 1.75) - Math.sin(behind * Math.PI) * (14 + seed * 18) * layer.size;
-  drawGiftTail(context, x, y, tailX, tailY, giftPalettes[variant][3], .75, 1 + layer.size * 1.6);
-  drawGift(context, x, y, size * (1.15 - .15 * progress), Math.cos(angle) * .5 * (1 - progress) + Math.sin(age * .012 + seed * 6) * .18, variant);
+  context.globalAlpha *= layer.alpha;
+  drawGiftTail(context, x, y, tail.x, tail.y, giftPalettes[variant][3],
+    .32 + progress * .50, 1 + layer.size * 1.5);
+  if (flight.tier.intensity > .65 && seed > .67) {
+    context.fillStyle = '#fff1b3';
+    drawSpark(context, tail.x + Math.sin(progress * 8 + angle) * 4, tail.y, 1 + 2 * Math.sin(progress * Math.PI));
+  }
+  const turns = seed + progress * (.55 + drop.stream * 1.3);
+  const stamp = tumblingParcel(variant, Math.floor(turns * TURN_FRAMES) % TURN_FRAMES);
+  context.translate(x, y);
+  context.rotate(spin);
+  context.drawImage(stamp, -boxSize, -boxSize, boxSize * 2, boxSize * 2);
   context.restore();
 }
 
 function drawDrops(context, flight, elapsed, viewport, projectLanding, path) {
+  if (elapsed < TIMING.drop) return;
   context.save();
   context.globalAlpha *= cap((TIMING.finish - elapsed) / 700, 0, 1);
-  const drops = flight.drops.map(drop => {
-    const landing = projectLanding(drop.landing);
-    const release = path && !drop.sky ? path.releaseFor(landing.x) + (drop.seed - .5) * 120
-      : drop.sky ? drop.seed * SWEEP * .9 : drop.delay;
-    drop.landedAt = Math.max(0, release) + drop.duration;
-    return { drop, landing, release: Math.max(0, release) };
-  });
-  for (let depth = 0; depth < FALL_LAYERS.length; depth += 1) {
-    for (const { drop, landing, release } of drops) {
-      const age = elapsed - TIMING.drop - release;
+  drawEnchantedStream(context, flight, elapsed - TIMING.drop, projectLanding, path, viewport);
+  for (let depth = 0; depth < FALL_LAYERS.length; depth++) {
+    for (const drop of flight.drops) {
+      const age = elapsed - TIMING.drop - drop.release;
       if (drop.depth !== depth || age < 0) continue;
-      const from = path && !drop.sky ? path.at(release)
-        : { x: landing.x + (drop.seed - .5) * 90, y: -20 - drop.seed * viewport.height * .2 };
-      drawTossedGift(context, drop, age, landing, { x: from.x, y: from.y + 10 }, viewport, flight);
+      const landing = drop.receiver?.hand ?? projectLanding(drop.landing);
+      drawTossedGift(context, drop, age, landing, drop.mouth, viewport, flight);
     }
   }
   context.restore();
+}
+
+export function planGiftSweep(flight, span, viewport, projectLanding, schedule = true) {
+  const bounds = span ?? { left: viewport.width * .22, width: viewport.width * .56, top: viewport.height * .34 };
+  const path = sweepPath(bounds, viewport);
+  if (!schedule) return path;
+  const key = [bounds.left, bounds.width, bounds.top, viewport.width, viewport.height].join(',');
+  if (flight.sweepKey === key) return path;
+  flight.sweepKey = key;
+  flight.lastRelease = 0;
+  const { streams, cadence } = flight.tier;
+  const destinations = flight.drops.map(drop => drop.receiver?.hand ?? projectLanding(drop.landing));
+  // Split the visible landing footprint rather than the whole world or a fixed country rectangle.
+  const ordered = destinations.map((point, index) => ({ x: point.x, index })).sort((a, b) => a.x - b.x);
+  const footprint = ordered.length ? ordered.at(-1).x - ordered[0].x : 0;
+  const fanWidth = cap(footprint * .78, viewport.width * .17, viewport.width * .53);
+  for (const [rank, { index }] of ordered.entries()) {
+    const drop = flight.drops[index];
+    drop.lane = Math.floor(rank * Math.max(1, streams) / ordered.length);
+    drop.fan = streams > 1 ? (drop.lane / (streams - 1) - .5) * fanWidth * 2.8 : 0;
+    const sweepTime = path.releaseFor(destinations[index].x);
+    const orderTime = (index + drop.seed) / ordered.length * (SWEEP - 90);
+    const time = streams > 1 ? sweepTime * .35 + orderTime * .65 : sweepTime * .68 + drop.stream * SWEEP * .32;
+    const release = flight.tier.count < 4 ? sweepTime
+      : cadence ? Math.round(time / cadence) * cadence + (drop.seed - .5) * cadence * .4 : time;
+    const catches = Boolean(drop.receiver?.hand);
+    drop.fallDuration ??= drop.duration;
+    const deadline = catches ? drop.receiver.catchAt : TIMING.arrival - TIMING.drop - 70;
+    drop.release = cap(release, 45, Math.min(SWEEP - 50, deadline - drop.fallDuration));
+    flight.lastRelease = Math.max(flight.lastRelease, drop.release);
+    drop.duration = catches ? deadline - drop.release : drop.fallDuration;
+    drop.landedAt = drop.release + drop.duration;
+  }
+  for (const drop of flight.drops) {
+    const pose = sweepPose(path, flight, drop.release);
+    drop.mouth = sackMouth(pose, viewport, 1 - pose.lift * .22);
+    drop.mouth.drift = (path.at(drop.release + 16).x - pose.position.x) * Math.min(drop.duration, 950) / 16 * .54;
+  }
+  return path;
+}
+
+function sweepPose(path, flight, time) {
+  const beat = time / RELEASE_BEAT;
+  const bounce = Math.sin((beat % 1) * Math.PI) ** 2;
+  const flow = cap(time / 200, 0, 1) * cap((SWEEP - time) / 200, 0, 1);
+  const brake = Math.sin(cap(time / 260, 0, 1) * Math.PI) * .42;
+  const lift = cap((time - SWEEP * .84) / 490, 0, 1);
+  return sleighPose(path.at, time, 46, { lift, recoil: brake + bounce * flow * (.3 + .65 * flight.tier.intensity), align: .38 });
 }
 
 function drawSweepTrail(context, path, time, tier) {
@@ -428,14 +661,18 @@ function drawSweepTrail(context, path, time, tier) {
   context.globalAlpha = .7;
   context.strokeStyle = ink;
   context.lineWidth = tier.id === 'large' ? 3.4 : 2;
-  context.shadowColor = tier.ribbon;
-  context.shadowBlur = 12;
+  context.lineCap = 'round';
   context.beginPath();
   for (let step = 0; step <= 20; step += 1) {
     const point = path.at(Math.max(0, time - 520) + Math.min(520, time) * step / 20);
     if (step === 0) context.moveTo(point.x, point.y + 4);
     else context.lineTo(point.x, point.y + 4);
   }
+  context.save();
+  context.globalAlpha *= .35;
+  context.lineWidth *= 5;
+  context.stroke();
+  context.restore();
   context.stroke();
   context.restore();
 }
@@ -500,6 +737,42 @@ function drawShowerSky(context, flight, elapsed, viewport, target) {
   drawSkyRibbon(context, viewport, target, large ? '#78cbbe' : '#ef9ca7');
   context.globalAlpha *= large ? .95 : .7;
   drawGlitter(context, elapsed, viewport, target, large ? 40 : 18, '#ffe3a3');
+  context.restore();
+}
+
+function drawSlipstream(context, viewport, position, elapsed, strength) {
+  if (strength <= 0) return;
+  const { width, height } = viewport;
+  context.save();
+  context.lineCap = 'round';
+  for (let index = 0; index < 25; index += 1) {
+    const angle = index * 2.39996323;
+    const depth = (scatter(index + 125) + elapsed * (.00038 + scatter(index) * .00023)) % 1;
+    const radius = .18 + depth * depth * 1.05;
+    const x = position.x + Math.cos(angle) * radius * width * .68;
+    const y = position.y + Math.sin(angle) * radius * height * .66;
+    const length = (.018 + depth * .14) * strength;
+    context.globalAlpha = Math.sin(depth * Math.PI) * strength * .55;
+    context.strokeStyle = index % 4 ? '#cbe8ff' : COLORS.gold;
+    context.lineWidth = .65 + depth * 1.4;
+    context.beginPath();
+    context.moveTo(x, y);
+    context.lineTo(x + Math.cos(angle) * length * width, y + Math.sin(angle) * length * height);
+    context.stroke();
+  }
+  context.restore();
+}
+
+function drawFlightPulse(context, position, progress, radius, color, strength) {
+  if (progress < 0 || progress >= 1) return;
+  const reach = 5 + radius * (1 - (1 - progress) ** 2);
+  context.save();
+  context.globalAlpha *= (1 - progress) ** 1.4 * strength;
+  context.strokeStyle = color;
+  context.lineWidth = 1 + (1 - progress) * 3;
+  circle(context, position, reach);
+  context.stroke();
+  drawGlow(context, position.x, position.y, reach + 12, color, .55);
   context.restore();
 }
 
@@ -591,7 +864,7 @@ function drawConfetti(context, position, elapsed, design, spread, viewport) {
   context.restore();
 }
 
-function drawCelebration(context, target, elapsed, milestone, spread, viewport) {
+function drawCelebration(context, target, elapsed, milestone, spread, viewport, intensity) {
   if (elapsed < 0) return;
   const design = celebrations[milestone] ?? { color: COLORS.gold, rings: 1, sparks: 4, radius: 28, village: 0 };
   const progress = cap(elapsed / (TIMING.finish - TIMING.arrival), 0, 1);
@@ -617,6 +890,7 @@ function drawCelebration(context, target, elapsed, milestone, spread, viewport) 
     context.stroke();
     context.setLineDash([]);
   }
+  drawFlightPulse(context, position, elapsed / 800, reach + (42 + 46 * intensity) * spread, design.color, .93);
   drawGlow(context, position.x, position.y, reach + 10, design.color, .48);
   if (design.aurora) drawAuroraArcs(context, position, reach * 1.23, design.color);
   for (let ring = 0; ring < design.rings; ring += 1) {
@@ -655,27 +929,40 @@ export function impactShake(flight, elapsed) {
   return Math.min(5, recent * (intensity - .5) * 1.6);
 }
 
-export function paintDeliveryFlight(context, { base, target, viewport, flight, elapsed, sprite, projectLanding, span }) {
-  const path = span ? sweepPath(span, viewport) : undefined;
+export function paintDeliveryFlight(context, { base, target, viewport, flight, elapsed, sprite, projectLanding, path }) {
   const entry = path ? path.at(0) : { x: target.x + 30, y: target.y - 36 };
-  const curve = trajectory(base, entry, viewport.height);
+  const curve = trajectory(base, entry, viewport);
+  const { tier } = flight;
   drawShowerSky(context, flight, elapsed, viewport, target);
   if (elapsed < TIMING.drop) {
-    const progress = elapsed / TIMING.drop;
-    drawRibbon(context, curve, Math.max(0, progress - flight.tier.trail), progress, flight.tier);
-    drawSleigh(context, sprite, curve(progress), curve(Math.max(0, progress - .025)), viewport.width, 1);
+    const progress = cap(elapsed / TIMING.drop, 0, 1);
+    const travel = progress * progress * (3 - 2 * progress);
+    const lift = Math.sin(cap(progress * 3.2, 0, 1) * Math.PI);
+    const align = cap((progress - .76) / .24, 0, 1);
+    const flyby = Math.sin(progress * Math.PI) ** 2;
+    const pose = sleighPose(curve, travel, .046, { lift, align });
+    drawSlipstream(context, viewport, pose.position, elapsed, flyby * (.7 + tier.intensity * .3));
+    drawFlightPulse(context, curve(0), elapsed / 670, 34 + tier.intensity * 18, tier.edge, .86);
+    drawRibbon(context, curve, Math.max(0, travel - tier.trail * 1.28), travel, tier);
+    drawSleigh(context, sprite, pose, viewport, 1, 1 + flyby * .36);
   } else if (path) {
     const time = elapsed - TIMING.drop;
     const opacity = cap(1 - (time - SWEEP * 1.05) / 420, 0, 1);
     if (opacity > 0) {
       context.save();
       context.globalAlpha = opacity;
-      drawSweepTrail(context, path, time, flight.tier);
+      drawSweepTrail(context, path, time, tier);
       context.restore();
-      drawSleigh(context, sprite, path.at(time), path.at(Math.max(0, time - 40)), viewport.width, opacity);
+      drawFlightPulse(context, entry, time / 460, 28 + tier.intensity * 38, tier.edge, .52 + tier.intensity * .40);
+      const pose = sweepPose(path, flight, time);
+      const scale = 1 - pose.lift * .22;
+      drawSleigh(context, sprite, pose, viewport, opacity, scale);
+      const opening = cap(time / 150, 0, 1) * cap((SWEEP + 60 - time) / 210, 0, 1);
+      drawSackOpening(context, sackMouth(pose, viewport, scale), opening, time, tier.intensity);
+
     }
   }
   drawDrops(context, flight, elapsed, viewport, projectLanding, path);
   const spread = cap(viewport.width / 680, .62, 1.2);
-  drawCelebration(context, target, elapsed - TIMING.arrival, flight.milestone, spread, viewport);
+  drawCelebration(context, target, elapsed - TIMING.arrival, flight.milestone, spread, viewport, tier.intensity);
 }

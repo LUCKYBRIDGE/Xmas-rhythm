@@ -56,6 +56,7 @@ def build_packs(executable, stage):
 WORLD_ASSETS = (
     "assets/art/rhythm-santa-icon.png",
     "assets/art/sleigh.webp",
+    "assets/art/santa-delivery-result.webp",
     *(f"assets/audio/{name}.ogg" for name in ("good", "great", "perfect", "okay", "release")),
     "web/gift-wallet.mjs",
     "web/gift-wallet-core.mjs",

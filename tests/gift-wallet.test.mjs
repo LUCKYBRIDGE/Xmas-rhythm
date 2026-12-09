@@ -304,3 +304,20 @@ test("song limits match the charts and the Godot wallet table", () => {
     assert.match(godot, new RegExp(`"${song}": \\[${SONG_LEVELS[song]}, ${levelPercent(song)}\\]`), `Godot SONG_LEVELS ${song}`);
   }
 });
+
+test("map replay reads the settled song without changing the wallet, including zero arrivals", async () => {
+  const w = wallet();
+  const finish = async () => {
+    const { receipt: { runId } } = await w.startRun({ kind: "delivery", songId: "carol", areaId: "798", target: 3632 });
+    return (await w.finishRun(runId, 40, "798")).receipt;
+  };
+  const first = await finish();
+  const second = await finish();
+  assert.equal(first.arrival.amount, 3632);
+  assert.equal(second.arrival.amount, 0);
+  const before = await w.summary();
+  for (const row of [first, second, first]) assert.deepEqual(await w.songReceipt(row.runId), row);
+  assert.equal(await w.songReceipt("missing"), null);
+  assert.deepEqual(await w.summary(), before);
+  assert.deepEqual(await w.deliveries(), { "798": 3632 });
+});

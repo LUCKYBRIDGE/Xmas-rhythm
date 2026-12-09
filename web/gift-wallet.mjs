@@ -32,6 +32,9 @@ export function createMemoryStore() {
       queue = result.catch(() => {});
       return result;
     },
+    get(store, key) {
+      return queue.then(() => structuredClone(tables[store].get(key)));
+    },
     all(store) {
       return Promise.resolve([...tables[store].values()].map(value => structuredClone(value)));
     },
@@ -93,6 +96,9 @@ export async function createIndexedDbStore(factory = globalThis.indexedDB) {
           };
         }
       });
+    },
+    get(store, key) {
+      return request(db.transaction(store, "readonly").objectStore(store).get(key));
     },
     async all(store) {
       return request(db.transaction(store, "readonly").objectStore(store).getAll());
@@ -193,6 +199,10 @@ export function createWallet(store, { now = () => Date.now(), channel } = {}) {
     finishRun: (runId, bundles, areaId, grade) => run({ type: "finishRun", runId, bundles, ...(areaId ? { areaId } : {}), ...(grade ? { grade } : {}) }),
     cancelRun: runId => run({ type: "cancelRun", runId }),
     dispatch: options => run({ type: "dispatch", operationId: options.operationId ?? newId("send"), cohortId: "child", ...options }),
+    async songReceipt(runId) {
+      const op = await store.get("operations", "finish/" + runId);
+      return op?.receipt.kind === "delivery" && op.receipt.arrival ? op.receipt : null;
+    },
     async deliveries(cohortId = "child") {
       const rows = await store.all("deliveries");
       return Object.fromEntries(rows.filter(row => row.cohortId === cohortId).map(row => [row.areaId, row.sent]));

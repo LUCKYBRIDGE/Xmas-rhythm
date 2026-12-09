@@ -1,4 +1,4 @@
-import { receivingPose, receptionPlan } from "./dispatch-receive-plan.mjs";
+import { receivingPose, receptionPlan, CATCH_TIME } from "./dispatch-receive-plan.mjs";
 
 const atlas = new Image();
 atlas.src = new URL("./art/gift-receivers.webp", import.meta.url).href;
@@ -117,7 +117,7 @@ function openGift(ctx, x, y, size, color, age) {
   ctx.restore();
 }
 
-function drawChild(ctx, { slot, age, x, floor, size, color }) {
+function drawChild(ctx, { slot, age, x, floor, size, color, carriesGifts }) {
   const pose = receivingPose(age);
   const scale = size / 512;
   const from = cuts[pose][slot];
@@ -143,7 +143,7 @@ function drawChild(ctx, { slot, age, x, floor, size, color }) {
   const [handX, handY] = pose < 2 ? hands[2][slot] : hands[pose][slot];
   const px = x + (handX - middle) * scale + sway;
   const py = top + handY * scale - size * .01;
-  if (age >= 100) {
+  if (age >= (carriesGifts ? CATCH_TIME : 100)) {
     const depth = mix(-size * .67, 0, fall ** 1.9);
     gift(ctx, px + (1 - fall) * size * .11, py + depth, size * mix(.105, .145, fall), color, Math.PI * .95 * (1 - fall));
     openGift(ctx, px, py, size, color, age - 1000);
@@ -178,7 +178,7 @@ function paintReception(ctx, width, height, plan, anchors, elapsed) {
     const floor = clamp(point.y * height, size * .78, height - 6);
     ctx.save();
     ctx.globalAlpha = clamp(elapsed / 130, 0, 1);
-    drawChild(ctx, { slot, age, x, floor, color, size });
+    drawChild(ctx, { slot, age, x, floor, color: plan.parcelColors?.[index] ?? color, size, carriesGifts: Boolean(plan.parcelColors?.[index]) });
     drawBurst(ctx, x, floor - size * .49, age - 385, "#ffe2a3", Math.max(2, Math.ceil(plan.sparks / plan.children.length)), size * .68);
     if (plan.stars && index % Math.max(1, Math.floor(performers.length / 6)) === 0) {
       drawBurst(ctx, x, floor - size * .52, age - 690, finaleColor, Math.ceil(plan.stars / 2), size * 1.58);
@@ -194,8 +194,7 @@ function paintReception(ctx, width, height, plan, anchors, elapsed) {
 export function createReception(canvas) {
   const ctx = canvas.getContext("2d");
   let active;
-  let frame;
-  const render = time => {
+  const render = elapsed => {
     if (!active) return;
     const { width, height } = canvas.getBoundingClientRect();
     const density = Math.min(devicePixelRatio || 1, 2);
@@ -205,23 +204,21 @@ export function createReception(canvas) {
     if (canvas.height !== pixelHeight) canvas.height = pixelHeight;
     ctx.setTransform(density, 0, 0, density, 0, 0);
     ctx.clearRect(0, 0, width, height);
-    if (width > 0 && height > 0) paintReception(ctx, width, height, active.plan, active.anchors, time - active.start);
-    frame = requestAnimationFrame(render);
+    if (width > 0 && height > 0) paintReception(ctx, width, height, active.plan, active.anchors, elapsed);
   };
 
   function stop() {
-    cancelAnimationFrame(frame);
     active = undefined;
     canvas.hidden = true;
   }
 
   return {
-    play({ amount, milestone, anchors }) {
+    render,
+    play({ amount, milestone, anchors, parcelColors }) {
       stop();
       if (!anchors?.length) return;
       canvas.hidden = false;
-      active = { plan: receptionPlan(amount, milestone), anchors, start: performance.now() };
-      frame = requestAnimationFrame(render);
+      active = { plan: { ...receptionPlan(amount, milestone), parcelColors }, anchors };
     },
     position(anchors) {
       if (active) active = { ...active, anchors };

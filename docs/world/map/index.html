@@ -109,6 +109,7 @@
               <button id="places-toggle" class="compact-button fold-button" type="button" aria-expanded="true" aria-controls="place-browser">목록 접기</button></div>
             <label for="search" class="sr-only">나라 또는 지역 검색</label>
             <div class="search"><i class="search-icon" aria-hidden="true"></i><input id="search" type="search" placeholder="예: 대한민국, 대만, 아시아, 37위" autocomplete="off"></div>
+            <label class="waiting-filter"><input id="waiting-only" type="checkbox"> 선물을 더 받을 수 있는 곳만</label>
             <div id="place-browser" class="place-browser">
             <div class="sort-bar">
               <label for="sort-key">정렬</label>
@@ -147,6 +148,8 @@
               <p id="next-goal"></p>
             </div>
             <div class="count-line"><span>도착 <b id="sent"></b></span><span>대상 <b id="target"></b></span></div>
+            <a class="song-link" id="song-link" hidden>이곳으로 선물배달 연주하러 가기 →</a>
+            <button type="button" id="find-waiting" hidden>선물을 기다리는 다른 나라 찾기</button>
             <form id="form" novalidate>
               <label for="amount">보낼 선물 수량</label>
               <div class="amount-field"><i class="gift-icon" aria-hidden="true"></i><input id="amount" inputmode="numeric" autocomplete="off" aria-describedby="limit error"><span>개</span></div>
@@ -177,6 +180,10 @@
                 <div><dt>이번에 도착</dt><dd id="receipt-amount"></dd></div>
                 <div><dt>남은 보낼 선물</dt><dd id="receipt-ready"></dd></div>
               </dl>
+              <div id="reroute" hidden>
+                <p id="reroute-note"></p>
+                <div id="reroute-choices" aria-label="추천 목적지"></div>
+              </div>
               <button id="more" type="button">이곳에 더 보내기</button>
               <button id="again" type="button">다른 목적지 찾기</button>
             </section>

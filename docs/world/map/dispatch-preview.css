@@ -136,7 +136,7 @@ html:has(.map-panel[data-cinematic="true"]) { overflow-anchor: none; }
   padding: 0; width: 44px; min-height: 44px; border-color: #9c8363b0;
   background: #191e35f0; color: var(--gold); font-size: 19px; line-height: 1;
 }
-.map-panel:has(#skip:not([hidden])) .map-tools { visibility: hidden; }
+.map-panel:has(#skip:not([hidden])) :is(.map-tools, .legend) { visibility: hidden; }
 #zoom-value {
   color: #f7d9a1; min-width: 52px; padding: 5px 6px; text-align: center;
   font-size: 12px; background: #191e35f0; border: 1px solid #705c51; border-radius: 7px;
@@ -166,7 +166,7 @@ html:has(.map-panel[data-cinematic="true"]) { overflow-anchor: none; }
 .boundary-swatch--neutral::before { height: 10px; border: 1px solid #8c8da2; background: repeating-linear-gradient(130deg,#454b62 0 3px,#66697f 3px 4px); }
 .touch-hint { display: none; }
 .rain-caption {
-  position: absolute; left: 50%; top: 12px; transform: translateX(-50%);
+  position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%);
   display: grid; gap: 1px; justify-items: center; width: max-content; max-width: calc(100% - 102px);
   padding: 7px 18px 9px; border: 1px solid #d6ac6eaa; border-radius: 14px;
   color: var(--gold); background: #261b39ed; box-shadow: 0 10px 35px #080614a0, inset 0 1px #ffe6b052;
@@ -325,7 +325,7 @@ html:has(.map-panel[data-cinematic="true"]) { overflow-anchor: none; }
   #zoom-value { min-width: 43px; padding-inline: 3px; font-size: 11px; }
   .legend { font-size: 10px; padding: 4px 5px; bottom: 12px; left: 5px; }
   .legend { bottom: 54px; gap: 3px 6px; }
-  .rain-caption { top: 7px; padding: 5px 9px; }
+  .rain-caption { bottom: 9px; padding: 5px 9px; }
 }
 @media (max-width: 540px) and (min-height: 475px) {
   .map-panel[data-cinematic="true"] .map-stage { height: clamp(290px, 51svh, 445px); }
@@ -459,3 +459,10 @@ a.brand:focus-visible { outline: 3px solid var(--gold); outline-offset: 3px; bor
 .ledger-banner, .save-status { margin: 0 0 12px; padding: 10px 14px; border-radius: 14px; font-weight: 700; }
 .ledger-banner { border: 1px dashed #9fb3da; background: #1a2346; color: #d8e3fa; }
 .save-status { border: 1px solid #ff9e9e; background: #3a1d2a; color: #ffd6d6; }
+
+.waiting-filter, .song-link { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; font-size: 13px; }
+.waiting-filter { color: var(--muted); }
+.song-link, #reroute-note { color: var(--mint); }
+#reroute { margin: 12px 0; }
+#reroute-note { line-height: 1.5; font-size: 14px; }
+#reroute-choices button { text-align: left; min-height: 40px; }

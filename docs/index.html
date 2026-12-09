@@ -459,7 +459,7 @@
     const selected = params.get('game');
     const title = selected === 'delivery' ? '선물배달' : selected === 'punch' ? '선물펀치' : null;
     window.xmasBackToSelection = () => location.assign('./');
-    window.xmasOpenWorld = () => location.assign('world/map/');
+    window.xmasOpenWorld = runId => location.assign('world/map/' + (runId ? '?run=' + encodeURIComponent(runId) : ''));
     window.xmasOpenGame = mode => location.assign(mode === 'punch' ? '?guide=punch' : mode === 'delivery' ? '?go=delivery' : '?game=' + encodeURIComponent(mode));
     window.xmasChooseDestination = () => location.assign('?go=delivery');
 
@@ -793,7 +793,7 @@
           await new Engine({
             executable: 'index',
             mainPack: selected + '.pck',
-            fileSizes: {"index.wasm":39514754,"delivery.pck":3528372,"punch.pck":933892},
+            fileSizes: {"index.wasm":39514754,"delivery.pck":3528692,"punch.pck":934020},
             onProgress(current, total) {
               if (total <= 0) return;
               progress.max = total;

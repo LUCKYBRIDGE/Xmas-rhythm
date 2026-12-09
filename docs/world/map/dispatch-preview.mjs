@@ -1,4 +1,4 @@
-import { deliveryStyle, earnedMilestone, formatPercent, MILESTONES, nextMilestone, quoteDelivery, territoryMedal } from "./dispatch-rules.mjs";
+import { nextDestinations, deliveryStyle, earnedMilestone, formatPercent, MILESTONES, nextMilestone, quoteDelivery, territoryMedal } from "./dispatch-rules.mjs";
 import { orderBatch, putOrder, reservedAmount } from "./dispatch-batch.mjs";
 import { createReception } from "./dispatch-receive.mjs";
 
@@ -51,6 +51,8 @@ function setup(fixture, createDeliveryMap, ledger) {
   let state = { place: places.find(place => place.id === "798"), ready: initialReady, sent: { ...(ledger.sent ?? {}) },
     dispatched: wallet ? ledger.summary.dispatched : 0, stage: "ready", award: null };
   let orders = [];
+  let carry = 0;
+  let lastArrival;
   let route;
   let routeSummary;
   let currentFlight;
@@ -192,7 +194,7 @@ function setup(fixture, createDeliveryMap, ledger) {
     for (const place of places) {
       const { button, stat } = placeButtons.get(place.id);
       const sent = state.sent[place.id] || 0;
-      const matches = [place.name, place.region, ...place.aliases.split(" ")].some(term => normalize(term).includes(query));
+      const matches = (!get("waiting-only").checked || sent < place.target) && [place.name, place.region, ...place.aliases.split(" ")].some(term => normalize(term).includes(query));
       visible += matches ? 1 : 0;
       button.hidden = !matches;
       button.disabled = state.stage === "flying";
@@ -200,7 +202,7 @@ function setup(fixture, createDeliveryMap, ledger) {
       stat.textContent = sent === place.target ? "✓ 완료" : formatPercent(sent, place.target);
     }
     get("empty").hidden = visible > 0;
-    get("place-count").textContent = rankQuery ? "Enter로 " + rankQuery[1] + "위 이동" : query ? visible + "곳 찾음" : places.length + "곳";
+    get("place-count").textContent = rankQuery ? "Enter로 " + rankQuery[1] + "위 이동" : visible + "곳";
   }
 
   function scrollToSelected() {
@@ -213,7 +215,7 @@ function setup(fixture, createDeliveryMap, ledger) {
     get("ready").textContent = format(state.ready);
     get("delivered").textContent = format(state.dispatched);
     get("sack-fill").style.width = Math.min(100, state.ready * 100 / sackCapacity) + "%";
-    get("sack-capacity").textContent = wallet ? (state.ready ? "연주로 모은 선물" : "선물 배달 연주로 채워요") : "연습판 · 처음 " + format(practiceReady) + "개";
+    get("sack-capacity").textContent = wallet ? (state.ready ? "연주로 모은 선물" : "선물배달 연주로 채워요") : "연습판 · 처음 " + format(practiceReady) + "개";
     get("percent").textContent = percent;
     const medal = territoryMedal(sent, target);
     get("territory-status").dataset.medal = medal || "";
@@ -272,6 +274,10 @@ function setup(fixture, createDeliveryMap, ledger) {
     renderForm(order, goal);
     get("search").disabled = busy;
     get("map-search").hidden = busy;
+    const song = get("song-link");
+    song.hidden = !wallet || !ready || order.remaining === 0;
+    song.href = "../../?game=delivery&area=" + encodeURIComponent(state.place.id);
+    get("find-waiting").hidden = !ready || order.remaining > 0 || !state.ready;
     get("form").hidden = !ready;
     get("flight").hidden = !busy;
     get("skip").hidden = !busy;
@@ -296,7 +302,8 @@ function setup(fixture, createDeliveryMap, ledger) {
     state = { ...state, place, stage: "ready", award: null };
     get("map-phase").textContent = place.name + " 선택";
     get("arrival-banner").hidden = true;
-    get("amount").value = "";
+    const pending = Math.min(carry, quantity().limit);
+    get("amount").value = pending > 0 ? format(pending) : "";
     if (center) map.focusOn(id);
     else map.select(id);
     render();
@@ -361,7 +368,7 @@ function setup(fixture, createDeliveryMap, ledger) {
   }
 
   function switchRouteCamera(id) {
-    if (!route || route.active === id || route.done.includes(id)) return;
+    if (!route || state.stage === "saving" || route.active === id || route.done.includes(id)) return;
     currentFlight?.cancel();
     startRouteScene(id, true);
   }
@@ -370,6 +377,8 @@ function setup(fixture, createDeliveryMap, ledger) {
     const order = route.entries.find(entry => entry.id === id);
     const place = places.find(entry => entry.id === id);
     if (!route.saved?.includes(id)) {
+      state = { ...state, stage: "saving" };
+      render();
       if (!await commit(place, order.amount)) {
         route = undefined;
         state = { ...state, stage: "ready" };
@@ -393,8 +402,8 @@ function setup(fixture, createDeliveryMap, ledger) {
     const reasons = { INSUFFICIENT_STOCK: "보낼 선물이 모자라요.", OVER_TARGET: "남은 어린이 수보다 많아요.",
       LOCKED_COHORT: "아직 열리지 않은 연령대예요." };
     showSaveError(reasons[result.code] ?? "이 기기에 기록하지 못했어요. 다시 시도해 주세요.");
-    const summary = await wallet.summary().catch(() => undefined);
-    if (summary) state = { ...state, ready: summary.ready, dispatched: summary.dispatched };
+    const latest = await Promise.all([wallet.summary(), wallet.deliveries("child")]).catch(() => null);
+    if (latest) state = { ...state, ready: latest[0].ready, dispatched: latest[0].dispatched, sent: latest[1] };
     render();
     return false;
   }
@@ -419,7 +428,39 @@ function setup(fixture, createDeliveryMap, ledger) {
     else render();
   }
 
-  function animateDelivery(place, amount, sent, inTransit = false) {
+  function finishReceipt(place, amount, award, pending) {
+    lastArrival = place.id;
+    state = { ...state, stage: "arrived", award };
+    carry = Math.min(state.ready, Math.max(0, pending));
+    const receipt = get("receipt");
+    receipt.dataset.milestone = award?.id || "";
+    get("receipt-title").textContent = amount ? place.name + "에 도착!"
+      : (state.sent[place.id] || 0) >= place.target ? place.name + " 배달은 이미 완료됐어요" : "이번 연주로 도착한 선물이 없어요";
+    get("receipt-milestone").hidden = !award;
+    get("receipt-milestone").textContent = award?.title || "";
+    get("receipt-amount").textContent = format(amount) + "개";
+    get("receipt-ready").textContent = format(state.ready) + "개";
+    const choices = nextDestinations(places, state.sent, place.id, carry);
+    get("reroute").hidden = !carry;
+    get("reroute-note").textContent = choices.length
+      ? "남은 선물 " + format(carry) + "개를 어디에 보낼까요?"
+      : "모든 목적지의 어린이가 선물을 받았어요. 남은 선물은 보관돼요.";
+    get("reroute-choices").replaceChildren(...choices.map(({ place: next, room }) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = next.name + " · " + format(Math.min(carry, room)) + "개 보내기 준비";
+      button.onclick = () => {
+        select(next.id, true);
+        get("send").focus();
+      };
+      return button;
+    }));
+    if (layout.view === "map" && !layout.drawer) setLayout({ drawer: true });
+    render();
+    receipt.focus();
+  }
+
+  function animateDelivery(place, amount, sent, inTransit = false, replay = null) {
     const nextSent = sent + amount;
     const award = earnedMilestone(sent, nextSent, place.target);
     const tier = deliveryStyle(amount);
@@ -427,6 +468,7 @@ function setup(fixture, createDeliveryMap, ledger) {
     let settled = false;
     let skipped = false;
     let anchors;
+    let parcelColors;
     const clearScene = () => {
       reception.stop();
       get("rain-caption").hidden = true;
@@ -453,16 +495,23 @@ function setup(fixture, createDeliveryMap, ledger) {
       get("skip").focus({ preventScroll: true });
     }
     get("skip").onclick = () => { skipped = true; map.skip(); };
-    const phases = { flight: "이동 중 · " + place.name, drop: place.name + " · " + tier.title,
-      receive: place.name + " · 아이들이 선물을 받아요", arrival: place.name + " 도착" };
+    const phases = {
+      launch: "출발 · " + place.name,
+      flight: "이동 중 · " + place.name,
+      approach: place.name + " 상공으로 선회",
+      drop: place.name + " · " + tier.title,
+      receive: place.name + " · 아이들이 선물을 받아요",
+      arrival: place.name + " 도착",
+    };
     function settle() {
       if (settled) return;
       settled = true;
-      state = { ...state, ready: state.ready - amount, dispatched: state.dispatched + amount,
+      if (!replay) state = { ...state, ready: state.ready - amount, dispatched: state.dispatched + amount,
         sent: { ...state.sent, [place.id]: nextSent }, award };
       if (route) route = { ...route, done: [...route.done, place.id] };
-      map.markDelivered(place.id, { medal: territoryMedal(nextSent, place.target),
-        milestone: earnedMilestone(0, nextSent, place.target)?.id, instant: reducedMotion || skipped });
+      const current = state.sent[place.id] || 0;
+      map.markDelivered(place.id, { medal: territoryMedal(current, place.target),
+        milestone: earnedMilestone(0, current, place.target)?.id, instant: reducedMotion || skipped });
       get("rain-caption").hidden = true;
       delete get("map-frame").dataset.rain;
       showArrival(place, amount, award, reducedMotion || skipped, territoryMedal(nextSent, place.target));
@@ -471,9 +520,11 @@ function setup(fixture, createDeliveryMap, ledger) {
       render();
     }
     map.play({
+      fromId: !replay && lastArrival !== place.id ? lastArrival : undefined,
       id: place.id, amount, reducedMotion, milestone: award?.id ?? null, inTransit,
       medal: territoryMedal(nextSent, place.target),
-      onReceiveLayout: layout => { anchors = layout.anchors; reception.position(anchors); },
+      onReceiveLayout: layout => { anchors = layout.anchors; parcelColors = layout.parcelColors; reception.position(anchors); },
+      onReceiveFrame: reception.render,
       onPhase: phase => {
         get("map-phase").textContent = phases[phase];
         if (phase === "drop" && tier.id !== "small") {
@@ -485,7 +536,7 @@ function setup(fixture, createDeliveryMap, ledger) {
         }
         if (phase === "receive" && !skipped && !reducedMotion) {
           get("rain-caption").hidden = true;
-          reception.play({ amount, milestone: award?.id, anchors });
+          reception.play({ amount, milestone: award?.id, anchors, parcelColors });
         }
         if (phase === "arrival") settle();
       },
@@ -494,28 +545,21 @@ function setup(fixture, createDeliveryMap, ledger) {
         settle();
         clearScene();
         currentFlight = undefined;
+        lastArrival = place.id;
         if (route) {
           const next = route.entries.find(({ id }) => !route.done.includes(id));
           if (next) { startRouteScene(next.id, true); return; }
           routeSummary = route.done.length + "곳에 선물 " + format(reservedAmount(route.entries)) + "개가 모두 도착했어요.";
           route = undefined;
         }
-        state = { ...state, stage: "arrived" };
         get("map-phase").textContent = place.name + " 도착";
-        const receipt = get("receipt");
-        receipt.dataset.milestone = award?.id || "";
-        get("receipt-title").textContent = place.name + "에 도착!";
-        const milestone = get("receipt-milestone");
-        milestone.hidden = !award;
-        milestone.textContent = award?.title || "";
-        get("receipt-amount").textContent = format(amount) + "개";
-        get("receipt-ready").textContent = format(state.ready) + "개";
-        render();
-        receipt.focus();
+        finishReceipt(place, amount, award, replay ? replay.gifts - amount
+          : carry ? carry - amount : nextSent >= place.target ? state.ready : 0);
       },
     });
   }
 
+  get("waiting-only").addEventListener("change", renderPlaces);
   get("sort-key").addEventListener("change", event => {
     sort = { key: event.target.value, descending: SORTS[event.target.value].descending };
     orderPlaces();
@@ -545,7 +589,7 @@ function setup(fixture, createDeliveryMap, ledger) {
       first.click();
     }
   });
-  get("map-search").addEventListener("click", () => get("search").focus());
+  get("map-search").addEventListener("click", () => { setLayout({ drawer: true, list: true }); get("search").focus(); });
   get("amount").addEventListener("input", render);
   get("form").addEventListener("submit", send);
   get("route-add").addEventListener("click", () => {
@@ -572,8 +616,11 @@ function setup(fixture, createDeliveryMap, ledger) {
     select(state.place.id);
     get("amount").focus();
   });
+  get("find-waiting").onclick = () => { carry ||= state.ready; get("again").click(); };
   get("again").addEventListener("click", () => {
     get("search").value = "";
+    get("waiting-only").checked = carry > 0;
+    setLayout({ drawer: true, list: true });
     select(state.place.id);
     get("search").focus();
   });
@@ -675,6 +722,15 @@ function setup(fixture, createDeliveryMap, ledger) {
   select(rainPreview ? "410" : state.place.id);
   scrollToSelected();
   setAmount(rainPreview ? 100000 : orders[0]?.amount ?? nextMilestone(0, state.place.target)?.amount);
+  return () => {
+    const receipt = ledger.receipt;
+    const arrival = receipt?.arrival;
+    const place = places.find(item => item.id === arrival?.areaId);
+    if (!place) { get("world-map").focus({ preventScroll: true }); return; }
+    select(place.id, true);
+    if (arrival.amount > 0) animateDelivery(place, arrival.amount, arrival.sent - arrival.amount, false, receipt);
+    else finishReceipt(place, 0, null, receipt.gifts);
+  };
 }
 
 async function openLedger() {
@@ -682,8 +738,10 @@ async function openLedger() {
   try {
     const { openWallet } = await import("../../web/gift-wallet.mjs");
     const wallet = await openWallet();
-    const [summary, sent] = await Promise.all([wallet.summary(), wallet.deliveries("child")]);
-    return { wallet, summary, sent };
+    const runId = new URLSearchParams(location.search).get("run");
+    const [summary, sent, receipt] = await Promise.all([wallet.summary(), wallet.deliveries("child"),
+      runId ? wallet.songReceipt(runId) : null]);
+    return { wallet, summary, sent, receipt };
   } catch (error) {
     console.error(error);
     return { practice: true, failed: true };
@@ -701,11 +759,11 @@ try {
   banner.textContent = ledger.failed ? "이 기기에 기록을 저장할 수 없어 연습판으로 열었어요. 보낸 선물은 새로고침하면 사라져요."
     : "연습판이에요. 보낸 선물은 저장되지 않아요.";
   if (ledger.practice) get("preview-note").textContent = "연습판 · 237개 지역에 보내 볼 수 있어요. 새로고침하면 연습 기록이 초기화됩니다.";
-  setup(fixture, createDeliveryMap, ledger);
+  const enterMap = setup(fixture, createDeliveryMap, ledger);
   get("load-status").hidden = true;
   get("atlas").hidden = false;
   const notice = get("map-notice");
-  notice.addEventListener("close", () => get("world-map").focus({ preventScroll: true }), { once: true });
+  notice.addEventListener("close", enterMap, { once: true });
   notice.showModal();
 } catch (error) {
   console.error(error);

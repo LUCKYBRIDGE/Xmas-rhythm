@@ -34,6 +34,10 @@ test("the regional shot magnifies small countries more, keeps them framed, and l
   const target = { x: 1, y: 1 };
   const large = { minX: .9, maxX: 1.1, minY: .9, maxY: 1.1 };
   const small = { minX: .999, maxX: 1.001, minY: .998, maxY: 1.002 };
+  const continent = { minX: -2.4, maxX: 1.8, minY: -.8, maxY: 1.1 };
+  const frame = destinationCamera(viewport, target, continent, 100);
+  assert.ok(frame.x + continent.minX * frame.scale > 0);
+  assert.ok(frame.x + continent.maxX * frame.scale < viewport.width);
   const close = destinationCamera(viewport, target, small, 100);
   assert.ok(close.scale > destinationCamera(viewport, target, large, 100).scale);
   assert.ok(Math.abs(close.x + close.scale - 400) < .01);
@@ -46,7 +50,9 @@ test("the regional shot magnifies small countries more, keeps them framed, and l
 
 test("the map camera reaches the country before dropping and catches precede settlement", async () => {
   const { dispatchPhase, TIMING } = await import("../planning/world/dispatch-map-effects.mjs");
-  assert.equal(dispatchPhase(TIMING.approach), "flight");
+  assert.equal(dispatchPhase(0), "launch");
+  assert.equal(dispatchPhase(TIMING.launch), "flight");
+  assert.equal(dispatchPhase(TIMING.approach), "approach");
   assert.equal(dispatchPhase(TIMING.drop), "drop");
   assert.equal(dispatchPhase(TIMING.receive), "receive");
   assert.equal(dispatchPhase(TIMING.arrival), "arrival");

@@ -5,9 +5,11 @@ export const MILESTONES = Object.freeze([
 ]);
 const FIRST_DELIVERY = Object.freeze({ id: "first", title: "첫 선물 도착!", symbol: "✦" });
 const TIERS = Object.freeze([
-  { id: "large", minimum: 100000, title: "황금 선물비", particles: 48 },
-  { id: "medium", minimum: 10000, title: "별빛 배달", particles: 24 },
-  { id: "small", minimum: 1, title: "종소리 배달", particles: 12 },
+  { id: "large", minimum: 500000, title: "오로라 선물 폭포", streams: 3, cadence: 0, particles: 48 },
+  { id: "large", minimum: 100000, title: "황금 선물 폭포", streams: 2, cadence: 0, particles: 48 },
+  { id: "medium", minimum: 10000, title: "별빛 선물 줄기", streams: 1, cadence: 95, particles: 24 },
+  { id: "small", minimum: 100, title: "선물 소나기", streams: 0, cadence: 220, particles: 12 },
+  { id: "small", minimum: 1, title: "종소리 배달", streams: 0, cadence: 360, particles: 12 },
 ]);
 
 export function deliveryStyle(amount) {
@@ -47,4 +49,16 @@ export function quoteDelivery(raw, { ready, sent, target }) {
   const limit = Math.min(ready, remaining);
   const valid = Number.isSafeInteger(amount) && amount >= 1 && amount <= limit;
   return { sent, raw, amount, remaining, limit, valid, projected: valid ? sent + amount : sent };
+}
+
+// Prefer a country that can take the entire load and is then closest to completion.
+// If none fits, offer the largest remaining capacity first.
+export function nextDestinations(places, sent, from, load) {
+  if (!(load > 0)) return [];
+  return places.filter(place => place.id !== from)
+    .map(place => ({ place, room: Math.max(0, place.target - (sent[place.id] || 0)) }))
+    .filter(({ room }) => room > 0)
+    .sort((a, b) => (a.room >= load && b.room >= load ? a.room - b.room : b.room - a.room)
+      || a.place.id.localeCompare(b.place.id))
+    .slice(0, 3);
 }

@@ -2,9 +2,9 @@ import { countries } from './data/world-countries.mjs';
 import { detailedCountries } from './data/receiver-country-boundaries.mjs';
 import { disputedAreas, landRings, neutralRings, ordinaryLines, specialLines } from './data/boundary-lines.mjs';
 import { paintBoundaries, paintCoast, paintTwinkle, pointInNeutralArea, projectedPaths } from './dispatch-boundaries.mjs';
-import { receptionPlan } from './dispatch-receive-plan.mjs';
+import { receptionPlan, CATCH_TIME, catchPoint } from './dispatch-receive-plan.mjs';
 import {
-  COLORS, TIMING, cap, circle, deliveryShower, dispatchPhase, drawGlow, drawHouse, drawSpark, impactShake, paintDeliveryFlight,
+  COLORS, TIMING, cap, circle, deliveryShower, dispatchPhase, drawGlow, drawHouse, drawSpark, impactShake, paintDeliveryFlight, planGiftSweep,
 } from './dispatch-map-effects.mjs';
 
 const PI_OVER_180 = Math.PI / 180;
@@ -88,7 +88,7 @@ export function destinationCamera({ width, height }, world, bounds, baseScale) {
     : world;
   const fitted = bounds
     ? cap(Math.min(width * .64 / Math.max(extent.x, Number.EPSILON), height * .56 / Math.max(extent.y, Number.EPSILON)),
-      baseScale * 6, baseScale * 200000)
+      baseScale * .65, baseScale * 200000)
     : baseScale * 15;
   return { x: width * .5 - center.x * fitted, y: height * .56 - center.y * fitted, scale: fitted };
 }
@@ -453,7 +453,7 @@ export function createDeliveryMap(canvas, { places, onSelect, onCamera, onDisput
     const { width } = viewport;
     const initial = view();
     const margin = Math.min(width * .32, 88 * cap(width / 680, .62, 1.2) + 4);
-    const scale = Math.min(initial.scale, (width / 2 - margin) / Math.max(.001, Math.abs(selected.world.x)));
+    const scale = Math.min(initial.scale, (width / 2 - margin) / Math.max(.001, Math.abs(selected.world.x), Math.abs(running?.origin.x ?? 0)));
     const outline = localOutline();
     const close = destinationCamera(viewport, selected.world, outline?.focus ?? outline?.bounds, initial.scale);
     const time = cap((elapsed - TIMING.approach) / (TIMING.drop - TIMING.approach), 0, 1);
@@ -548,7 +548,7 @@ export function createDeliveryMap(canvas, { places, onSelect, onCamera, onDisput
   function medalGrowth(status, elapsed) {
     if (!running?.medal || running.medal === status?.medal || elapsed < TIMING.drop) return undefined;
     const spots = running.drops.map(drop => ({
-      point: drop.landing, age: elapsed - TIMING.drop - drop.delay - drop.duration,
+      point: drop.landing, age: elapsed - TIMING.drop - drop.landedAt,
     })).filter(({ age }) => age > 0);
     const full = cap((elapsed - TIMING.receive) / (TIMING.arrival - TIMING.receive), 0, 1);
     return { medal: running.medal, spots, full };
@@ -558,8 +558,20 @@ export function createDeliveryMap(canvas, { places, onSelect, onCamera, onDisput
     if (!viewport.width) return;
     const { width, height } = viewport;
     const flying = running && !running.reducedMotion;
-    const elapsed = flying ? time - running.start : 0;
+    const elapsed = flying ? running.elapsed : 0;
     const area = flying ? flightView(elapsed) : view();
+    const local = flying ? localOutline() : undefined;
+    const focus = local?.focus ?? local?.bounds;
+    let span;
+    if (focus) {
+      const corner = screen({ x: focus.minX, y: focus.minY }, area);
+      const far = screen({ x: focus.maxX, y: focus.maxY }, area);
+      const left = cap(corner.x, 0, width);
+      const right = cap(far.x, 0, width);
+      span = { left, top: cap(corner.y, 0, height), width: Math.max(right - left, 40) };
+    }
+    const projectLanding = point => screen(point, area);
+    const path = flying ? planGiftSweep(running, span, viewport, projectLanding, elapsed >= TIMING.drop) : undefined;
     paintBackground(area);
     context.drawImage(backdrop, 0, 0, width, height);
     const base = screen(north, area);
@@ -584,25 +596,14 @@ export function createDeliveryMap(canvas, { places, onSelect, onCamera, onDisput
     if (!target) return;
     drawMarker(context, target, { selected: true, delivery: deliveries.get(selected.id) });
     if (flying) {
-      const worldBase = screen(north, flightView(0));
+      const worldBase = screen(running.origin, flightView(0));
       const localBase = { x: target.x - width * .34, y: target.y - height * .24 };
       const departure = {
         x: worldBase.x * (1 - area.focus) + localBase.x * area.focus,
         y: worldBase.y * (1 - area.focus) + localBase.y * area.focus,
       };
-      const outline = localOutline();
-      const focus = outline?.focus ?? outline?.bounds;
-      let span;
-      if (focus) {
-        const corner = screen({ x: focus.minX, y: focus.minY }, area);
-        const far = screen({ x: focus.maxX, y: focus.maxY }, area);
-        const left = cap(corner.x, 0, width);
-        const right = cap(far.x, 0, width);
-        span = { left, top: cap(corner.y, 0, height), width: Math.max(right - left, 40), height: far.y - corner.y };
-      }
       paintDeliveryFlight(context, {
-        base: departure, target, viewport, flight: running, elapsed, sprite, span,
-        projectLanding: point => screen(point, area),
+        base: departure, target, viewport, flight: running, elapsed, sprite, path, projectLanding,
       });
       const shake = impactShake(running, elapsed);
       canvas.style.transform = shake
@@ -741,15 +742,25 @@ export function createDeliveryMap(canvas, { places, onSelect, onCamera, onDisput
     if (!delivery.onReceiveLayout || !viewport.width || !viewport.height) return;
     const area = flightView(TIMING.drop);
     const target = screen(delivery.landmark, area);
+    const anchors = receiveAnchors(delivery.points.map(point => screen(point, area)), target, viewport, delivery.receiveCount);
+    for (const drop of delivery.drops) {
+      const child = drop.receiver;
+      if (child) child.hand = anchors[child.index] && catchPoint(anchors[child.index], viewport, child.index, child.slot);
+    }
+    delivery.sweepKey = null;
     delivery.onReceiveLayout({
-      anchors: receiveAnchors(delivery.points.map(point => screen(point, area)), target, viewport, delivery.receiveCount),
+      parcelColors: delivery.drops.filter(drop => drop.receiver).map(drop => drop.wrapColor), anchors,
       target: { x: target.x / viewport.width, y: target.y / viewport.height },
     });
   }
 
   function animate(time) {
     if (!running) return;
-    const elapsed = time - running.start;
+    // A delayed frame (e.g. first rasterization or returning from a hidden tab)
+    // must not spend the whole flight before a single box can be shown.
+    running.elapsed += Math.min(180, Math.max(0, time - (running.lastFrame ?? time)));
+    running.lastFrame = time;
+    const elapsed = running.elapsed;
     if (running.reducedMotion || elapsed >= TIMING.finish) {
       finish();
       return;
@@ -757,13 +768,14 @@ export function createDeliveryMap(canvas, { places, onSelect, onCamera, onDisput
     const phase = dispatchPhase(elapsed);
     if (phase !== running.phase) {
       running = { ...running, phase };
-      running.onPhase?.(phase);
+      running.onPhase?.(phase, Math.max(0, elapsed - TIMING.receive));
     }
     paint(time);
+    if (elapsed >= TIMING.receive) running?.onReceiveFrame?.(elapsed - TIMING.receive);
     if (running) frame = requestAnimationFrame(animate);
   }
 
-  function play({ id, amount, reducedMotion, milestone, medal, onFinish, onPhase, onReceiveLayout, inTransit = false }) {
+  function play({ id, amount, reducedMotion, milestone, medal, onFinish, onPhase, onReceiveLayout, onReceiveFrame, inTransit = false, fromId }) {
     if (running) return;
     select(id);
     if (!selected) return;
@@ -771,17 +783,26 @@ export function createDeliveryMap(canvas, { places, onSelect, onCamera, onDisput
     // A flight zooms out so that both the departing sleigh and its destination stay in frame.
     if (!reducedMotion) resetView();
     const { tier, drops } = deliveryShower(amount);
-    const receiveCount = onReceiveLayout ? receptionPlan(amount, milestone).children.length : 0;
+    const children = onReceiveLayout ? receptionPlan(amount, milestone).children : [];
+    const receiveCount = children.length;
     const points = reducedMotion ? [] : localPoints(Math.max(drops.length, receiveCount * 8, 48));
-    const mapDrops = reducedMotion || !points.length ? [] : drops.slice(0, drops.length - receiveCount);
+    const mapDrops = reducedMotion || !points.length ? [] : drops;
+    const startAt = inTransit ? TIMING.approach : 0;
     running = {
-      start: performance.now() - (inTransit ? TIMING.approach : 0), tier, milestone, medal, reducedMotion, onFinish, onPhase, onReceiveLayout,
+      elapsed: startAt, lastFrame: null, onReceiveFrame, tier, milestone, medal, reducedMotion, onFinish, onPhase, onReceiveLayout,
+      origin: destinations.find(place => place.id === fromId)?.world ?? north,
       points, receiveCount, landmark: points[0] ?? selected.world,
-      drops: mapDrops.map((drop, index) => ({ ...drop, landing: points[index] })), phase: 'flight',
+      drops: mapDrops.map((drop, index) => {
+        const childIndex = index - (drops.length - receiveCount);
+        const child = children[childIndex];
+        const receiver = child && { index: childIndex, slot: child.slot,
+          catchAt: TIMING.receive - TIMING.drop + child.delay + CATCH_TIME };
+        return { ...drop, receiver, landing: points[index] };
+      }), phase: dispatchPhase(startAt),
     };
     if (!reducedMotion) notifyReceiveLayout(running);
     frame = requestAnimationFrame(animate);
-    if (!reducedMotion) onPhase?.('flight');
+    if (!reducedMotion) onPhase?.(running.phase);
   }
 
   function markDelivered(id, { medal, milestone, instant }) {

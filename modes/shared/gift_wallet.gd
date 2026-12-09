@@ -33,9 +33,9 @@ func available() -> bool:
 func can_open_world() -> bool:
 	return web_window != null and str(JavaScriptBridge.eval("typeof window.xmasOpenWorld")) == "function"
 
-func open_world() -> void:
+func open_world(result_run_id := "") -> void:
 	if can_open_world():
-		web_window.xmasOpenWorld()
+		web_window.xmasOpenWorld(result_run_id)
 
 static func is_formal(song_id: String) -> bool:
 	return SONG_LIMITS.has(song_id)

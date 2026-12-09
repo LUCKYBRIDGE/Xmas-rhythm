@@ -93,6 +93,7 @@ var destination_button: Button
 var briefing_cost: Label
 var briefing_harmony := false
 var result_wallet: Label
+var result_run_id := ""
 var result_world_button: Button
 var last_haptic_beat := 0
 var vibration_until := 0
@@ -397,7 +398,7 @@ func build_interface() -> void:
 	dialog.add_child(result_wallet)
 	result_world_button = button("세계지도에서 선물 보내기", true)
 	result_world_button.add_theme_stylebox_override("normal", panel_style(Color("#1d5a6b"), Color("#9fe8ff"), 16))
-	result_world_button.pressed.connect(func(): wallet.open_world())
+	result_world_button.pressed.connect(func(): wallet.open_world(result_run_id))
 	result_world_button.hide()
 	dialog.add_child(result_world_button)
 	resume_button = button("계속하기",true)
@@ -1603,6 +1604,7 @@ func abandon_run() -> void:
 	run_token += 1
 
 func settle_round(is_excerpt: bool) -> void:
+	result_run_id = ""
 	result_world_button.hide()
 	result_wallet.show()
 	result_wallet.add_theme_color_override("font_color", GOLD)
@@ -1650,7 +1652,8 @@ func on_round_settled(result: Dictionary, count: int) -> void:
 			result_wallet.text = "%s 이미 모두 받았어요. 선물은 보낼 선물로 모아 두었어요." % with_josa(place, "은", "는")
 		if amount > 0 and amount < loaded:
 			result_wallet.text += "\n남은 %s개는 보낼 선물로" % GiftWallet.short(loaded - amount)
-		result_world_button.text = "지도에서 보기"
+		result_run_id = str(result["receipt"].get("runId", ""))
+		result_world_button.text = "다른 목적지 찾기" if amount == 0 and loaded > 0 else "지도에서 보기"
 	else:
 		result_wallet.text = "보낼 선물 +%s개  →  모두 %s개" % [GiftWallet.short(loaded), GiftWallet.short(ready)]
 		result_world_button.text = "세계지도에서 선물 보내기"
