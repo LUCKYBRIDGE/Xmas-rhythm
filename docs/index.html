@@ -145,6 +145,32 @@
     .backup .warn { padding: 10px 12px; border-radius: 12px; background: #5a1f2c; color: #ffe0d8; font-size: 14px; }
     .backup .msg { min-height: 1.4em; margin: 10px 0 0; font-size: 14px; color: #c8f4ff; }
     .backup .msg.error { color: #ffc2b4; }
+    /* Trip picker: one screen, no scrolling. Four suggested countries or search results, then one big start. */
+    .trip { gap: 10px; }
+    .trip-head { display: grid; grid-template-columns: 44px 1fr 44px; align-items: center; }
+    .trip-head a { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: #0b1026cc; color: #fff1d2; font-size: 24px; text-decoration: none; }
+    .trip-head h1 { margin: 0; font-size: clamp(24px, 7vw, 30px); color: #fff3d6; text-shadow: 0 2px 0 #5b1428; }
+    .trip-search { box-sizing: border-box; width: 100%; height: 48px; padding: 0 16px; border: 2px solid #ffffff2e; border-radius: 999px;
+      background: #0b1026e6; color: #fff1d2; font: inherit; font-size: 17px; }
+    .trip-search:focus-visible { outline: 3px solid #ffd299; outline-offset: 2px; }
+    .places { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+    .place {
+      position: relative; display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; width: 100%; box-sizing: border-box;
+      padding: 10px 14px 12px; border: 2px solid #ffffff22; border-radius: 18px; background: #1b2750e6; color: #fff6e2;
+      font: inherit; text-align: left; box-shadow: 0 5px 0 #0d1530; cursor: pointer;
+    }
+    .place:active { transform: translateY(4px); box-shadow: 0 1px 0 #0d1530; }
+    .place[aria-pressed="true"] { border-color: #ffe6a8; background: #1f7487; box-shadow: 0 5px 0 #0b3742, 0 0 0 3px #ffd29955; }
+    .place b { font-size: 21px; }
+    .place .tag { justify-self: end; align-self: start; padding: 2px 9px; border-radius: 999px; background: #ffd299; color: #3a1d0b; font-size: 12px; font-weight: 700; }
+    .place small { grid-column: 1 / -1; color: #c9d4ee; font-size: 13px; }
+    .place .bar { grid-column: 1 / -1; height: 8px; border-radius: 99px; background: #0b1026; overflow: hidden; }
+    .place .bar i { display: block; height: 100%; min-width: 4px; border-radius: 99px; background: linear-gradient(90deg, #ffd299, #ffe9a8); }
+    .places .empty { padding: 18px; color: #c9d4ee; }
+    .trip-go { min-height: 64px; border: 2px solid #ffe6a8; font: inherit; cursor: pointer; }
+    .trip-go:disabled { filter: grayscale(.7); opacity: .6; animation: none; }
+    .trip-more { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .trip-more a { display: grid; place-items: center; min-height: 46px; border-radius: 14px; background: #0b1026cc; color: #d8e2f7; font-size: 15px; text-decoration: none; }
     /* How to play: the boxes look like the ones in the game, with the punches as dots. */
     .howto h1 { margin: 6px 0 0; font-size: clamp(40px, 12vw, 56px); color: #fff3d6; text-shadow: 0 3px 0 #a12d45, 0 6px 0 #5b1428; }
     .howto .lead { margin: 4px 0 2px; font-size: 17px; color: #ffd299; }
@@ -291,7 +317,7 @@
     <p class="quest" id="wallet-note" aria-live="polite">처음 오면 선물 500만 개를 드려요.</p>
     <ol class="tiles" aria-label="게임 고르기">
       <li><a class="tile punch" href="?guide=punch" id="tile-punch"><span class="step">1</span><span class="art"><svg viewBox="0 0 48 48" aria-hidden="true"><rect x="7" y="20" width="34" height="23" rx="3" fill="#ffd8de"/><rect x="4" y="14" width="40" height="9" rx="3" fill="#fff1f3"/><rect x="21" y="14" width="6" height="29" fill="#ffd299"/><path d="M24 14c-4-9-13-7-12-2 1 3 7 2 12 2zm0 0c4-9 13-7 12-2-1 3-7 2-12 2z" fill="#ffd299"/><path d="M36 4l2 5 5 1-5 2-2 5-2-5-5-2 5-1z" fill="#fff"/></svg></span><span><b>선물펀치</b><small>상자를 두드려 선물 모으기</small></span><span class="go">시작</span></a></li>
-      <li><a class="tile delivery" href="?game=delivery" id="tile-delivery"><span class="step">2</span><span class="art"><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M18 34V10l22-5v24" fill="none" stroke="#fff1d2" stroke-width="4" stroke-linejoin="round"/><ellipse cx="13" cy="35" rx="7" ry="5.5" fill="#ffd299"/><ellipse cx="35" cy="30" rx="7" ry="5.5" fill="#ffd299"/></svg></span><span><b>선물배달</b><small>캐럴 연주로 썰매에 싣기</small></span><span class="go">시작</span></a></li>
+      <li><a class="tile delivery" href="?go=delivery" id="tile-delivery"><span class="step">2</span><span class="art"><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M18 34V10l22-5v24" fill="none" stroke="#fff1d2" stroke-width="4" stroke-linejoin="round"/><ellipse cx="13" cy="35" rx="7" ry="5.5" fill="#ffd299"/><ellipse cx="35" cy="30" rx="7" ry="5.5" fill="#ffd299"/></svg></span><span><b>선물배달</b><small>나라를 골라 연주로 배달 가기</small></span><span class="go">시작</span></a></li>
       <li><a class="tile world" href="world/map/" id="world-choice"><span class="step">3</span><span class="art"><svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="25" r="18" fill="#3fb0c6"/><path d="M13 14c6 2 7 6 4 9s1 7 6 6 4 6 1 10M30 9c-2 4 1 8 6 7s4 6 3 9" fill="none" stroke="#b8f0a6" stroke-width="4" stroke-linecap="round"/><path d="M36 3l1.6 4 4 1.6-4 1.6L36 14l-1.6-3.8-4-1.6 4-1.6z" fill="#fff"/></svg></span><span><b>세계지도</b><small>237곳 어린이에게 보내기</small><span class="badge" id="world-badge" hidden></span></span><span class="go">열기</span></a></li>
     </ol>
     <div class="lobby-links"><button class="backup-open" type="button" id="backup-open" hidden>기록 백업 · 불러오기</button></div>
@@ -341,6 +367,13 @@
     </div>
     <a class="big-start" href="?game=punch">펀치 시작!</a>
     <a class="back" href="./">‹ 게임 고르기</a>
+  </main>
+  <main class="picker trip" id="trip" hidden>
+    <div class="trip-head"><a href="./" aria-label="게임 고르기">‹</a><h1>어디로 배달 갈까요?</h1><span></span></div>
+    <input class="trip-search" id="trip-search" type="search" placeholder="나라·지역 이름 찾기" autocomplete="off" aria-label="나라·지역 이름 찾기">
+    <ul class="places" id="places" aria-live="polite"></ul>
+    <button class="big-start trip-go" id="trip-go" type="button" disabled>나라를 골라요</button>
+    <div class="trip-more"><a href="world/map/">세계지도에서 고르기</a><a href="?game=delivery" id="trip-free">목적지 없이 연주</a></div>
   </main>
   <footer class="site-footer" data-site-footer data-info="info.html"></footer>
   <script src="site-footer.js"></script>
@@ -427,7 +460,8 @@
     const title = selected === 'delivery' ? '선물배달' : selected === 'punch' ? '선물펀치' : null;
     window.xmasBackToSelection = () => location.assign('./');
     window.xmasOpenWorld = () => location.assign('world/map/');
-    window.xmasOpenGame = mode => location.assign(mode === 'punch' ? '?guide=punch' : '?game=' + encodeURIComponent(mode));
+    window.xmasOpenGame = mode => location.assign(mode === 'punch' ? '?guide=punch' : mode === 'delivery' ? '?go=delivery' : '?game=' + encodeURIComponent(mode));
+    window.xmasChooseDestination = () => location.assign('?go=delivery');
 
     // Shared gift wallet. Godot sends JSON commands; the reply comes back only after IndexedDB commits.
     const walletModule = import('./web/gift-wallet.mjs');
@@ -445,7 +479,7 @@
     function nextMove(summary, songNeed) {
       if (summary.ready > 0) return ['world-choice', window.walletFormat.shortGifts(summary.ready) + '개 대기 중! 지도로 보내요'];
       if (summary.owned >= songNeed) {
-        return ['tile-delivery', summary.dispatched > 0 ? '캐럴을 연주해 썰매를 채워요' : '선물 500만 개 도착! 연주해서 실어요'];
+        return ['tile-delivery', summary.dispatched > 0 ? '나라를 골라 또 배달 가요!' : '선물 500만 개 도착! 나라를 골라 배달 가요'];
       }
       return ['tile-punch', '선물이 모자라요! 펀치로 모아 와요'];
     }
@@ -636,6 +670,112 @@
     document.getElementById('backup-file').addEventListener('change', guard(event => readBackupFile(event.target.files[0])));
     document.getElementById('backup-apply').addEventListener('click', guard(applyBackup));
 
+    // Destinations come from the world map data and this device's delivery records.
+    async function loadPlaces() {
+      const [{ REGION_FIELDS, regions }, wallet] = await Promise.all([import('./world/map/data/regions.mjs'), walletReady]);
+      const at = name => REGION_FIELDS.indexOf(name);
+      const sent = await wallet.deliveries();
+      return regions.map(row => ({ id: row[at('id')], name: row[at('name')], region: row[at('region')],
+        aliases: String(row[at('aliases')] || '').toLowerCase(), target: row[at('children')], sent: sent[row[at('id')]] || 0 }))
+        .filter(place => place.target > 0);
+    }
+    // 받침이 있으면 '으로', 없거나 ㄹ 받침이면 '로'.
+    function withRo(word) {
+      const code = word.charCodeAt(word.length - 1) - 0xac00;
+      const batchim = code >= 0 && code < 11172 ? code % 28 : 0;
+      return word + (batchim && batchim !== 8 ? '으로' : '로');
+    }
+    const pct = place => place.sent >= place.target ? '100%' : (Math.floor(place.sent * 10000 / place.target) / 100).toFixed(2).replace(/\.?0+$/, '') + '%';
+
+    // Four suggestions: keep going, nearly done, a new country, and the most children waiting.
+    function suggest(places) {
+      const open = places.filter(place => place.sent < place.target);
+      const picks = [];
+      const add = (place, tag) => { if (place && !picks.some(item => item.place.id === place.id)) picks.push({ place, tag }); };
+      const started = open.filter(place => place.sent > 0);
+      add(started.sort((a, b) => b.sent / b.target - a.sent / a.target)[0], '이어 가기');
+      add([...open].sort((a, b) => (a.target - a.sent) - (b.target - b.sent))[0], '곧 완료');
+      const fresh = open.filter(place => place.sent === 0);
+      add(fresh[Math.floor(Math.random() * fresh.length)], '새 나라');
+      add([...open].sort((a, b) => (b.target - b.sent) - (a.target - a.sent))[0], '어린이 최다');
+      for (const place of open) { if (picks.length >= 4) break; add(place, ''); }
+      return picks.slice(0, 4);
+    }
+
+    async function showTrip() {
+      document.getElementById('game-picker').hidden = true;
+      document.getElementById('trip').hidden = false;
+      startSnow();
+      const list = document.getElementById('places');
+      const go = document.getElementById('trip-go');
+      const search = document.getElementById('trip-search');
+      let places = [];
+      let chosen = localStorage.getItem('santa-destination') || '';
+      const fmt = window.walletFormat?.shortGifts ?? (await walletModule).shortGifts;
+      const render = items => {
+        list.replaceChildren(...items.map(({ place, tag }) => {
+          const li = document.createElement('li');
+          const card = document.createElement('button');
+          card.type = 'button';
+          card.className = 'place';
+          card.setAttribute('aria-pressed', String(place.id === chosen));
+          const left = place.target - place.sent;
+          card.innerHTML = '<b></b><span class="tag"></span><small></small><span class="bar"><i></i></span>';
+          card.querySelector('b').textContent = place.name;
+          card.querySelector('.tag').textContent = tag;
+          card.querySelector('.tag').hidden = !tag;
+          card.querySelector('small').textContent = place.region + ' · ' + (left > 0 ? '아이 ' + fmt(left) + '명 남음' : '모두 받았어요') + ' · ' + pct(place);
+          card.querySelector('.bar i').style.width = Math.min(100, place.sent * 100 / place.target) + '%';
+          card.addEventListener('click', () => { chosen = place.id; refresh(); });
+          li.append(card);
+          return li;
+        }));
+        if (!items.length) list.innerHTML = '<li class="empty">찾는 나라가 없어요. 다른 이름으로 찾아봐요.</li>';
+      };
+      const current = () => {
+        const query = search.value.trim().toLowerCase();
+        if (!query) {
+          const items = suggest(places);
+          const kept = places.find(place => place.id === chosen);
+          if (kept && !items.some(item => item.place.id === kept.id)) items.splice(0, 1, { place: kept, tag: '지난 목적지' });
+          return items.slice(0, 4);
+        }
+        return places.filter(place => place.name.toLowerCase().includes(query) || place.aliases.includes(query))
+          .slice(0, 4).map(place => ({ place, tag: '' }));
+      };
+      const refresh = () => {
+        render(current());
+        const place = places.find(item => item.id === chosen);
+        go.disabled = !place;
+        go.textContent = place ? withRo(place.name) + ' 출발!' : '나라를 골라요';
+      };
+      search.addEventListener('input', refresh);
+      go.addEventListener('click', () => {
+        if (!chosen) return;
+        localStorage.setItem('santa-destination', chosen);
+        location.assign('?game=delivery&area=' + encodeURIComponent(chosen));
+      });
+      try {
+        places = await loadPlaces();
+        if (!places.some(place => place.id === chosen)) chosen = '';
+        refresh();
+      } catch (error) {
+        console.error(error);
+        list.innerHTML = '<li class="empty">나라 목록을 불러오지 못했어요. 목적지 없이 연주할 수 있어요.</li>';
+      }
+    }
+
+    // `?game=delivery&area=ID`: hand the destination to the game before the engine starts.
+    async function prepareDestination(areaId) {
+      try {
+        const places = await loadPlaces();
+        const place = places.find(item => item.id === areaId);
+        if (place) window.xmasDestination = { areaId: place.id, name: place.name, target: place.target, sent: place.sent };
+      } catch (error) {
+        console.error(error);
+      }
+    }
+
     if (title) {
       document.getElementById('game-picker').hidden = true;
       document.getElementById('status-title').textContent = title;
@@ -653,7 +793,7 @@
           await new Engine({
             executable: 'index',
             mainPack: selected + '.pck',
-            fileSizes: {"index.wasm":39514754,"delivery.pck":3501428,"punch.pck":932628},
+            fileSizes: {"index.wasm":39514754,"delivery.pck":3504644,"punch.pck":933236},
             onProgress(current, total) {
               if (total <= 0) return;
               progress.max = total;
@@ -665,7 +805,10 @@
           showLoadError(error);
         }
       };
-      document.head.appendChild(engineScript);
+      const area = selected === 'delivery' ? params.get('area') : null;
+      (area ? prepareDestination(area) : Promise.resolve()).then(() => document.head.appendChild(engineScript));
+    } else if (params.get('go') === 'delivery') {
+      showTrip();
     } else if (params.get('guide') === 'punch') {
       document.getElementById('game-picker').hidden = true;
       document.getElementById('punch-guide').hidden = false;

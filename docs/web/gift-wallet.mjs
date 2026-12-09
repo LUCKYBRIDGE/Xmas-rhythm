@@ -190,7 +190,7 @@ export function createWallet(store, { now = () => Date.now(), channel } = {}) {
     restore,
     command: run,
     startRun: options => run({ type: "startRun", runId: options.runId ?? newId("run"), ...options }),
-    finishRun: (runId, bundles) => run({ type: "finishRun", runId, bundles }),
+    finishRun: (runId, bundles, areaId, grade) => run({ type: "finishRun", runId, bundles, ...(areaId ? { areaId } : {}), ...(grade ? { grade } : {}) }),
     cancelRun: runId => run({ type: "cancelRun", runId }),
     dispatch: options => run({ type: "dispatch", operationId: options.operationId ?? newId("send"), cohortId: "child", ...options }),
     async deliveries(cohortId = "child") {

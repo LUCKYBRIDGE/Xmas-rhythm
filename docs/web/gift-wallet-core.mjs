@@ -10,6 +10,15 @@ export const COHORTS = ["child", "youth", "mature", "middle", "senior"];
 // Formal songs: entry needs the chart's maximum bundles in stock. Practice and sections are free.
 export const SONG_LIMITS = Object.freeze({ carol: 69, jingle: 125 });
 export const PROFILE_KEY = "main";
+// Song grade → share of the delivered bundles added as magic bonus (or lost off the sleigh when negative).
+export const GRADE_BONUS = Object.freeze({ perfect: 0.3, great: 0.2, good: 0.1, okay: 0, bad: -0.1 });
+
+// Signed bundles a grade adds to n delivered bundles: +30% for perfect … −10% for bad (whole bundles, toward zero).
+export function gradeBonus(bundles, grade) {
+  const rate = GRADE_BONUS[grade] ?? 0;
+  if (rate === 0) return 0;
+  return Math.trunc(bundles * rate + (rate > 0 ? 1e-9 : -1e-9)) + 0;
+}
 
 export const CODES = Object.freeze({
   INSUFFICIENT_STOCK: "INSUFFICIENT_STOCK",
@@ -36,9 +45,11 @@ export function newProfile(profileId, now = Date.now()) {
   };
 }
 
+// Gifts exist from the start grant, punch rounds (earnedBundles) and song grades (bonusBundles, may be negative).
 export function conserved(profile) {
-  return [profile.owned, profile.ready, profile.dispatched, profile.earnedBundles].every(isCount)
-    && profile.owned + profile.ready + profile.dispatched === START_GIFTS + profile.earnedBundles * BUNDLE;
+  const bonus = profile.bonusBundles ?? 0;
+  return [profile.owned, profile.ready, profile.dispatched, profile.earnedBundles].every(isCount) && Number.isSafeInteger(bonus)
+    && profile.owned + profile.ready + profile.dispatched === START_GIFTS + (profile.earnedBundles + bonus) * BUNDLE;
 }
 
 export function deliveryKey(areaId, cohortId) {
@@ -48,7 +59,11 @@ export function deliveryKey(areaId, cohortId) {
 // Which records a command needs. The storage adapter reads them inside one transaction.
 export function readsFor(command) {
   switch (command?.type) {
-    case "startRun": case "finishRun": case "cancelRun":
+    case "finishRun":
+      // A delivery run with a destination also reads that area's child row.
+      return { run: command.runId, operation: "finish/" + command.runId,
+        delivery: command.areaId ? deliveryKey(command.areaId, "child") : undefined };
+    case "startRun": case "cancelRun":
       return { run: command.runId, operation: "finish/" + command.runId };
     case "dispatch":
       return { operation: command.operationId, delivery: deliveryKey(command.areaId, command.cohortId ?? "child") };
@@ -75,48 +90,95 @@ function bump(profile, change) {
   return { ...profile, ...change, revision: profile.revision + 1 };
 }
 
-function planStart({ runId, kind, songId = "" }, { profile, run }, now) {
+function planStart({ runId, kind, songId = "", areaId = "", target = 0 }, { profile, run }, now) {
   if (typeof runId !== "string" || !runId || !["punch", "delivery"].includes(kind)) return fail(CODES.INVALID_AMOUNT);
   const maxBundles = kind === "delivery" ? SONG_LIMITS[songId] : 0;
   if (kind === "delivery" && !maxBundles) return fail(CODES.INVALID_AMOUNT);
+  // A destination (child cohort) makes the run deliver straight to that area when it settles.
+  if (areaId && (kind !== "delivery" || typeof areaId !== "string" || !Number.isSafeInteger(target) || target < 1)) {
+    return fail(CODES.INVALID_AMOUNT);
+  }
   if (run) {
-    if (run.kind !== kind || run.songId !== songId) return fail(CODES.RUN_CONFLICT);
+    if (run.kind !== kind || run.songId !== songId || (run.areaId ?? "") !== areaId) return fail(CODES.RUN_CONFLICT);
     return { ok: true, writes: {}, receipt: { runId, status: run.status, balances: balances(profile), replayed: true } };
   }
   if (profile.owned < maxBundles * BUNDLE) {
     return { ...fail(CODES.INSUFFICIENT_STOCK), need: maxBundles * BUNDLE, balances: balances(profile) };
   }
-  const record = { runId, kind, songId, maxBundles, status: "active", epoch: profile.epoch, startedAt: now };
+  const record = { runId, kind, songId, maxBundles, status: "active", epoch: profile.epoch, startedAt: now,
+    ...(areaId ? { areaId, target } : {}) };
   return { ok: true, writes: { run: record }, receipt: { runId, status: "active", balances: balances(profile) } };
 }
 
-function planFinish({ runId, bundles }, { profile, run, operation }, now) {
+function planFinish({ runId, bundles, areaId = "", grade = "okay" }, { profile, run, operation, delivery }, now) {
   if (!run) return fail(CODES.UNKNOWN_RUN);
   if (!isCount(bundles)) return fail(CODES.INVALID_AMOUNT);
+  if ((run.areaId ?? "") !== areaId) return fail(CODES.RUN_CONFLICT);
   if (run.status === "canceled" || run.epoch !== profile.epoch) return fail(CODES.RUN_CANCELED);
   if (run.status === "settled") {
-    if (run.bundles !== bundles || !operation) return fail(CODES.RUN_CONFLICT);
+    if (run.bundles !== bundles || !operation || (run.kind === "delivery" && (operation.args.grade ?? "okay") !== grade)) {
+      return fail(CODES.RUN_CONFLICT);
+    }
     return { ok: true, writes: {}, receipt: { ...operation.receipt, replayed: true } };
   }
-  const gifts = bundles * BUNDLE;
+  let gifts = bundles * BUNDLE;
   let next;
+  let arrival = null;
+  let deliveryRow;
+  let bonusBundles = 0;
   if (run.kind === "punch") {
     next = bump(profile, { owned: profile.owned + gifts, earnedBundles: profile.earnedBundles + bundles });
   } else {
     if (bundles > run.maxBundles) return fail(CODES.INVALID_AMOUNT);
     if (profile.owned < gifts) return { ...fail(CODES.INSUFFICIENT_STOCK), balances: balances(profile) };
-    next = bump(profile, { owned: profile.owned - gifts, ready: profile.ready + gifts });
+    if (!Object.hasOwn(GRADE_BONUS, grade)) return fail(CODES.INVALID_AMOUNT);
+    // The stock loads `bundles`; the grade adds magic gifts or drops some off the sleigh on the way.
+    bonusBundles = gradeBonus(bundles, grade);
+    const loaded = gifts;
+    gifts = (bundles + bonusBundles) * BUNDLE;
+    next = bump(profile, { owned: profile.owned - loaded, ready: profile.ready + gifts,
+      bonusBundles: (profile.bonusBundles ?? 0) + bonusBundles });
+    if (run.areaId) {
+      // Straight to the destination: as many as its children still wait for; the rest stays ready to send.
+      const sent = delivery?.sent ?? 0;
+      const amount = Math.min(gifts, Math.max(0, run.target - sent));
+      if (amount > 0) {
+        const landed = arrive(next, run.areaId, "child", sent, amount, run.target);
+        next = landed.profile;
+        deliveryRow = { key: deliveryKey(run.areaId, "child"), areaId: run.areaId, cohortId: "child", sent: sent + amount, updatedAt: now };
+        arrival = { areaId: run.areaId, amount, sent: sent + amount, target: run.target, firstArrival: sent === 0,
+          completed: landed.completedNow, unlocked: landed.unlocking };
+      } else {
+        arrival = { areaId: run.areaId, amount: 0, sent, target: run.target, firstArrival: false, completed: false, unlocked: false };
+      }
+    }
   }
   const receipt = { operationId: "finish/" + runId, kind: run.kind, runId, songId: run.songId, bundles, gifts,
+    ...(run.kind === "delivery" ? { grade, bonusBundles } : {}),
+    ...(arrival ? { arrival } : {}),
     before: balances(profile), balances: balances(next), revision: next.revision, at: now };
+  const args = { runId, bundles, ...(run.areaId ? { areaId: run.areaId } : {}), ...(run.kind === "delivery" ? { grade } : {}) };
   return {
     ok: true,
     writes: {
       profile: next,
       run: { ...run, status: "settled", bundles, settledAt: now },
-      operation: { operationId: receipt.operationId, kind: "finish", args: { runId, bundles }, receipt },
+      operation: { operationId: receipt.operationId, kind: "finish", args, receipt },
+      ...(deliveryRow ? { delivery: deliveryRow } : {}),
     },
     receipt,
+  };
+}
+
+// Move `amount` from ready to an area and update completion and unlocking. The caller checked the limits.
+function arrive(profile, areaId, cohortId, sent, amount, target) {
+  const completedNow = sent + amount === target;
+  const completed = { ...profile.completed, [cohortId]: (profile.completed[cohortId] ?? 0) + (completedNow ? 1 : 0) };
+  const unlocking = cohortId === "child" && completedNow && completed.child === AREA_COUNT;
+  const unlocked = unlocking ? [...COHORTS] : profile.unlocked;
+  return {
+    profile: { ...profile, ready: profile.ready - amount, dispatched: profile.dispatched + amount, completed, unlocked },
+    completedNow, unlocking,
   };
 }
 
@@ -143,12 +205,10 @@ function planDispatch(command, { profile, operation, delivery }, now) {
   if (sent + amount > target) return { ...fail(CODES.OVER_TARGET), limit: Math.max(0, target - sent) };
   if (amount > profile.ready) return { ...fail(CODES.INSUFFICIENT_STOCK), limit: profile.ready };
   const nextSent = sent + amount;
-  const completedNow = nextSent === target;
-  const completed = { ...profile.completed, [cohortId]: (profile.completed[cohortId] ?? 0) + (completedNow ? 1 : 0) };
-  let unlocked = profile.unlocked;
-  const unlocking = cohortId === "child" && completedNow && completed.child === AREA_COUNT;
-  if (unlocking) unlocked = [...COHORTS];
-  const next = bump(profile, { ready: profile.ready - amount, dispatched: profile.dispatched + amount, completed, unlocked });
+  const landed = arrive(profile, areaId, cohortId, sent, amount, target);
+  const { completedNow, unlocking } = landed;
+  const next = bump(profile, {});
+  Object.assign(next, landed.profile, { revision: next.revision });
   const receipt = { operationId, kind: "dispatch", areaId, cohortId, amount, sent: nextSent, target,
     firstArrival: sent === 0, completed: completedNow, unlocked: unlocking,
     before: balances(profile), balances: balances(next), revision: next.revision, at: now };
@@ -165,7 +225,7 @@ function planDispatch(command, { profile, operation, delivery }, now) {
 
 export function summarize(profile) {
   if (!profile) return null;
-  return { ...balances(profile), earnedBundles: profile.earnedBundles, revision: profile.revision,
+  return { ...balances(profile), earnedBundles: profile.earnedBundles, bonusBundles: profile.bonusBundles ?? 0, revision: profile.revision,
     completedChild: profile.completed.child ?? 0, unlocked: [...profile.unlocked], epoch: profile.epoch };
 }
 
@@ -235,6 +295,7 @@ export function checkBackup(data, { targets } = {}) {
   const opSent = new Map();
   let punchBundles = 0;
   let loadedBundles = 0;
+  let bonusTotal = 0;
   for (const op of operations) {
     if (!isObject(op) || typeof op.operationId !== "string" || !op.operationId || seen.has(op.operationId) || !isObject(op.args)) return bad("history");
     seen.add(op.operationId);
@@ -247,12 +308,25 @@ export function checkBackup(data, { targets } = {}) {
       const bundles = op.args.bundles;
       if (!isCount(bundles) || op.operationId !== "finish/" + op.args.runId) return bad("history");
       if (op.receipt?.kind === "punch") punchBundles += bundles;
-      else if (op.receipt?.kind === "delivery") loadedBundles += bundles;
-      else return bad("history");
+      else if (op.receipt?.kind === "delivery") {
+        const bonus = op.receipt.bonusBundles ?? 0;
+        if (!Number.isSafeInteger(bonus) || bonus !== gradeBonus(bundles, op.args.grade ?? "okay")) return bad("history");
+        loadedBundles += bundles + bonus;
+        bonusTotal += bonus;
+      } else return bad("history");
+      const arrival = op.receipt.arrival;
+      if (arrival) {
+        if (!isCount(arrival.amount) || arrival.areaId !== op.args.areaId) return bad("history");
+        if (arrival.amount > 0) {
+          const key = deliveryKey(arrival.areaId, "child");
+          opSent.set(key, (opSent.get(key) ?? 0) + arrival.amount);
+        }
+      }
     } else return bad("history");
   }
   if (opSent.size !== sentByKey.size || [...opSent].some(([key, sent]) => sentByKey.get(key) !== sent)) return bad("history");
-  if (punchBundles !== profile.earnedBundles || loadedBundles * BUNDLE !== profile.ready + profile.dispatched) return bad("history");
+  if (punchBundles !== profile.earnedBundles || bonusTotal !== (profile.bonusBundles ?? 0)
+    || loadedBundles * BUNDLE !== profile.ready + profile.dispatched) return bad("history");
 
   const runIds = new Set();
   for (const run of runs) {
