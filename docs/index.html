@@ -65,6 +65,28 @@
     .choice.primary { background: #a12d45; border-color: #eda4a3; }
     .choice:focus-visible, #status-retry:focus-visible { outline: 3px solid #ffd299; outline-offset: 3px; }
     .choice small { margin-top: 4px; color: #f0e9f0; font-weight: 400; }
+    .wallet-card {
+      margin: 0 0 14px;
+      padding: 14px 12px 10px;
+      border: 1px solid #f3c98a66;
+      border-radius: 20px;
+      background: linear-gradient(160deg, #2a2346, #1a2140);
+    }
+    .wallet-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+    .wallet-stats div { display: grid; gap: 2px; padding: 8px 4px; border-radius: 14px; background: #ffffff0d; }
+    .wallet-stats span { font-size: 13px; color: #c9d4ee; }
+    .wallet-stats strong { font-size: clamp(20px, 5.6vw, 26px); color: #fff1d2; font-variant-numeric: tabular-nums; }
+    .wallet-stats .accent { background: #1d5a6b; outline: 1px solid #9fe8ff88; }
+    .wallet-stats .accent strong { color: #c8f4ff; }
+    .wallet-note { margin: 8px 0 0 !important; font-size: 13px; color: #c9d4ee !important; }
+    .wallet-note.error { color: #ffc2b4 !important; }
+    .loop { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 0 0 14px; padding: 0; list-style: none; font-size: clamp(11px, 3.2vw, 13px); color: #e8ddff; }
+    .loop li { display: flex; align-items: center; justify-content: center; gap: 4px; min-width: 0; padding: 6px 4px; border-radius: 12px; background: #ffffff12; }
+    .loop b { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: #ffd299; color: #1b1535; font-size: 11px; }
+    .choice.world { background: #1d5a6b; border-color: #9fe8ff; }
+    .choice .badge { align-self: center; margin-top: 6px; padding: 3px 10px; border-radius: 999px; background: #9fe8ff; color: #0f2a35; font-size: 13px; }
+    .guide-notes.rests strong { color: #9fe8ff; }
+    .guide-notes h2 { margin: 6px 0 0; font-size: 16px; color: #ffd299; text-align: left; }
     .guide-notes { display: grid; gap: 7px; margin: 0 0 20px; padding: 0; list-style: none; }
     .guide-notes li { display: flex; gap: 12px; align-items: center; text-align: left; }
     .guide-notes strong { margin-left: auto; color: #ffd299; }
@@ -168,18 +190,39 @@
   <main class="picker" id="game-picker">
     <img src="index.icon.png" width="70" height="70" alt="">
     <h1>리듬 산타</h1>
-    <p>어떤 게임을 할까요?</p>
-    <a class="choice primary" href="?game=delivery">선물 배달<small>캐럴에 맞춰 산타의 선물을 배달해요.</small></a>
-    <a class="choice" href="?guide=punch">선물펀치<small>30초 동안 음표 상자를 두드려요.</small></a>
+    <section class="wallet-card" aria-label="내 선물">
+      <div class="wallet-stats">
+        <div><span>보유 선물</span><strong id="wallet-owned">…</strong></div>
+        <div class="accent"><span>보낼 선물</span><strong id="wallet-ready">…</strong></div>
+        <div><span>누적 배달</span><strong id="wallet-sent">…</strong></div>
+      </div>
+      <p class="wallet-note" id="wallet-note">처음 오면 선물 500만 개를 드려요.</p>
+    </section>
+    <ol class="loop" aria-label="선물이 가는 길">
+      <li><b>1</b>펀치로 모으기</li>
+      <li><b>2</b>연주로 싣기</li>
+      <li><b>3</b>지도로 보내기</li>
+    </ol>
+    <a class="choice primary" href="?game=delivery">선물 배달<small>캐럴을 연주해 선물을 실어요. 성공한 음표 1개 = 선물 1만 개</small></a>
+    <a class="choice" href="?guide=punch">선물펀치<small>상자를 두드려 선물을 모아요. 쉼표 상자는 시간을 늘려요.</small></a>
+    <a class="choice world" href="world/map/" id="world-choice">세계지도<small>237개 나라·지역 어린이에게 선물을 보내요.</small><span class="badge" id="world-badge" hidden></span></a>
   </main>
   <main class="picker" id="punch-guide" hidden>
     <h1>선물펀치</h1>
-    <p>상자를 두드려 선물을 모아요.<br>빈 곳을 누르면 콤보가 끊겨요.</p>
+    <p>30초 동안 상자를 두드려 선물을 모아요.<br>빈 곳을 누르면 콤보가 끊겨요.</p>
     <ul class="guide-notes">
+      <li><h2>음표 상자 · 선물</h2></li>
       <li><span class="note" aria-hidden="true">𝅘𝅥</span>4분음표<strong>1번</strong></li>
       <li><span class="note" aria-hidden="true">𝅗𝅥</span>2분음표<strong>2번</strong></li>
       <li><span class="note" aria-hidden="true">𝅗𝅥·</span>점2분음표<strong>3번</strong></li>
       <li><span class="note" aria-hidden="true">𝅝</span>온음표<strong>4번</strong></li>
+    </ul>
+    <ul class="guide-notes rests">
+      <li><h2>쉼표 상자 · 가끔 나와요</h2></li>
+      <li><span class="note" aria-hidden="true">𝄽</span>4분쉼표 1번<strong>+2초</strong></li>
+      <li><span class="note" aria-hidden="true">𝄼</span>2분쉼표 2번<strong>+4초</strong></li>
+      <li><span class="note" aria-hidden="true">𝄼·</span>점2분쉼표 3번<strong>+8초</strong></li>
+      <li><span class="note" aria-hidden="true">𝄻</span>온쉼표 4번<strong>+16초</strong></li>
     </ul>
     <a class="choice primary" href="?game=punch">펀치 시작</a>
     <a class="choice" href="./">게임 선택</a>
@@ -268,6 +311,42 @@
     const selected = params.get('game');
     const title = selected === 'delivery' ? '선물 배달' : selected === 'punch' ? '선물펀치' : null;
     window.xmasBackToSelection = () => location.assign('./');
+    window.xmasOpenWorld = () => location.assign('world/map/');
+    window.xmasOpenGame = mode => location.assign(mode === 'punch' ? '?guide=punch' : '?game=' + encodeURIComponent(mode));
+
+    // Shared gift wallet. Godot sends JSON commands; the reply comes back only after IndexedDB commits.
+    const walletModule = import('./web/gift-wallet.mjs');
+    const walletReady = walletModule.then(module => module.openWallet());
+    window.xmasWallet = {
+      request(json, id, callback) {
+        walletReady
+          .then(wallet => wallet.command(JSON.parse(json)))
+          .then(result => callback(id, JSON.stringify(result)))
+          .catch(error => callback(id, JSON.stringify({ ok: false, code: error.code || 'SAVE_UNAVAILABLE' })));
+      },
+    };
+
+    async function showWallet() {
+      const note = document.getElementById('wallet-note');
+      try {
+        const [{ shortGifts }, wallet] = await Promise.all([walletModule, walletReady]);
+        const summary = await wallet.summary();
+        document.getElementById('wallet-owned').textContent = shortGifts(summary.owned);
+        document.getElementById('wallet-ready').textContent = shortGifts(summary.ready);
+        document.getElementById('wallet-sent').textContent = shortGifts(summary.dispatched);
+        const badge = document.getElementById('world-badge');
+        badge.hidden = summary.ready === 0;
+        badge.textContent = '보낼 선물 ' + shortGifts(summary.ready) + '개';
+        note.textContent = summary.ready > 0 ? '보낼 선물이 있어요. 세계지도에서 나라를 골라 보내요.'
+          : summary.dispatched > 0 ? '선물 배달을 연주하면 보낼 선물이 다시 생겨요.'
+          : '처음 오면 선물 500만 개를 드려요. 선물 배달 연주로 실어 보세요.';
+      } catch (error) {
+        console.error(error);
+        for (const id of ['wallet-owned', 'wallet-ready', 'wallet-sent']) document.getElementById(id).textContent = '–';
+        note.textContent = '이 브라우저에서는 선물 기록을 저장할 수 없어요.';
+        note.classList.add('error');
+      }
+    }
 
     if (title) {
       document.getElementById('game-picker').hidden = true;
@@ -286,7 +365,7 @@
           await new Engine({
             executable: 'index',
             mainPack: selected + '.pck',
-            fileSizes: {"index.wasm":39514754,"delivery.pck":3449444,"punch.pck":835448},
+            fileSizes: {"index.wasm":39514754,"delivery.pck":3500100,"punch.pck":927396},
             onProgress(current, total) {
               if (total <= 0) return;
               progress.max = total;
@@ -302,6 +381,9 @@
     } else if (params.get('guide') === 'punch') {
       document.getElementById('game-picker').hidden = true;
       document.getElementById('punch-guide').hidden = false;
+    } else {
+      showWallet();
+      window.addEventListener('pageshow', event => { if (event.persisted) showWallet(); });
     }
   </script>
 </body>
