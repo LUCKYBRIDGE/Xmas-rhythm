@@ -19,7 +19,6 @@ const GOLD := Color("#ffd299")
 const MUTED := Color("#c7d8ef")
 const RED := Color("#ac3d56")
 const TIME_BLUE := Color("#9fe8ff")
-const CLOCK_WIDTH := 620.0
 const READY_STEP_MS := 520
 const READY_LEAD_MS := 300
 # Medal goals for one round, in gifts. Tuned so a first round reaches bronze.
@@ -54,7 +53,7 @@ var timer: Label
 var bonus_label: Label
 var tally: Label
 var combo_label: Label
-var clock_fill: ColorRect
+var clock_fill: Panel
 var hint: Label
 var veil: ColorRect
 var panel: PanelContainer
@@ -71,6 +70,24 @@ var vibration_controls: HBoxContainer
 var vibration_switch: Button
 var vibration_test: Button
 var bonus_at := -100000
+var clock_track: Panel
+var stats_row: HBoxContainer
+var stat_values: Array[Label] = []
+var goal_box: VBoxContainer
+var goal_fill: Panel
+var goal_track: Panel
+var shown_combo := 0
+var combo_pop_at := -100000
+
+# Small gift glyph for the HUD counter, drawn so it needs no emoji font.
+class GiftIcon extends Control:
+	func _draw() -> void:
+		var w := size.x
+		draw_rect(Rect2(w * 0.14, w * 0.42, w * 0.72, w * 0.5), Color("#e8546b"))
+		draw_rect(Rect2(w * 0.06, w * 0.28, w * 0.88, w * 0.18), Color("#ff7b8f"))
+		draw_rect(Rect2(w * 0.44, w * 0.28, w * 0.12, w * 0.64), Color("#ffd299"))
+		draw_circle(Vector2(w * 0.36, w * 0.22), w * 0.12, Color("#ffd299"))
+		draw_circle(Vector2(w * 0.64, w * 0.22), w * 0.12, Color("#ffd299"))
 
 func _ready() -> void:
 	preload("res://modes/shared/fonts.gd").install()
@@ -130,7 +147,7 @@ func start_round() -> void:
 	panel.hide()
 	pause_button.show()
 	hint.show()
-	hint.text = "상자를 두드려 선물을 모아요. 쉼표는 시간을 늘려요!"
+	hint.text = "골라서 두드려요! 쉼표 상자는 시간 +"
 	if get_viewport().gui_get_focus_owner() != null:
 		get_viewport().gui_get_focus_owner().release_focus()
 	run_token += 1
@@ -358,28 +375,35 @@ func show_results() -> void:
 	var previous_best := records.best_gifts
 	var saved := records.submit(data.gifts) == OK
 	var headline := "새 최고기록!" if improved and saved else "시간 종료!"
-	var points := "%d점 · 연 상자 %d개 · 최대 %d콤보" % [
-		data.gifts * Round.POINTS_PER_GIFT, data.opened_boxes, data.best_combo]
-	if data.rests_opened > 0:
-		points += "\n쉼표 %d개로 %d초 연장" % [data.rests_opened, data.bonus_ms / 1000]
-	var best := "최고기록  선물 %d개" % records.best_gifts if saved else "기록을 저장하지 못했어요."
-	show_panel(headline, "선물 %d개" % data.gifts, points, best, "다시 도전")
+	var best := "최고기록 선물 %d개" % records.best_gifts if saved else "기록을 저장하지 못했어요."
+	show_panel(headline, "선물 0개", "", best, "다시 도전")
+	set_stats([[str(data.opened_boxes), "연 상자"], [str(data.missed_boxes), "놓친 상자"],
+		[str(data.best_combo), "최대 콤보"], ["+%d초" % (data.bonus_ms / 1000), "쉼표 %d개" % data.rests_opened]])
 	var medal := medal_for(data.gifts)
 	medal_label.visible = medal >= 0
 	if medal >= 0:
-		medal_label.text = MEDALS[medal][0]
+		medal_label.text = "★ %s ★" % MEDALS[medal][0]
 		medal_label.add_theme_color_override("font_color", Color("#201530"))
 		medal_label.add_theme_stylebox_override("normal", pill(MEDALS[medal][2]))
 	goal_label.text = next_goal(data.gifts, previous_best, improved)
-	goal_label.visible = not goal_label.text.is_empty()
+	goal_box.visible = not goal_label.text.is_empty()
+	var target := goal_target(data.gifts, previous_best, improved)
+	goal_track.visible = target > 0
+	goal_fill.size.x = 0.0
 	wallet_label.text = "선물을 주머니에 담는 중…"
 	wallet_label.add_theme_color_override("font_color", MUTED)
 	wallet_label.show()
 	world_button.visible = wallet.can_open_world()
+	# The total rolls up like a slot counter, then the goal bar fills toward the next target.
 	var reveal := create_tween()
-	summary.pivot_offset = Vector2(summary.size.x * 0.5, 40)
-	summary.scale = Vector2.ONE * (1.0 if board.reduced_effects else 1.5)
-	reveal.tween_property(summary, "scale", Vector2.ONE, 0.45).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	var roll_time := 0.0 if board.reduced_effects else clampf(data.gifts / 220.0, 0.35, 1.1)
+	summary.pivot_offset = Vector2(summary.size.x * 0.5, 44)
+	reveal.tween_method(func(value: float): summary.text = "선물 %d개" % roundi(value), 0.0, float(data.gifts), roll_time)
+	reveal.tween_property(summary, "scale", Vector2.ONE * (1.0 if board.reduced_effects else 1.18), 0.08)
+	reveal.tween_property(summary, "scale", Vector2.ONE, 0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	if target > 0:
+		var width := goal_track.size.x * clampf(float(data.gifts) / target, 0.0, 1.0)
+		reveal.tween_property(goal_fill, "size:x", width, 0.0 if board.reduced_effects else 0.5).set_ease(Tween.EASE_OUT)
 	if improved and saved:
 		play_sound(FANFARE_SOUND, -4.0, 1.0)
 		haptics.play("record")
@@ -417,14 +441,23 @@ static func medal_for(gifts: int) -> int:
 			earned = i
 	return earned
 
+# The number the goal bar fills toward: the best record when it is close, else the next medal.
+static func goal_target(gifts: int, previous_best: int, improved: bool) -> int:
+	if not improved and previous_best > gifts and previous_best - gifts <= 15:
+		return previous_best + 1
+	for medal in MEDALS:
+		if gifts < medal[1]:
+			return medal[1]
+	return 0
+
 # One concrete next target keeps the "one more round" pull.
 static func next_goal(gifts: int, previous_best: int, improved: bool) -> String:
 	if not improved and previous_best > gifts and previous_best - gifts <= 15:
 		return "최고기록까지 선물 %d개!" % (previous_best - gifts + 1)
 	for medal in MEDALS:
 		if gifts < medal[1]:
-			return "%s까지 선물 %d개 · 쉼표 상자로 시간을 늘려봐요" % [medal[0], medal[1] - gifts]
-	return "금메달! 최대 콤보를 늘려 더 많은 상자를 열어봐요"
+			return "%s까지 %d개 남았어요!" % [medal[0], medal[1] - gifts]
+	return "금메달! 쉼표 상자를 먼저 열면 판이 길어져요"
 
 func show_panel(title: String, result: String, body: String, best: String, action: String) -> void:
 	popup_title.text = title
@@ -435,7 +468,9 @@ func show_panel(title: String, result: String, body: String, best: String, actio
 	hall_record.visible = not best.is_empty()
 	vibration_controls.visible = state == State.PAUSED
 	medal_label.hide()
-	goal_label.hide()
+	goal_box.hide()
+	stats_row.visible = state == State.RESULTS
+	detail.visible = not body.is_empty()
 	wallet_label.hide()
 	world_button.hide()
 	primary.text = action
@@ -453,7 +488,7 @@ func select_primary() -> void:
 
 func update_hud(at: int) -> void:
 	var remaining := maxi(0, data.duration_ms - at)
-	timer.text = "%02d초" % ceili(remaining / 1000.0)
+	timer.text = "%d" % ceili(remaining / 1000.0)
 	var bonus_age := data.time_ms - bonus_at
 	var warning := remaining <= 5000
 	timer.add_theme_color_override("font_color", TIME_BLUE if bonus_age < 900 else (Color("#ff8f8f") if warning else GOLD))
@@ -465,14 +500,25 @@ func update_hud(at: int) -> void:
 	timer.scale = Vector2.ONE * (1.0 + beat + bonus_pop)
 	bonus_label.visible = bonus_age >= 0 and bonus_age < 1200
 	bonus_label.modulate.a = clampf(1.0 - (bonus_age - 800) / 400.0, 0.0, 1.0)
-	tally.text = "선물 %d개 · %d점" % [board.displayed_gifts, board.displayed_gifts * Round.POINTS_PER_GIFT]
-	clock_fill.size.x = CLOCK_WIDTH * minf(1.0, float(remaining) / Round.BASE_DURATION_MS)
-	clock_fill.color = TIME_BLUE if remaining > Round.BASE_DURATION_MS else (GOLD if not warning else RED)
+	tally.text = str(board.displayed_gifts)
+	clock_fill.size.x = maxf(14.0, clock_track.size.x * minf(1.0, float(remaining) / Round.BASE_DURATION_MS))
+	var fill_color := TIME_BLUE if remaining > Round.BASE_DURATION_MS else (GOLD if not warning else RED)
+	(clock_fill.get_theme_stylebox("panel") as StyleBoxFlat).bg_color = fill_color
 	update_combo()
 
+# The combo floats under the HUD, grows with the streak and pops on each hit; it hides below 2.
 func update_combo() -> void:
+	if data.combo != shown_combo:
+		if data.combo > shown_combo:
+			combo_pop_at = Time.get_ticks_msec()
+		shown_combo = data.combo
+	combo_label.visible = data.combo >= 2
 	combo_label.text = "%d 콤보" % data.combo
-	combo_label.add_theme_color_override("font_color", board.combo_color(data.combo) if data.combo > 0 else MUTED)
+	combo_label.add_theme_color_override("font_color", board.combo_color(data.combo))
+	var grow := minf(data.combo / 60.0, 1.0) * 0.35
+	var pop := 0.0 if board.reduced_effects else maxf(0.0, 1.0 - (Time.get_ticks_msec() - combo_pop_at) / 160.0) * 0.22
+	combo_label.pivot_offset = Vector2(0, combo_label.size.y * 0.5)
+	combo_label.scale = Vector2.ONE * (1.0 + grow + pop)
 
 func play_sound(stream: AudioStream, db: float, pitch: float) -> void:
 	var player := audio[sound_cursor]
@@ -495,52 +541,64 @@ func try_vibration() -> void:
 	detail.text = "진동 요청을 보냈어요." if haptics.fire("open_4") else "진동을 시작하지 못했어요."
 
 func build_ui() -> void:
-	var hud := Panel.new()
-	hud.position = Vector2(26, 28)
-	hud.size = Vector2(668, 143)
-	hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	hud.add_theme_stylebox_override("panel", style(Color("#131a34f6"), Color("#7386ac"), 24))
-	add_child(hud)
-	var nameplate := text_label("선물펀치", 32, CREAM)
-	nameplate.position = Vector2(24, 14)
-	hud.add_child(nameplate)
-	timer = text_label("", 52, GOLD, true)
-	timer.position = Vector2(226, 6)
-	timer.size = Vector2(220, 64)
+	# HUD: gift counter on the left, a big countdown in the middle, pause on the right, time bar underneath.
+	var counter := Panel.new()
+	counter.position = Vector2(24, 26)
+	counter.size = Vector2(212, 84)
+	counter.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	counter.add_theme_stylebox_override("panel", chip(Color("#0b1026e6"), Color("#ffffff30")))
+	add_child(counter)
+	var icon := GiftIcon.new()
+	icon.position = Vector2(12, 12)
+	icon.size = Vector2(58, 58)
+	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	counter.add_child(icon)
+	tally = text_label("0", 50, CREAM)
+	tally.position = Vector2(78, 6)
+	tally.add_theme_color_override("font_outline_color", Color("#0d1226"))
+	tally.add_theme_constant_override("outline_size", 6)
+	counter.add_child(tally)
+	timer = text_label("", 76, GOLD, true)
+	timer.position = Vector2(250, 8)
+	timer.size = Vector2(220, 100)
 	timer.add_theme_color_override("font_outline_color", Color("#0d1226"))
-	timer.add_theme_constant_override("outline_size", 8)
-	hud.add_child(timer)
-	bonus_label = text_label("", 34, TIME_BLUE, true)
-	bonus_label.position = Vector2(400, 12)
-	bonus_label.size = Vector2(120, 50)
+	timer.add_theme_constant_override("outline_size", 12)
+	add_child(timer)
+	bonus_label = text_label("", 38, TIME_BLUE, true)
+	bonus_label.position = Vector2(440, 26)
+	bonus_label.size = Vector2(130, 56)
 	bonus_label.add_theme_color_override("font_outline_color", Color("#0d1226"))
 	bonus_label.add_theme_constant_override("outline_size", 8)
 	bonus_label.hide()
-	hud.add_child(bonus_label)
-	tally = text_label("", 27, MUTED)
-	tally.position = Vector2(25, 66)
-	hud.add_child(tally)
-	combo_label = text_label("", 34, MUTED, true)
-	combo_label.position = Vector2(330, 62)
-	combo_label.size.x = 190
-	combo_label.add_theme_color_override("font_outline_color", Color("#0d1226"))
-	combo_label.add_theme_constant_override("outline_size", 6)
-	hud.add_child(combo_label)
-	pause_button = menu_button("쉬기", false)
-	pause_button.position = Vector2(523, 17)
-	pause_button.size = Vector2(122, 75)
+	add_child(bonus_label)
+	pause_button = menu_button("Ⅱ", false)
+	pause_button.position = Vector2(602, 26)
+	pause_button.size = Vector2(94, 84)
+	pause_button.custom_minimum_size = Vector2(94, 84)
+	pause_button.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	pause_button.add_theme_font_size_override("font_size", 36)
+	pause_button.tooltip_text = "쉬기"
 	pause_button.pressed.connect(pause_or_continue)
-	hud.add_child(pause_button)
-	var clock_bar := ColorRect.new()
-	clock_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	clock_bar.position = Vector2(24, 114)
-	clock_bar.size = Vector2(CLOCK_WIDTH, 12)
-	clock_bar.color = Color("#364466")
-	hud.add_child(clock_bar)
-	clock_fill = ColorRect.new()
+	add_child(pause_button)
+	clock_track = Panel.new()
+	clock_track.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	clock_track.position = Vector2(24, 122)
+	clock_track.size = Vector2(672, 18)
+	clock_track.add_theme_stylebox_override("panel", chip(Color("#0b1026d0"), Color("#ffffff22")))
+	add_child(clock_track)
+	clock_fill = Panel.new()
 	clock_fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	clock_fill.size = clock_bar.size
-	clock_bar.add_child(clock_fill)
+	clock_fill.position = Vector2(2, 2)
+	clock_fill.size = Vector2(668, 14)
+	clock_fill.add_theme_stylebox_override("panel", chip(GOLD, Color.TRANSPARENT))
+	clock_track.add_child(clock_fill)
+	combo_label = text_label("", 38, MUTED)
+	combo_label.position = Vector2(30, 146)
+	combo_label.size = Vector2(240, 56)
+	combo_label.add_theme_color_override("font_outline_color", Color("#0d1226"))
+	combo_label.add_theme_constant_override("outline_size", 10)
+	combo_label.hide()
+	add_child(combo_label)
 	hint = text_label("", 27, CREAM, true)
 	hint.position = Vector2(30, 1120)
 	hint.size = Vector2(660, 90)
@@ -570,22 +628,53 @@ func build_ui() -> void:
 	panel.add_child(content)
 	popup_title = text_label("", 48, CREAM, true)
 	content.add_child(popup_title)
-	medal_label = text_label("", 30, CREAM, true)
+	medal_label = text_label("", 34, CREAM, true)
 	medal_label.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	medal_label.custom_minimum_size = Vector2(190, 0)
 	content.add_child(medal_label)
-	summary = text_label("", 66, GOLD, true)
+	summary = text_label("", 80, GOLD, true)
 	summary.add_theme_color_override("font_outline_color", Color("#2a1631"))
 	summary.add_theme_constant_override("outline_size", 10)
 	content.add_child(summary)
+	stats_row = HBoxContainer.new()
+	stats_row.add_theme_constant_override("separation", 8)
+	content.add_child(stats_row)
+	for i in range(4):
+		var cell := PanelContainer.new()
+		cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var cell_style := chip(Color("#0f1530"), Color("#ffffff1f"))
+		cell_style.set_corner_radius_all(16)
+		cell_style.content_margin_top = 8.0
+		cell_style.content_margin_bottom = 8.0
+		cell.add_theme_stylebox_override("panel", cell_style)
+		var stack := VBoxContainer.new()
+		stack.add_theme_constant_override("separation", 0)
+		cell.add_child(stack)
+		var value := text_label("", 34, CREAM, true)
+		stack.add_child(value)
+		stack.add_child(text_label("", 19, MUTED, true))
+		stat_values.append(value)
+		stats_row.add_child(cell)
 	detail = text_label("", 26, CREAM, true)
 	detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	detail.custom_minimum_size.x = 576
 	content.add_child(detail)
-	goal_label = text_label("", 27, Color("#ffe6b0"), true)
+	goal_box = VBoxContainer.new()
+	goal_box.add_theme_constant_override("separation", 6)
+	content.add_child(goal_box)
+	goal_label = text_label("", 28, Color("#ffe6b0"), true)
 	goal_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	goal_label.custom_minimum_size.x = 576
-	content.add_child(goal_label)
+	goal_box.add_child(goal_label)
+	goal_track = Panel.new()
+	goal_track.custom_minimum_size = Vector2(576, 18)
+	goal_track.add_theme_stylebox_override("panel", chip(Color("#0f1530"), Color("#ffffff22")))
+	goal_box.add_child(goal_track)
+	goal_fill = Panel.new()
+	goal_fill.position = Vector2(2, 2)
+	goal_fill.size = Vector2(0, 14)
+	goal_fill.add_theme_stylebox_override("panel", chip(GOLD, Color.TRANSPARENT))
+	goal_track.add_child(goal_fill)
 	hall_record = text_label("", 25, MUTED, true)
 	content.add_child(hall_record)
 	wallet_label = text_label("", 27, GOLD, true)
@@ -593,19 +682,21 @@ func build_ui() -> void:
 	wallet_label.custom_minimum_size.x = 576
 	wallet_label.add_theme_stylebox_override("normal", pill(Color("#26304f")))
 	content.add_child(wallet_label)
-	world_button = menu_button("세계지도에서 선물 보내기", false)
-	world_button.add_theme_stylebox_override("normal", style(Color("#1d5a6b"), TIME_BLUE, 15))
-	world_button.pressed.connect(wallet.open_world)
-	content.add_child(world_button)
+	primary = menu_button("", true)
+	primary.custom_minimum_size.y = 96
+	primary.add_theme_font_size_override("font_size", 38)
+	primary.pressed.connect(select_primary)
+	content.add_child(primary)
 	var actions := HBoxContainer.new()
 	actions.add_theme_constant_override("separation", 12)
 	content.add_child(actions)
 	var back := menu_button("게임 선택", false)
 	back.pressed.connect(leave_to_picker)
 	actions.add_child(back)
-	primary = menu_button("", true)
-	primary.pressed.connect(select_primary)
-	actions.add_child(primary)
+	world_button = menu_button("세계지도로 보내기", false)
+	world_button.add_theme_stylebox_override("normal", style(Color("#1d5a6b"), TIME_BLUE, 15))
+	world_button.pressed.connect(wallet.open_world)
+	actions.add_child(world_button)
 	vibration_controls = HBoxContainer.new()
 	vibration_controls.add_theme_constant_override("separation", 12)
 	content.add_child(vibration_controls)
@@ -629,17 +720,29 @@ func text_label(value: String, px: int, ink: Color, centered := false) -> Label:
 
 func menu_button(value: String, main: bool) -> Button:
 	var element := Button.new()
+	element.action_mode = BaseButton.ACTION_MODE_BUTTON_RELEASE
 	element.text = value
 	element.custom_minimum_size = Vector2(0, 74)
 	element.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	element.add_theme_font_size_override("font_size", 28)
-	element.add_theme_stylebox_override("normal", style(RED if main else Color("#2c3b5e"), Color("#8da8cc"), 15))
-	element.add_theme_stylebox_override("hover", style(Color("#b44760") if main else Color("#3d5175"), CREAM, 15))
-	element.add_theme_stylebox_override("pressed", style(Color("#81223a") if main else Color("#22304f"), GOLD, 15))
+	var face := Color("#c4435c") if main else Color("#34466e")
+	element.add_theme_stylebox_override("normal", lip(face, face))
+	element.add_theme_stylebox_override("hover", lip(face.lightened(0.08), face))
+	element.add_theme_stylebox_override("pressed", lip(face.darkened(0.1), GOLD, true))
 	element.add_theme_stylebox_override("focus", style(Color.TRANSPARENT, GOLD, 15))
 	for kind in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
 		element.add_theme_color_override(kind, CREAM)
 	return element
+
+func set_stats(cells: Array) -> void:
+	for i in range(stat_values.size()):
+		stat_values[i].text = cells[i][0]
+		(stat_values[i].get_parent().get_child(1) as Label).text = cells[i][1]
+
+func chip(fill: Color, edge: Color) -> StyleBoxFlat:
+	var result := style(fill, edge, 999)
+	result.set_corner_radius_all(42)
+	return result
 
 func pill(fill: Color) -> StyleBoxFlat:
 	var result := style(fill, fill.lightened(0.3), 20)
@@ -655,4 +758,12 @@ func style(fill: Color, edge: Color, radius: int) -> StyleBoxFlat:
 	result.border_color = edge
 	result.set_border_width_all(2)
 	result.set_corner_radius_all(radius)
+	return result
+
+# Chunky game button: a darker lip under the face that disappears when pressed.
+func lip(face: Color, edge: Color, pressed := false) -> StyleBoxFlat:
+	var result := style(face, edge, 18)
+	result.border_width_bottom = 2 if pressed else 8
+	result.border_color = edge if pressed else face.darkened(0.45)
+	result.content_margin_top = 8.0 if pressed else 2.0
 	return result

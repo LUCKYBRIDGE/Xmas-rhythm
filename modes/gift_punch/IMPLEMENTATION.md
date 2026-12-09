@@ -6,7 +6,7 @@
 
 | 경로 | 역할 |
 | --- | --- |
-| `modes/mode_select.tscn` | 선물 배달과 선물펀치를 여는 공통 메뉴 |
+| `modes/mode_select.tscn` | 선물배달과 선물펀치를 여는 공통 메뉴 |
 | `modes/gift_punch/game.tscn`, `game.gd` | 게임 화면, 입력, 일시정지와 결과 연결 |
 | `modes/gift_punch/round.gd` | 상자 등장과 상태, 타격 집계, 만료, 점수 |
 | `modes/gift_punch/board.gd` | 음표 표찰, 타격 V, 남은 시간과 상자 연출 |

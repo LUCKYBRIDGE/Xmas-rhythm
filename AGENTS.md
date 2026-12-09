@@ -6,7 +6,7 @@
 
 | 작업 | 먼저 볼 곳 |
 | --- | --- |
-| 선물 배달 | `main.tscn`, `scripts/game.gd`, `scripts/rhythm_chart.gd`, `scripts/rhythm_judge.gd`, `assets/audio/` |
+| 선물배달 | `main.tscn`, `scripts/game.gd`, `scripts/rhythm_chart.gd`, `scripts/rhythm_judge.gd`, `assets/audio/` |
 | 선물펀치 | [선물펀치 폴더](modes/gift_punch/)의 `DESIGN.md`, `IMPLEMENTATION.md`, `game.gd`, `round.gd` |
 | 모드 선택과 웹 시작 | 네이티브는 `modes/mode_select.tscn`, 웹은 `web/shell.html`, 패키징은 `export_presets.cfg`와 `tools/export_web.py` |
 | 공용 선물 지갑·손맛 | 지갑 규칙 `web/gift-wallet-core.mjs`, 저장 `web/gift-wallet.mjs`, Godot 연결 `modes/shared/gift_wallet.gd`, 진동·흔들림 `modes/shared/feel.gd`, 보조 글꼴 `modes/shared/fonts.gd`. 기준 문서는 [손맛과 화면 지침](planning/game-feel.md)과 `planning/world/contract.md` |
@@ -15,7 +15,7 @@
 ## 작업과 검증
 
 - [README의 로컬 개발 환경](README.md#로컬-개발-환경)에서 설치와 실행 방법을 확인한다. 게임과 에셋을 바꾸면 `make check`를 실행한다. 판정이나 입력 문제는 기존 `tests/`에 재현 조건을 추가한 뒤 고친다.
-- 선물 배달은 오디오 재생 시각을 기준으로 판정·음표·박자선을 맞춘다. 구간 연습과 일시정지 후 마디 재연주에서도 같은 기준을 쓴다. 선물펀치의 새 접촉, 마감 시각, 보상 1회 규칙은 `modes/gift_punch/IMPLEMENTATION.md`를 따른다.
+- 선물배달은 오디오 재생 시각을 기준으로 판정·음표·박자선을 맞춘다. 구간 연습과 일시정지 후 마디 재연주에서도 같은 기준을 쓴다. 선물펀치의 새 접촉, 마감 시각, 보상 1회 규칙은 `modes/gift_punch/IMPLEMENTATION.md`를 따른다.
 - `docs/`는 GitHub Pages 산출물이다. 웹 UI는 `web/shell.html`에서 수정하고 `make web-build`로 `build/web-preview/`에 만든다. 메뉴와 펀치 안내는 엔진을 불러오기 전에 표시되며, 게임을 열면 공유 WASM과 선택한 모드의 PCK만 로드한다. Pages 산출물 갱신은 배포 준비에 포함된 경우에 수행한다.
 - 게임 문자열에 새 한글을 넣으면 `make check`의 글꼴 검사가 빠진 글자를 알려 준다. 그때 `tools/font_fallback.py`로 보조 글꼴을 다시 만든다.
 - 웹과 입력·화면 작업은 [플레이 검수 스킬](skills/santa-rhythm-playtest/SKILL.md)을 쓴다. 세계지도·공용 지갑·정산 변경은 [세계 배달 스킬](skills/santa-rhythm-world-delivery/SKILL.md)을 쓴다.

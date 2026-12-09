@@ -268,7 +268,10 @@ func test_game() -> void:
 	check(not game.panel.visible and game.board.displayed_gifts < total, "Wait for the last gift before results")
 	game.started_ms -= 650
 	game._process(0.0)
-	check(game.panel.visible and game.summary.text == "선물 %d개" % total, "Final popup must include all opened gifts")
+	check(game.panel.visible, "Results open once the last gift lands")
+	await create_timer(1.3).timeout
+	check(game.summary.text == "선물 %d개" % total, "The total rolls up to every opened gift: " + game.summary.text)
+	check(game.stats_row.visible and game.stat_values[0].text == str(game.data.opened_boxes), "Results show opened boxes as a stat chip")
 	check(not game.vibration_controls.visible, "The result keeps the pause-only settings hidden")
 	check(Records.new(save_path).best_gifts == total, "The 30-second best score must reload locally")
 	await process_frame

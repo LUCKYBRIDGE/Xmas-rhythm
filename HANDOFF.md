@@ -4,7 +4,7 @@
 
 ## 30초 요약
 
-- **무엇인가.** Godot 4.7.2로 만든 웹 리듬 게임 **리듬 산타**. 공개 게임은 **선물 배달**(리듬)과 **선물펀치**(30초 두드리기, 쉼표 상자로 최대 90초)이고, 둘이 모은 선물을 **세계지도**에서 237개 국가·지역 어린이에게 보낸다.
+- **무엇인가.** Godot 4.7.2로 만든 웹 리듬 게임 **리듬 산타**. 공개 게임은 **선물배달**(리듬)과 **선물펀치**(30초 두드리기, 쉼표 상자로 최대 90초)이고, 둘이 모은 선물을 **세계지도**에서 237개 국가·지역 어린이에게 보낸다.
 - **어디서 도나.** 저장소 [LUCKYBRIDGE/santa-rhythm](https://github.com/LUCKYBRIDGE/santa-rhythm)의 `main` 브랜치. `main`의 `docs/` 폴더를 GitHub Pages가 보여 주고, 공개 주소는 **[santa.knolquiz.com](https://santa.knolquiz.com/)**(Cloudflare DNS의 `santa` CNAME → `luckybridge.github.io`, DNS 전용·회색 구름, GitHub Pages 인증서·HTTPS 강제, 인증서 만료 2027-03-09 자동 갱신). 예전 주소 `luckybridge.github.io/santa-rhythm`은 새 주소로 넘어간다.
 - **선물 흐름.** 최초 500만 개 → 펀치 1개 = 보유 선물 1만 개 적립 → 정식 배달 곡 성공 음표 1개 = 보유에서 `보낼 선물`로 1만 개 → 세계지도에서 1개 단위로 보냄. 저장은 브라우저 IndexedDB(`santa-gift-wallet`) 하나를 메인·두 게임·지도가 함께 쓴다.
 - **마지막 상태.** 2026-12-09 저녁. `make check`(두 게임 스모크, 글꼴 범위, 지갑 13개)와 `make world-check`(27개) 통과. 메인 메뉴 **선물 기록 백업 · 불러오기**를 실제 IndexedDB(375×812 모사)에서 저장 → 비교 → 교체, 잘못된 파일 거절까지 확인. 펀치 밸런스는 `make punch-balance`로 측정(아래 다음에 할 일 2).
@@ -26,7 +26,7 @@ make web-build && make web-serve   # 현재 소스의 공개 게임을 http://12
 
 | 경로 | 내용 | 주의 |
 | --- | --- | --- |
-| `main.tscn`, `scripts/` | 선물 배달 게임 | 판정 기준은 오디오 재생 시각 |
+| `main.tscn`, `scripts/` | 선물배달 게임 | 판정 기준은 오디오 재생 시각 |
 | `modes/gift_punch/` | 선물펀치. `DESIGN.md`, `IMPLEMENTATION.md`부터 읽기 | |
 | `modes/shared/` | 두 게임 공용: `feel.gd`(진동 패턴·화면 흔들림), `gift_wallet.gd`(지갑 연결), `fonts.gd`(보조 글꼴 설치) | 값은 [손맛과 화면 지침](planning/game-feel.md)과 함께 고친다 |
 | `web/gift-wallet-core.mjs`, `web/gift-wallet.mjs` | 지갑 규칙(순수 함수)과 IndexedDB 저장·탭 간 알림, 백업(`buildBackup`·`checkBackup`·`exportBackup`·`restore`). Godot는 `window.xmasWallet.request`로 부른다 | 계약 v1. 규칙을 바꾸면 `tests/gift-wallet.test.mjs` |
@@ -81,14 +81,17 @@ make web-build && make web-serve   # 현재 소스의 공개 게임을 http://12
 | `b89f888` | 인수인계 문서 |
 | `eef2fbe` · `10a3d11` · `5d17cef` · `f858dec` | 공용 선물 지갑(IndexedDB·두 탭 안전·멱등 정산)과 두 게임·메인·세계지도 연결, 선물펀치 쉼표 상자(1·2·3·4박 = +2·4·8·16초, 최대 90초)와 상자 그림 고도화, 3·2·1 카운트다운, 메달·다음 목표, 공용 진동 패턴·트라우마 흔들림·멈춤, 보조 한글 글꼴, 세계지도 공개(`world/map/`), `santa.knolquiz.com` 연결 |
 | `b5b3246` | 메인 메뉴 선물 기록 백업·불러오기(검증·비교·새 세대 교체), 펀치 밸런스 측정 도구와 결과 |
+| `a5697c1` | 선물펀치 쉼표 무작위 등장, 12초부터 상자가 늘고 짧아지는 압박 단계(놓치는 상자), 판마다 섞기 |
+| (이번 커밋) | 게임 로비형 첫 화면(자원 표시줄·떠다니는 썰매·지금 할 차례 타일·눈), 펀치 안내 카드, 펀치 표시줄·결과(굴러가는 수·칩·목표 막대), 쉼표 상자 점선 V, 배달 곡 스테이지 카드·별 결과·두툼한 버튼, 이름 `선물배달`로 통일 |
 
 ## 다음에 할 일 (우선순위 순)
 
 1. **휴대폰 실기기 검수.** 안드로이드 크롬에서 진동 패턴의 세기·길이, 펀치 상자 타격감, 쉼표 연장 연출, 배달 판정 진동을 직접 느껴 보고 [손맛 지침](planning/game-feel.md)의 값을 조정. 지도 220상자 폭격 프레임과 아래 시트 패널도 함께.
 2. **펀치 메달 기준 결정.** 압박 단계·무작위 쉼표 적용 후 가상 측정: 처음 하는 사람 평균 55묶음(놓침 43%), 보통 115(19%), 익숙한 사람 194(9%). 메달(동 20 · 은 45 · 금 75)은 보통 이상이면 늘 금메달이라, 실기기 몇 판과 함께 올릴지 사용자에게 확인. 표는 `modes/gift_punch/IMPLEMENTATION.md#밸런스-측정`.
-3. **연령대 해금 화면.** 지갑은 어린이 237곳 완료 시 `unlocked`에 성인 연령대를 넣지만, 지도에는 아직 연령대 고르기 화면이 없다. [world-delivery.md](planning/world-delivery.md#이어서-구현할-순서와-완료-기준) 진행표 순서.
-4. **선택 로그인.** 지갑 스키마 v1과 백업 형식 기준(`contract.md`). 백업·복원은 끝남.
-5. **시안 이미지 갱신.** `planning/world/dispatch-preview.png`.
+3. **선물배달과 세계지도의 역할 정리(사용자 제안 검토 중).** 사용자는 “세계지도에서 구역을 고르고 그곳으로 배달 가는 게임”을 제안했다. 지도 쪽은 Codex가 연출 작업 중이라 결정 뒤 함께 손본다.
+4. **연령대 해금 화면.** 지갑은 어린이 237곳 완료 시 `unlocked`에 성인 연령대를 넣지만, 지도에는 아직 연령대 고르기 화면이 없다. [world-delivery.md](planning/world-delivery.md#이어서-구현할-순서와-완료-기준) 진행표 순서.
+5. **선택 로그인.** 지갑 스키마 v1과 백업 형식 기준(`contract.md`). 백업·복원은 끝남.
+6. **시안 이미지 갱신.** `planning/world/dispatch-preview.png`.
 
 ## 알려진 문제와 남은 확인
 

@@ -529,13 +529,22 @@ func build_home() -> void:
 	instructions.add_child(guide_close)
 	guide.hide()
 
+const SONG_STARS := {"practice": 1, "carol": 2, "jingle": 3}
+
+# A song is a stage card: name, difficulty stars and the best result so far, with time or cost on the right.
 func add_home_song(home: VBoxContainer, which: String, caption: String, duration: String) -> void:
-	var card := button(caption, false)
-	card.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	card.custom_minimum_size.y = 108.0
-	card.add_theme_font_size_override("font_size", 35)
+	var card := button("", false)
+	card.custom_minimum_size.y = 118.0
 	card.pressed.connect(open_home_song.bind(which))
 	home.add_child(card)
+	var name_label := label(caption, 36, CREAM)
+	name_label.position = Vector2(24, 12)
+	name_label.add_theme_color_override("font_outline_color", Color("#0d1226"))
+	name_label.add_theme_constant_override("outline_size", 6)
+	card.add_child(name_label)
+	var sub := label("", 22, GOLD)
+	sub.position = Vector2(26, 64)
+	card.add_child(sub)
 	var badge := PanelContainer.new()
 	badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	card.add_child(badge)
@@ -550,7 +559,7 @@ func add_home_song(home: VBoxContainer, which: String, caption: String, duration
 	badge.add_child(detail)
 	var song: Chart = Chart.load_song("res://assets/audio/%s.json" % which)
 	home_songs[which] = {"card": card, "badge": badge, "detail": detail, "duration": duration,
-		"bars": song.measure_count()}
+		"bars": song.measure_count(), "sub": sub}
 
 func open_home_song(which: String) -> void:
 	if home_practice:
@@ -562,7 +571,7 @@ func set_home_practice(practice: bool) -> Button:
 	home_practice = practice
 	home_tabs[0].set_pressed_no_signal(not practice)
 	home_tabs[1].set_pressed_no_signal(practice)
-	home_hint.text = "연습할 곡을 고른 뒤 마디를 선택하세요." if practice else "캐럴을 연주하면 산타가 선물을 배달해요."
+	home_hint.text = "연습할 곡 → 마디를 골라요" if practice else "곡을 골라 연주하면 썰매에 선물이 실려요"
 	var featured := "practice"
 	for song in home_songs:
 		if not records.best_for(song).is_empty():
@@ -577,6 +586,10 @@ func set_home_practice(practice: bool) -> Button:
 		badge.add_theme_stylebox_override("panel", panel_style(
 			Color("#772239") if primary else Color("#202a45"), RIBBON if primary else Color("#697b9e"), 16))
 		detail.text = "%d마디" % home_songs[song]["bars"] if practice else home_songs[song]["duration"]
+		var stars := "★".repeat(SONG_STARS.get(song, 1)) + "☆".repeat(3 - SONG_STARS.get(song, 1))
+		var best := records.best_for(song)
+		var sub: Label = home_songs[song]["sub"]
+		sub.text = stars + ("   최고 %.1f%%" % best["accuracy"] if not best.is_empty() else "   첫 도전!")
 		var missing := missing_gifts(song)
 		if not practice and missing > 0:
 			detail.text = "%s 부족" % GiftWallet.short(missing)
@@ -783,6 +796,7 @@ func pause_game() -> void:
 	count_label.hide()
 	score.hide()
 	intermission_title.text = "잠시 쉬어요"
+	intermission_title.add_theme_color_override("font_color", CREAM)
 	intermission_body.text = "한 마디를 세고 멈춘 구간부터 이어가요."
 	intermission_record.hide()
 	intermission_grades.hide()
@@ -878,9 +892,16 @@ func complete_round() -> void:
 	track.result_rank = summary["rank"]
 	track.result_started = ambient
 	var is_excerpt := not active_section.is_empty()
-	intermission_title.text = "선물 배달 완료!" if track.result_rank >= 3 else "오늘의 배달 기록"
+	# The headline is the grade itself, with up to three stars, in the grade's color.
+	var star_count := clampi(track.result_rank - 1, 0, 3)
+	intermission_title.text = "★".repeat(star_count) + "☆".repeat(3 - star_count) + "\n" + summary["label"] + "!"
+	intermission_title.add_theme_color_override("font_color", summary.get("accent", CREAM))
+	intermission_title.pivot_offset = Vector2(286, 60)
+	if not reduced_effects:
+		intermission_title.scale = Vector2.ONE * 1.4
+		create_tween().tween_property(intermission_title, "scale", Vector2.ONE, 0.45).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	if is_excerpt:
-		intermission_title.text = Review.section_name(active_section) + " 연습"
+		intermission_title.text = intermission_title.text.get_slice("\n", 0) + "\n" + Review.section_name(active_section) + " 연습"
 		var map_report := records.record_measures(round_id, measure_scores)
 		var reward := map_reward_line(map_report)
 		intermission_record.text = reward
@@ -899,7 +920,7 @@ func complete_round() -> void:
 	result_map_button.show()
 	vibration_test_button.hide()
 	effects_button.hide()
-	intermission_body.text = "%s · %s" % [summary["label"], chart.title]
+	intermission_body.text = chart.title + (" · 선물배달 완료" if track.result_rank >= 3 else "")
 	var values := ["%.1f%%" % accuracy, "%d/%d집" % [delivered, chart.notes.size()],
 		str(song_progress.best_combo), str(song_progress.score)]
 	for i in range(metric_values.size()):
@@ -991,7 +1012,7 @@ func grade_summary() -> String:
 	var items: PackedStringArray = []
 	for grade in Grades.DISPLAY_ORDER:
 		items.append("%s %d" % [Grades.FEEDBACK[grade]["label"], counts.get(grade, 0)])
-	return "   ".join(items.slice(0, 3)) + "\n" + "   ".join(items.slice(3))
+	return "  ".join(items.slice(0, 3)) + "\n" + "  ".join(items.slice(3))
 
 func update_tally() -> void:
 	delivery_tally.text = "배달 %d/%d" % [delivered, chart.notes.size()]
@@ -1379,9 +1400,12 @@ func choice_button(caption: String, action: Callable) -> Button:
 func style_button(element: Button, primary: bool, padding := -1.0) -> void:
 	for state_color in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
 		element.add_theme_color_override(state_color, CREAM)
-	var normal := panel_style(CRANBERRY if primary else Color("#2c3855"), RIBBON if primary else Color("#7183a8"), 16)
-	var hover := panel_style(Color("#b73a53") if primary else Color("#3d4f72"), CREAM, 16)
-	var pressed := panel_style(Color("#81223a") if primary else Color("#364866"), GOLD, 16)
+	# Chunky game buttons: a darker lip under the face that sinks away when pressed.
+	var face := Color("#c4435c") if primary else Color("#34466e")
+	var normal := lip_style(face, false)
+	var hover := lip_style(face.lightened(0.08), false)
+	var pressed := lip_style(face.darkened(0.1), true)
+	pressed.border_color = GOLD
 	for style in [normal, hover, pressed]:
 		style.content_margin_left = padding
 		style.content_margin_right = padding
@@ -1389,6 +1413,12 @@ func style_button(element: Button, primary: bool, padding := -1.0) -> void:
 	element.add_theme_stylebox_override("hover", hover)
 	element.add_theme_stylebox_override("pressed", pressed)
 	element.add_theme_stylebox_override("focus",panel_style(Color.TRANSPARENT,GOLD,16))
+
+func lip_style(face: Color, pressed: bool) -> StyleBoxFlat:
+	var style := panel_style(face, face.darkened(0.45), 18)
+	style.border_width_bottom = 2 if pressed else 8
+	style.content_margin_top = 8.0 if pressed else 2.0
+	return style
 
 func panel(y: float, height: float) -> PanelContainer:
 	var element := PanelContainer.new()

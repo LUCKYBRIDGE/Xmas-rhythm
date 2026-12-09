@@ -37,7 +37,7 @@ func _ready() -> void:
 	choices.add_theme_constant_override("separation", 16)
 	body.add_child(choices)
 	choices.add_child(caption("어떤 게임을 할까요?", 30, GOLD))
-	var delivery := mode_button("선물 배달", true)
+	var delivery := mode_button("선물배달", true)
 	delivery.pressed.connect(open_delivery)
 	choices.add_child(delivery)
 	choices.add_child(caption("박자만큼 누르고 떼어 선물을 배달해요.", 26, MUTED))

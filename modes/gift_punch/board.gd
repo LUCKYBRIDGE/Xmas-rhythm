@@ -501,8 +501,12 @@ func draw_box(box: Round.Gift, frozen := false, opacity := 1.0) -> void:
 		var x := offset + 26.0 * i
 		var filled := i < box.hits
 		var tick_color := (TIME_BLUE if box.rest else GOLD) if filled else Color("#9ba7c0")
-		draw_polyline(PackedVector2Array([Vector2(x - 8, 52), Vector2(x, 62), Vector2(x + 8, 51)]),
-			tick_color, 5.0 if filled else 3.5, true)
+		var tick := PackedVector2Array([Vector2(x - 8, 52), Vector2(x, 62), Vector2(x + 8, 51)])
+		if box.rest:
+			# Rests count their beats with dotted Vs, notes with solid ones, like a rest versus a sounding note.
+			draw_dotted_v(tick, tick_color, 3.0 if filled else 2.2)
+		else:
+			draw_polyline(tick, tick_color, 5.0 if filled else 3.5, true)
 	if box.rest and not frozen:
 		var badge := "+%d초" % (box.bonus_ms() / 1000)
 		var badge_rect := Rect2(36, -122 - lift, 82, 40)
@@ -522,6 +526,13 @@ func draw_box(box: Round.Gift, frozen := false, opacity := 1.0) -> void:
 	if opacity < 1.0:
 		draw_rect(Rect2(-100, -124, 200, 214), Color(0.20, 0.30, 0.42, (1.0 - opacity) * 0.94))
 	draw_set_transform(Vector2.ZERO)
+
+func draw_dotted_v(points: PackedVector2Array, ink: Color, radius: float) -> void:
+	for arm in range(2):
+		for step in range(3):
+			if arm == 1 and step == 0:
+				continue
+			draw_circle(points[arm].lerp(points[arm + 1], step / 2.0), radius, ink, true, -1.0, true)
 
 func draw_bow(at: Vector2, ribbon: Color, hits: int) -> void:
 	var wiggle := 0.0 if reduced_effects else sin(now * 0.006 + hits) * 0.08

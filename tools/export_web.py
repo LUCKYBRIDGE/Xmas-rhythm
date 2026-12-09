@@ -110,6 +110,9 @@ def main():
             encoding="utf-8",
         )
         shutil.copyfile(ROOT / "assets/art/winter-sky.webp", stage / "menu-sky.webp")
+        shutil.copyfile(ROOT / "assets/art/sleigh.webp", stage / "menu-sleigh.webp")
+        shutil.copyfile(ROOT / "assets/fonts/village-ui.otf", stage / "village-ui.otf")
+        shutil.copyfile(ROOT / "assets/fonts/village-ui-extra.ttf", stage / "village-ui-extra.ttf")
         shutil.copyfile(ROOT / "assets/fonts/music.ttf", stage / "music.ttf")
         shutil.copyfile(ROOT / "assets/fonts/OFL.txt", stage / "OFL.txt")
         for name in ("info.html", "site-footer.js", "site-footer.css"):

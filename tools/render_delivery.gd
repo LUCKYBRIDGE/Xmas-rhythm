@@ -1,5 +1,5 @@
 # 사용법: SHOT_DIR=/tmp/shots Godot --path . --resolution 720x1280 --script res://tools/render_delivery.gd
-# 선물 배달 홈·브리핑·선물 부족·결과 화면을 PNG로 저장해 화면을 눈으로 확인합니다.
+# 선물배달 홈·브리핑·선물 부족·결과 화면을 PNG로 저장해 화면을 눈으로 확인합니다.
 extends SceneTree
 var out := OS.get_environment("SHOT_DIR")
 
