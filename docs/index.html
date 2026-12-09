@@ -72,21 +72,35 @@
     .hud .bump { animation: bump .45s ease-out; }
     @keyframes bump { 40% { transform: scale(1.12); } }
     .logo { position: relative; margin: 2px 0 0; }
-    .logo img { display: block; width: min(64vw, 260px); margin: 0 auto -18px; filter: drop-shadow(0 10px 18px #00000088); animation: hover 3.2s ease-in-out infinite; }
+    .logo img { display: block; width: min(56vw, 236px); margin: 0 auto -18px; filter: drop-shadow(0 10px 18px #00000088); animation: hover 3.2s ease-in-out infinite; }
     @keyframes hover { 50% { transform: translateY(-7px) rotate(-1.5deg); } }
     .logo h1 {
       position: relative; margin: 0; font-size: clamp(44px, 13vw, 64px); line-height: 1; letter-spacing: -1px; color: #fff3d6;
       text-shadow: 0 3px 0 #a12d45, 0 6px 0 #5b1428, 0 10px 22px #000000aa;
     }
     .logo p { margin: 8px 0 0; font-size: 15px; color: #ffd299; }
-    .quest {
-      display: flex; align-items: center; justify-content: center; gap: 8px; margin: 0; padding: 9px 12px;
-      border-radius: 14px; background: #ffd29922; color: #ffe7bd; font-size: 15px; line-height: 1.3; word-break: keep-all;
+    /* Mission card: the next move in big type, and how far the current trip and the world are. */
+    .mission {
+      display: grid; gap: 7px; padding: 10px 14px 12px; border: 2px solid #ffd29955; border-radius: 18px;
+      background: linear-gradient(180deg, #2a2450ee, #1a1b3aee); box-shadow: 0 4px 0 #0b0f24, 0 10px 18px #00000055; text-align: left;
     }
+    .quest {
+      display: flex; align-items: center; gap: 8px; margin: 0; padding: 0;
+      color: #ffe7bd; font-size: 17px; font-weight: 700; line-height: 1.3; word-break: keep-all;
+    }
+    .progress { display: grid; gap: 4px; margin: 0; }
+    .progress[hidden] { display: none; }
+    .progress .row { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; color: #c9d4ee; }
+    .progress .row b { color: #fff1d2; font-weight: 700; }
+    .progress .bar { height: 8px; border-radius: 999px; background: #00000055; overflow: hidden; box-shadow: inset 0 1px 2px #000; }
+    .progress .bar i { display: block; height: 100%; width: 0; border-radius: inherit; background: linear-gradient(90deg, #ffd299, #ff9fb0); transition: width .8s ease-out; }
+    .progress .bar.world i { background: linear-gradient(90deg, #6fd6e8, #b8f0a6); }
     .quest::before { content: ""; flex: none; width: 0; height: 0; border-block: 7px solid transparent; border-left: 11px solid #ffd299; animation: nudge 1s ease-in-out infinite; }
     @keyframes nudge { 50% { transform: translateX(4px); } }
-    .quest[data-target] { cursor: pointer; }
-    .quest.error { background: #5a1f2c; color: #ffd8cf; }
+    .mission:has(.quest[data-target]) { cursor: pointer; }
+    .mission:has(.quest[data-target]):active { transform: translateY(3px); box-shadow: 0 1px 0 #0b0f24; }
+    .mission.error { border-color: #ffb59e88; background: #5a1f2c; }
+    .quest.error { color: #ffd8cf; }
     .quest.error::before { display: none; }
     .tiles { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
     .tile {
@@ -324,7 +338,11 @@
       <h1>리듬 산타</h1>
       <p>모으고 · 연주하고 · 온 세상에 보내요</p>
     </div>
-    <p class="quest" id="wallet-note" aria-live="polite">처음 오면 선물 500만 개를 드려요.</p>
+    <section class="mission" id="mission" aria-label="다음 할 일">
+      <p class="quest" id="wallet-note" aria-live="polite">처음 오면 선물 500만 개를 드려요.</p>
+      <div class="progress" id="trip-progress" hidden><span class="row"><span id="trip-name"></span><b id="trip-pct"></b></span><span class="bar"><i id="trip-bar"></i></span></div>
+      <div class="progress" id="world-progress" hidden><span class="row"><span>세계 어린이 선물</span><b id="world-pct"></b></span><span class="bar world"><i id="world-bar"></i></span></div>
+    </section>
     <ol class="tiles" aria-label="게임 고르기">
       <li><a class="tile punch" href="?guide=punch" id="tile-punch"><span class="step">1</span><span class="art"><svg viewBox="0 0 48 48" aria-hidden="true"><rect x="7" y="20" width="34" height="23" rx="3" fill="#ffd8de"/><rect x="4" y="14" width="40" height="9" rx="3" fill="#fff1f3"/><rect x="21" y="14" width="6" height="29" fill="#ffd299"/><path d="M24 14c-4-9-13-7-12-2 1 3 7 2 12 2zm0 0c4-9 13-7 12-2-1 3-7 2-12 2z" fill="#ffd299"/><path d="M36 4l2 5 5 1-5 2-2 5-2-5-5-2 5-1z" fill="#fff"/></svg></span><span><b>선물펀치</b><small>상자를 두드려 선물 모으기</small></span><span class="go">시작</span></a></li>
       <li><a class="tile delivery" href="?go=delivery" id="tile-delivery"><span class="step">2</span><span class="art"><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M18 34V10l22-5v24" fill="none" stroke="#fff1d2" stroke-width="4" stroke-linejoin="round"/><ellipse cx="13" cy="35" rx="7" ry="5.5" fill="#ffd299"/><ellipse cx="35" cy="30" rx="7" ry="5.5" fill="#ffd299"/></svg></span><span><b>선물배달</b><small>나라를 골라 연주로 배달 가기</small></span><span class="go">시작</span></a></li>
@@ -550,7 +568,9 @@
         const [hot, text] = nextMove(summary, Math.min(...Object.values(SONG_LIMITS)) * 10_000);
         note.textContent = text;
         note.classList.remove('error');
+        document.getElementById('mission').classList.remove('error');
         note.dataset.target = hot;
+        showProgress().catch(error => console.error(error));
         for (const tile of document.querySelectorAll('.tile')) {
           tile.classList.toggle('hot', tile.id === hot);
           tile.querySelector('.flag')?.remove();
@@ -561,12 +581,31 @@
         for (const id of ['wallet-owned', 'wallet-ready', 'wallet-sent']) document.getElementById(id).textContent = '–';
         note.textContent = '이 브라우저에서는 선물 기록을 저장할 수 없어요. 게임은 할 수 있어요.';
         note.classList.add('error');
+        document.getElementById('mission').classList.add('error');
         delete note.dataset.target;
       }
     }
+    // How far the last destination is, and how much of the world's children have their gifts.
+    async function showProgress() {
+      const places = await loadPlaces();
+      const total = places.reduce((sum, place) => sum + place.target, 0);
+      const sent = places.reduce((sum, place) => sum + Math.min(place.sent, place.target), 0);
+      if (!sent) return;
+      const done = places.filter(place => place.sent >= place.target).length;
+      document.getElementById('world-pct').textContent = done + '/' + places.length + '곳 완료 · ' + (Math.floor(sent * 10000 / total) / 100) + '%';
+      document.getElementById('world-bar').style.width = Math.max(1.5, sent * 100 / total) + '%';
+      document.getElementById('world-progress').hidden = false;
+      const trip = places.find(place => place.id === localStorage.getItem('santa-destination'));
+      if (!trip) return;
+      document.getElementById('trip-name').textContent = '목적지 ' + trip.name;
+      document.getElementById('trip-pct').textContent = trip.sent >= trip.target ? '완료!' : pct(trip) + ' 채움';
+      document.getElementById('trip-bar').style.width = Math.max(1.5, Math.min(100, trip.sent * 100 / trip.target)) + '%';
+      document.getElementById('trip-progress').hidden = false;
+    }
+
     // The hint looks like a call to action, so a tap on it opens the tile it points to (the tile stays the keyboard path).
-    document.getElementById('wallet-note').addEventListener('click', event => {
-      const tile = document.getElementById(event.currentTarget.dataset.target || '');
+    document.getElementById('mission').addEventListener('click', () => {
+      const tile = document.getElementById(document.getElementById('wallet-note').dataset.target || '');
       if (tile) location.assign(tile.getAttribute('href'));
     });
 
@@ -841,7 +880,7 @@
           await new Engine({
             executable: 'index',
             mainPack: selected + '.pck',
-            fileSizes: {"index.wasm":39514754,"delivery.pck":5432472,"punch.pck":941476},
+            fileSizes: {"index.wasm":39514754,"delivery.pck":5433592,"punch.pck":941476},
             onProgress(current, total) {
               if (total <= 0) return;
               progress.max = total;
