@@ -451,3 +451,11 @@ body[data-view="map"] .route-panel, body[data-view="map"] .site-footer { visibil
 .rank-jump .compact-button { flex: none; min-height: 40px; min-width: 40px; }
 .rank-note { color: var(--gold); min-height: 1.5em; }
 .rank-note[data-error="true"] { color: #ffc0c5; }
+
+/* Shared wallet: link back to the games, demo banner and save errors. */
+a.brand { text-decoration: none; }
+a.brand small { margin-left: 4px; padding: 3px 9px; border: 1px solid #ffd29966; border-radius: 999px; font-size: 12px; font-weight: 700; color: #ffe8c2; }
+a.brand:focus-visible { outline: 3px solid var(--gold); outline-offset: 3px; border-radius: 10px; }
+.ledger-banner, .save-status { margin: 0 0 12px; padding: 10px 14px; border-radius: 14px; font-weight: 700; }
+.ledger-banner { border: 1px dashed #9fb3da; background: #1a2346; color: #d8e3fa; }
+.save-status { border: 1px solid #ff9e9e; background: #3a1d2a; color: #ffd6d6; }

@@ -9,20 +9,33 @@ const CENTERS := [Vector2(144, 535), Vector2(360, 535), Vector2(576, 535),
 	Vector2(144, 885), Vector2(360, 885), Vector2(576, 885)]
 const HIT_SIZE := Vector2(196, 204)
 const BAG := Vector2(360, 346)
+const TIMER_POINT := Vector2(362, 78)
 const GOLD := Color("#ffe29e")
 const CREAM := Color("#fff1d2")
-const COLORS := [Color("#a93855"), Color("#18766e"), Color("#365d9f"), Color("#9a621c"), Color("#53667d")]
-const RIBBONS := [Color("#ffb194"), Color("#a3f2cf"), Color("#afcbff"), Color("#ffe19b"), Color("#a8c6d8")]
+const DANGER := Color("#ff6f6f")
+const TIME_BLUE := Color("#9fe8ff")
+# Wrap colors by required hits, then the frozen tint.
+const COLORS := [Color("#c23a58"), Color("#1c8a7d"), Color("#3c66b0"), Color("#c98a1e"), Color("#53667d")]
+const RIBBONS := [Color("#ffd0b8"), Color("#b8ffe2"), Color("#cfe0ff"), Color("#fff0b0"), Color("#a8c6d8")]
+const REST_WRAP := Color("#283466")
+const REST_RIBBON := Color("#e3ecff")
 const IMPACT_MS := 220
-const BURST_MS := 320
+const BURST_MS := 360
+const HITSTOP_MS := 55
+const SPAWN_MS := 300
+const MAX_PARTICLES := 260
 
 var round_data: Round
 var reduced_effects := false
 var now := 0
+var last_now := 0
 var displayed_gifts := 0
 var flights: Array[Dictionary] = []
 var frost: Array[Dictionary] = []
 var impacts: Array[Dictionary] = []
+var particles: Array[Dictionary] = []
+var floaters: Array[Dictionary] = []
+var seen := {}
 var arrival_at := -1000
 var arrival_count := 0
 var miss_at := -1000
@@ -30,30 +43,48 @@ var miss_point := Vector2.ZERO
 var combo_break_at := -1000
 var streak_at := -1000
 var streak_count := 0
-var box_styles: Array[StyleBoxFlat] = []
-var lid_styles: Array[StyleBoxFlat] = []
+var extend_at := -100000
+var final_pulse_at := -100000
+var countdown_text := ""
+var countdown_at := -1000
 var paper: StyleBoxFlat
+var rest_paper: StyleBoxFlat
 var counter: StyleBoxFlat
+var rest_badge: StyleBoxFlat
+var rng := RandomNumberGenerator.new()
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	for index in range(COLORS.size()):
-		box_styles.append(surface(COLORS[index].darkened(0.15), RIBBONS[index], 19))
-		lid_styles.append(surface(COLORS[index].lightened(0.10), RIBBONS[index], 12))
-	paper = surface(Color("#f6ecd5"), Color("#fff9e7"), 12)
+	paper = surface(Color("#fbf3df"), Color("#fffaf0"), 14)
+	paper.shadow_color = Color(0, 0, 0, 0.25)
+	paper.shadow_size = 4
+	paper.shadow_offset = Vector2(0, 3)
+	rest_paper = surface(Color("#e8f1ff"), Color("#ffffff"), 14)
+	rest_paper.shadow_color = Color(0, 0, 0, 0.3)
+	rest_paper.shadow_size = 4
+	rest_paper.shadow_offset = Vector2(0, 3)
 	counter = surface(Color("#20233f"), Color("#d5d4e26e"), 10)
+	rest_badge = surface(Color("#1a6f8f"), TIME_BLUE, 20)
+	rng.seed = 77
 
 func reset(data: Round) -> void:
 	round_data = data
 	flights.clear()
 	frost.clear()
 	impacts.clear()
+	particles.clear()
+	floaters.clear()
+	seen.clear()
 	displayed_gifts = 0
 	arrival_count = 0
 	arrival_at = -1000
 	miss_at = -1000
 	combo_break_at = -1000
 	streak_at = -1000
+	extend_at = -100000
+	final_pulse_at = -100000
+	now = 0
+	last_now = 0
 	advance(0)
 
 func target_at(where: Vector2) -> Round.Gift:
@@ -63,22 +94,41 @@ func target_at(where: Vector2) -> Round.Gift:
 	return null
 
 func seal_open(gift: Round.Gift) -> void:
+	if gift.rest:
+		return
 	flights.append({"gift": gift, "start": gift.last_hit_ms, "duration": 420 + 38 * (gift.required_hits - 1)})
 
 func strike(point: Vector2, gift: Round.Gift, combo: int) -> void:
 	var opened := gift.hits == gift.required_hits
 	if impacts.size() >= 16:
 		impacts.pop_front()
+	var tint: Color = TIME_BLUE if gift.rest else RIBBONS[gift.required_hits - 1]
 	impacts.append({"point": point, "start": gift.last_hit_ms, "duration": BURST_MS if opened else IMPACT_MS,
-		"opened": opened, "ribbon": RIBBONS[gift.required_hits - 1],
-		"rotation": gift.hits * 0.73 + gift.slot * 0.39})
-	if combo % 10 == 0:
+		"opened": opened, "ribbon": tint, "rest": gift.rest, "rotation": gift.hits * 0.73 + gift.slot * 0.39})
+	var center: Vector2 = CENTERS[gift.slot]
+	if opened:
+		if gift.rest:
+			burst_stars(center, 18 + gift.required_hits * 6)
+			floaters.append({"text": "+%d초" % (gift.bonus_ms() / 1000), "from": center + Vector2(0, -60),
+				"to": TIMER_POINT, "start": now, "duration": 720, "color": TIME_BLUE, "size": 54})
+		else:
+			burst_confetti(center + Vector2(0, -40), 14 + gift.required_hits * 8, gift.required_hits)
+			floaters.append({"text": "+%d" % gift.required_hits, "from": center + Vector2(0, -70),
+				"to": center + Vector2(0, -150), "start": now, "duration": 620, "color": GOLD,
+				"size": 44 + gift.required_hits * 6})
+	else:
+		burst_sparks(point, 5 + gift.hits * 2, tint)
+	if combo > 0 and combo % 10 == 0:
 		streak_at = gift.last_hit_ms
 		streak_count = combo
 		combo_break_at = -1000
 
 func freeze(gift: Round.Gift, at_ms: int) -> void:
 	frost.append({"gift": gift, "start": at_ms})
+	if not reduced_effects:
+		for i in range(10):
+			spawn_particle("snow", CENTERS[gift.slot] + Vector2(rng.randf_range(-80, 80), rng.randf_range(-60, 60)),
+				Vector2(rng.randf_range(-60, 60), rng.randf_range(-140, -20)), Color("#cfe7f6"), rng.randf_range(3, 6), 700)
 
 func mark_miss(point: Vector2, at_ms: int, broken: bool) -> void:
 	miss_point = point
@@ -87,8 +137,20 @@ func mark_miss(point: Vector2, at_ms: int, broken: bool) -> void:
 		combo_break_at = at_ms
 		streak_at = -1000
 
+func mark_extended() -> void:
+	extend_at = now
+
+func mark_final_second() -> void:
+	final_pulse_at = now
+
+func show_countdown(text: String, at_ms: int) -> void:
+	countdown_text = text
+	countdown_at = at_ms
+
 func advance(at_ms: int) -> void:
 	now = at_ms
+	var delta := clampf((now - last_now) / 1000.0, 0.0, 0.05)
+	last_now = now
 	var landed := 0
 	for index in range(flights.size() - 1, -1, -1):
 		var flight := flights[index]
@@ -99,18 +161,116 @@ func advance(at_ms: int) -> void:
 			displayed_gifts += box.required_hits
 			landed += box.required_hits
 			flights.remove_at(index)
+			if not reduced_effects:
+				for i in range(6 + box.required_hits * 2):
+					spawn_particle("spark", BAG + Vector2(rng.randf_range(-30, 30), -20),
+						Vector2.from_angle(rng.randf_range(PI * 1.05, TAU - 0.1)) * rng.randf_range(120, 260),
+						GOLD, rng.randf_range(2.5, 4.5), 420)
 	if landed > 0:
 		gifts_landed.emit(landed)
 	for index in range(frost.size() - 1, -1, -1):
 		if now >= frost[index].start + 280:
 			frost.remove_at(index)
 	for index in range(impacts.size() - 1, -1, -1):
-		if now >= impacts[index].start + impacts[index].duration:
+		if now >= impacts[index].start + impacts[index].duration + HITSTOP_MS:
 			impacts.remove_at(index)
+	for index in range(floaters.size() - 1, -1, -1):
+		if now >= floaters[index].start + floaters[index].duration:
+			floaters.remove_at(index)
+	if round_data != null:
+		for gift in round_data.active:
+			if not seen.has(gift.id):
+				seen[gift.id] = true
+				if not reduced_effects:
+					for i in range(8):
+						spawn_particle("snow", CENTERS[gift.slot] + Vector2(rng.randf_range(-90, 90), 84),
+							Vector2(rng.randf_range(-90, 90), rng.randf_range(-120, -40)), Color("#e8f3ff"),
+							rng.randf_range(2.5, 5.0), 480)
+	update_particles(delta)
 	queue_redraw()
 
 func settled() -> bool:
 	return flights.is_empty() and frost.is_empty()
+
+# Particles -----------------------------------------------------------------
+
+func spawn_particle(kind: String, at: Vector2, velocity: Vector2, tint: Color, size_px: float, life_ms: int) -> void:
+	if particles.size() >= MAX_PARTICLES:
+		particles.pop_front()
+	particles.append({"kind": kind, "p": at, "v": velocity, "c": tint, "s": size_px, "life": life_ms / 1000.0,
+		"age": 0.0, "r": rng.randf() * TAU, "spin": rng.randf_range(-9.0, 9.0)})
+
+func burst_confetti(at: Vector2, count: int, hits: int) -> void:
+	if reduced_effects:
+		count = mini(count, 6)
+	for i in range(count):
+		var angle := rng.randf_range(-PI * 0.92, -PI * 0.08)
+		var speed := rng.randf_range(260, 520) * (1.0 + hits * 0.08)
+		var tint: Color = [COLORS[hits - 1].lightened(0.25), RIBBONS[hits - 1], GOLD, CREAM][i % 4]
+		spawn_particle("confetti", at, Vector2.from_angle(angle) * speed, tint, rng.randf_range(7, 12), 900)
+	for i in range(10 if not reduced_effects else 0):
+		spawn_particle("spark", at, Vector2.from_angle(TAU * i / 10.0) * rng.randf_range(300, 420), GOLD, 4.0, 300)
+
+func burst_stars(at: Vector2, count: int) -> void:
+	if reduced_effects:
+		count = mini(count, 6)
+	for i in range(count):
+		var angle := TAU * i / count + rng.randf_range(-0.2, 0.2)
+		spawn_particle("star", at, Vector2.from_angle(angle) * rng.randf_range(200, 420),
+			[TIME_BLUE, Color.WHITE, Color("#c6b8ff")][i % 3], rng.randf_range(7, 12), 760)
+
+func burst_sparks(at: Vector2, count: int, tint: Color) -> void:
+	if reduced_effects:
+		return
+	for i in range(count):
+		spawn_particle("spark", at, Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(160, 300), tint,
+			rng.randf_range(2.0, 3.5), 220)
+
+func update_particles(delta: float) -> void:
+	for index in range(particles.size() - 1, -1, -1):
+		var item := particles[index]
+		item.age += delta
+		if item.age >= item.life:
+			particles.remove_at(index)
+			continue
+		match item.kind:
+			"confetti":
+				item.v = item.v * pow(0.08, delta) + Vector2(0, 900) * delta
+				item.v.x += sin(item.age * 9.0 + item.r) * 40.0 * delta
+			"star":
+				item.v *= pow(0.03, delta)
+			"snow":
+				item.v = item.v * pow(0.2, delta) + Vector2(0, 160) * delta
+			_:
+				item.v *= pow(0.02, delta)
+		item.p += item.v * delta
+		item.r += item.spin * delta
+
+func draw_particles() -> void:
+	for item in particles:
+		var fade: float = 1.0 - item.age / item.life
+		var tint: Color = item.c
+		match item.kind:
+			"confetti":
+				draw_set_transform(item.p, item.r, Vector2(1.0, absf(sin(item.age * 11.0 + item.r)) * 0.8 + 0.2))
+				draw_rect(Rect2(-item.s * 0.5, -item.s * 0.3, item.s, item.s * 0.6), Color(tint, minf(1.0, fade * 2.0)))
+				draw_set_transform(Vector2.ZERO)
+			"star":
+				draw_star(item.p, item.s * (0.6 + fade * 0.6), item.r, Color(tint, fade))
+			"snow":
+				draw_circle(item.p, item.s * fade, Color(tint, fade * 0.85), true, -1.0, true)
+			_:
+				var tail: Vector2 = item.v * 0.035
+				draw_line(item.p, item.p - tail, Color(tint, fade), item.s, true)
+
+func draw_star(center: Vector2, radius: float, angle: float, tint: Color) -> void:
+	var points := PackedVector2Array()
+	for i in range(8):
+		var reach := radius if i % 2 == 0 else radius * 0.4
+		points.append(center + Vector2.from_angle(angle + TAU * i / 8.0) * reach)
+	draw_colored_polygon(points, tint)
+
+# Drawing ------------------------------------------------------------------
 
 func _draw() -> void:
 	if round_data == null:
@@ -120,6 +280,7 @@ func _draw() -> void:
 			var x := fposmod(37.0 + i * 143.0 + sin(now * 0.001 + i) * 21.0, 720.0)
 			var y := fposmod(i * 163.0 + now * (0.026 + (i % 3) * 0.007), 960.0) + 228.0
 			draw_circle(Vector2(x, y), 1.2 + (i % 3) * 0.7, Color(0.82, 0.91, 1.0, 0.52), true, -1.0, true)
+	draw_vignette()
 	draw_bag()
 	for item in frost:
 		var box: Round.Gift = item.gift
@@ -134,18 +295,84 @@ func _draw() -> void:
 		draw_box(box)
 	for hit in impacts:
 		draw_impact(hit)
+	draw_particles()
+	draw_floaters()
 	var miss_age := now - miss_at
-	if not reduced_effects and miss_age >= 0 and miss_age < 180:
-		draw_arc(miss_point, 13.0 + miss_age * 0.14, 0.0, TAU, 22,
-			Color(1.0, 0.65, 0.63, 0.7 * (1.0 - miss_age / 180.0)), 3.0, true)
+	if miss_age >= 0 and miss_age < 220:
+		var fade := 1.0 - miss_age / 220.0
+		var arm := 12.0 + miss_age * 0.03
+		draw_line(miss_point + Vector2(-arm, -arm), miss_point + Vector2(arm, arm), Color(DANGER, fade * 0.8), 4.0, true)
+		draw_line(miss_point + Vector2(arm, -arm), miss_point + Vector2(-arm, arm), Color(DANGER, fade * 0.8), 4.0, true)
 	var break_age := now - combo_break_at
 	if break_age >= 0 and break_age < 760:
-		centered("콤보 끊김", Vector2(360, 1070), 32, Color("#ffbea8"))
+		var drop := minf(break_age, 200.0) * 0.08
+		centered("콤보 끊김", Vector2(360, 1070 + drop), 34, Color("#ffbea8", 1.0 - break_age / 760.0))
 	var streak_age := now - streak_at
-	if streak_age >= 0 and streak_age < 600:
-		var fade := clampf((600.0 - streak_age) / 190.0, 0.0, 1.0)
-		centered("%d 콤보!" % streak_count, Vector2(360, 1070 - minf(streak_age, 110.0) * 0.12),
-			42, Color(GOLD, fade))
+	if streak_age >= 0 and streak_age < 700:
+		var fade := clampf((700.0 - streak_age) / 200.0, 0.0, 1.0)
+		var pop := 1.0 + 0.35 * maxf(0.0, 1.0 - streak_age / 140.0)
+		draw_set_transform(Vector2(360, 1062 - minf(streak_age, 110.0) * 0.12), 0.0, Vector2.ONE * pop)
+		centered("%d 콤보!" % streak_count, Vector2.ZERO, 52, Color(combo_color(streak_count), fade), Color("#2a1631", fade))
+		draw_set_transform(Vector2.ZERO)
+	draw_countdown()
+
+func combo_color(combo: int) -> Color:
+	if combo >= 40:
+		return Color("#ff9ef0")
+	if combo >= 20:
+		return Color("#9ff3ff")
+	return GOLD
+
+func draw_vignette() -> void:
+	var tint := Color.TRANSPARENT
+	var remaining := round_data.remaining_ms()
+	if remaining <= 5000 and remaining > 0 and not round_data.finished:
+		var pulse := clampf(1.0 - (now - final_pulse_at) / 600.0, 0.0, 1.0)
+		tint = Color(DANGER, 0.16 + 0.34 * pulse)
+	var extend_age := now - extend_at
+	if extend_age >= 0 and extend_age < 700:
+		tint = Color(TIME_BLUE, 0.45 * (1.0 - extend_age / 700.0))
+	elif round_data.combo >= 20 and tint.a == 0.0 and not reduced_effects:
+		tint = Color(combo_color(round_data.combo), 0.10 + 0.04 * sin(now * 0.008))
+	if tint.a <= 0.0:
+		return
+	var edge := 110.0
+	var clear := Color(tint, 0.0)
+	var w := 720.0
+	var h := 1280.0
+	draw_polygon(PackedVector2Array([Vector2(0, 0), Vector2(w, 0), Vector2(w - edge, edge), Vector2(edge, edge)]),
+		PackedColorArray([tint, tint, clear, clear]))
+	draw_polygon(PackedVector2Array([Vector2(0, h), Vector2(edge, h - edge), Vector2(w - edge, h - edge), Vector2(w, h)]),
+		PackedColorArray([tint, clear, clear, tint]))
+	draw_polygon(PackedVector2Array([Vector2(0, 0), Vector2(edge, edge), Vector2(edge, h - edge), Vector2(0, h)]),
+		PackedColorArray([tint, clear, clear, tint]))
+	draw_polygon(PackedVector2Array([Vector2(w, 0), Vector2(w, h), Vector2(w - edge, h - edge), Vector2(w - edge, edge)]),
+		PackedColorArray([tint, tint, clear, clear]))
+
+func draw_countdown() -> void:
+	if countdown_text.is_empty():
+		return
+	var age := now - countdown_at
+	if age < 0 or age > 520:
+		return
+	var t := age / 520.0
+	var scale_at := 1.6 - 0.6 * minf(1.0, t * 4.0) + t * 0.15
+	var fade := 1.0 if t < 0.6 else 1.0 - (t - 0.6) / 0.4
+	draw_set_transform(Vector2(360, 700), 0.0, Vector2.ONE * scale_at)
+	var go := countdown_text.length() > 1
+	centered(countdown_text, Vector2.ZERO, 120 if go else 150, Color(GOLD if go else CREAM, fade), Color("#1a1030", fade))
+	draw_set_transform(Vector2.ZERO)
+
+func draw_floaters() -> void:
+	for item in floaters:
+		var t := clampf((now - item.start) / float(item.duration), 0.0, 1.0)
+		var ease := 1.0 - pow(1.0 - t, 3)
+		var at: Vector2 = item.from.lerp(item.to, ease)
+		var pop := 1.0 + 0.4 * maxf(0.0, 1.0 - t * 5.0)
+		var fade := 1.0 if t < 0.7 else 1.0 - (t - 0.7) / 0.3
+		draw_set_transform(at, 0.0, Vector2.ONE * pop)
+		centered(item.text, Vector2.ZERO, item.size, Color(item.color, fade), Color("#1b1030", fade))
+		draw_set_transform(Vector2.ZERO)
 
 func draw_bag() -> void:
 	var since := now - arrival_at
@@ -178,52 +405,150 @@ func draw_bag() -> void:
 	draw_line(Vector2(14, -13), Vector2(28, 1), GOLD, 3.0, true)
 	draw_line(Vector2(14, -13), Vector2(29, -22), GOLD, 3.0, true)
 	draw_set_transform(Vector2.ZERO)
-	if since < 470:
+	if since >= 0 and since < 470 and arrival_count > 0:
 		centered("+%d" % arrival_count, BAG + Vector2(80, -20 - since * 0.054), 34,
 			Color(GOLD, 1.0 - since / 470.0))
 
+func gradient_rect(rect: Rect2, top: Color, bottom: Color) -> void:
+	draw_polygon(PackedVector2Array([rect.position, Vector2(rect.end.x, rect.position.y), rect.end,
+		Vector2(rect.position.x, rect.end.y)]), PackedColorArray([top, top, bottom, bottom]))
+
 func draw_box(box: Round.Gift, frozen := false, opacity := 1.0) -> void:
+	if now < box.spawned_ms:
+		return
 	var elapsed := now - box.last_hit_ms
-	var impact := clampf(1.0 - elapsed / 145.0, 0.0, 1.0) if not frozen else 0.0
-	var spawn := clampf((now - box.spawned_ms) / 120.0, 0.0, 1.0)
+	var impact := clampf(1.0 - elapsed / 160.0, 0.0, 1.0) if not frozen else 0.0
+	var spawn_t := clampf((now - box.spawned_ms) / float(SPAWN_MS), 0.0, 1.0)
 	var center: Vector2 = CENTERS[box.slot]
 	var index := 4 if frozen else box.required_hits - 1
+	var wrap: Color = COLORS[index]
 	var ribbon: Color = RIBBONS[index]
+	if box.rest and not frozen:
+		wrap = REST_WRAP
+		ribbon = REST_RIBBON
+	var remaining := clampf(float(box.deadline_ms - now) / maxf(1.0, box.deadline_ms - box.spawned_ms), 0.0, 1.0)
+	var progress := float(box.hits) / box.required_hits
+	var urgent := not frozen and remaining < 0.3
 	var compression := 0.0 if reduced_effects else impact * impact
 	var spring := sin(PI * impact) * impact if not reduced_effects else 0.0
-	var scale_at := (0.82 + 0.18 * spawn) if not reduced_effects else 1.0
-	draw_set_transform(center + Vector2(0, compression * 10.0 - spring * 4),
-		spring * (0.067 if box.hits % 2 == 0 else -0.067),
-		Vector2(scale_at * (1.0 + compression * 0.12 - spring * 0.04),
-			scale_at * (1.0 - compression * 0.17 + spring * 0.13)))
-	draw_style_box(box_styles[index], Rect2(-91, -57, 182, 143))
-	draw_rect(Rect2(-11, -59, 22, 137), Color(ribbon, 0.35))
-	draw_style_box(lid_styles[index], Rect2(-96, -76, 192, 35))
-	draw_arc(Vector2(-15, -79), 16, 0.1, TAU - 0.3, 17, ribbon, 5, true)
-	draw_arc(Vector2(15, -79), 16, -2.9, 3.0, 17, ribbon, 5, true)
-	draw_set_transform(center)
-	draw_style_box(paper, Rect2(-68, -54, 136, 89))
-	Notes.draw_glyph(self, Vector2(0, -21), box.required_hits, 49)
-	centered(Notes.NAMES[box.required_hits - 1], Vector2(0, 18), 24, Notes.INK)
+	var spawn_scale := 1.0
+	var drop := 0.0
+	if not reduced_effects and spawn_t < 1.0:
+		# Back-out ease: overshoots, then settles.
+		var s := spawn_t - 1.0
+		spawn_scale = 1.0 + 2.70158 * s * s * s + 1.70158 * s * s
+		drop = -46.0 * (1.0 - spawn_t) * (1.0 - spawn_t)
+	var bob := 0.0 if reduced_effects or frozen else sin(now * 0.004 + box.slot * 1.7) * 2.5
+	var jitter := 0.0
+	if urgent and not reduced_effects:
+		jitter = sin(now * 0.09 + box.slot) * 4.0 * (1.0 - remaining / 0.3)
+	var origin := center + Vector2(jitter, compression * 10.0 - spring * 4 + drop + bob)
+	var squash := Vector2(spawn_scale * (1.0 + compression * 0.12 - spring * 0.04),
+		spawn_scale * (1.0 - compression * 0.17 + spring * 0.13))
+	# Ground shadow stays on the floor.
+	draw_set_transform(center + Vector2(0, 94), 0.0, Vector2(squash.x * (1.0 + drop * -0.004), 1.0))
+	draw_colored_polygon(ellipse(Vector2.ZERO, Vector2(86, 13)), Color(0.02, 0.03, 0.10, 0.42 * opacity))
+	draw_set_transform(origin, spring * (0.067 if box.hits % 2 == 0 else -0.067), squash)
+	if box.rest and not frozen and not reduced_effects:
+		var glow := 0.45 + 0.25 * sin(now * 0.008)
+		draw_rect(Rect2(-100, -92, 200, 186), Color(TIME_BLUE, 0.16 * glow), false, 10.0)
+	# Body with a vertical gradient, side shade and gloss.
+	var body := Rect2(-91, -50, 182, 136)
+	gradient_rect(body, wrap.lightened(0.16), wrap.darkened(0.30))
+	draw_rect(Rect2(62, -50, 29, 136), Color(0, 0, 0, 0.16))
+	if box.required_hits == 3 and not box.rest:
+		for row in range(3):
+			for col in range(5):
+				draw_circle(Vector2(-74 + col * 37 + (row % 2) * 18, -30 + row * 44), 5.0, Color(ribbon, 0.35))
+	if box.rest:
+		for i in range(5):
+			draw_star(Vector2(-70 + i * 35, -28 + (i % 2) * 90), 5.0, now * 0.002 + i, Color(1, 1, 1, 0.35))
+	draw_rect(Rect2(-14, -50, 28, 136), ribbon.darkened(0.08))
+	draw_rect(Rect2(-14, -50, 5, 136), Color(1, 1, 1, 0.25))
+	if box.required_hits == 2 and not box.rest:
+		draw_rect(Rect2(-28, -50, 6, 136), ribbon)
+		draw_rect(Rect2(22, -50, 6, 136), ribbon)
+	draw_rect(body, wrap.darkened(0.45), false, 2.0)
+	draw_line(Vector2(-84, -42), Vector2(-84, 70), Color(1, 1, 1, 0.22), 4.0)
+	# Light leaks from the seam as the box fills, so the next hit feels close to opening.
+	var lift := progress * 12.0 + spring * 10.0
+	if progress > 0.0 and not frozen:
+		var leak := Color(GOLD if not box.rest else TIME_BLUE, 0.35 + 0.5 * progress)
+		draw_rect(Rect2(-88, -52 - lift, 176, lift + 4), leak)
+		if not reduced_effects:
+			for i in range(5):
+				var x := -70.0 + i * 35.0
+				var reach := 26.0 + 40.0 * progress + sin(now * 0.02 + i) * 6.0
+				draw_line(Vector2(x, -52 - lift * 0.5), Vector2(x * 1.25, -52 - lift * 0.5 - reach),
+					Color(leak, leak.a * 0.6), 5.0, true)
+	# Lid and bow.
+	var lid := Rect2(-99, -84 - lift, 198, 36)
+	gradient_rect(lid, wrap.lightened(0.30), wrap.lightened(0.02))
+	draw_rect(Rect2(lid.position.x, lid.end.y - 6, lid.size.x, 6), Color(0, 0, 0, 0.18))
+	draw_rect(lid, wrap.darkened(0.40), false, 2.0)
+	draw_line(lid.position + Vector2(6, 5), Vector2(lid.end.x - 6, lid.position.y + 5), Color(1, 1, 1, 0.32), 3.0)
+	draw_rect(Rect2(-15, lid.position.y, 30, lid.size.y), ribbon)
+	draw_bow(Vector2(0, lid.position.y - 4), ribbon, box.hits)
+	draw_set_transform(origin, 0.0, Vector2.ONE * spawn_scale)
+	# Label: what to hit and how many times.
+	draw_style_box(rest_paper if box.rest else paper, Rect2(-68, -40, 136, 80))
+	Notes.draw_glyph(self, Vector2(0, -12), box.required_hits, 44, box.rest)
+	centered(Notes.name_for(box.required_hits, box.rest), Vector2(0, 24), 22, Notes.INK)
 	var counter_width := 26.0 * box.required_hits + 14.0
-	draw_style_box(counter, Rect2(-counter_width * 0.5, 41, counter_width, 23))
+	draw_style_box(counter, Rect2(-counter_width * 0.5, 45, counter_width, 24))
 	var offset := -13.0 * (box.required_hits - 1)
 	for i in range(box.required_hits):
 		var x := offset + 26.0 * i
-		var tick_color := GOLD if i < box.hits else Color("#9ba7c0")
-		draw_polyline(PackedVector2Array([Vector2(x - 8, 48), Vector2(x, 58), Vector2(x + 8, 47)]),
-			tick_color, 4.0, true)
-	var remaining := clampf(float(box.deadline_ms - now) / (box.deadline_ms - box.spawned_ms), 0.0, 1.0)
-	draw_line(Vector2(-79, 74), Vector2(79, 74), Color("#10172e"), 6.0, true)
+		var filled := i < box.hits
+		var tick_color := (TIME_BLUE if box.rest else GOLD) if filled else Color("#9ba7c0")
+		draw_polyline(PackedVector2Array([Vector2(x - 8, 52), Vector2(x, 62), Vector2(x + 8, 51)]),
+			tick_color, 5.0 if filled else 3.5, true)
+	if box.rest and not frozen:
+		var badge := "+%d초" % (box.bonus_ms() / 1000)
+		var badge_rect := Rect2(36, -122 - lift, 82, 40)
+		draw_style_box(rest_badge, badge_rect)
+		centered(badge, badge_rect.get_center(), 26, Color.WHITE)
+	# Lifetime bar: turns gold, then red and pulsing near the end.
+	draw_line(Vector2(-80, 80), Vector2(80, 80), Color("#10172e"), 8.0, true)
 	if not frozen and remaining > 0:
-		draw_line(Vector2(-79, 74), Vector2(-79 + 158.0 * remaining, 74),
-			GOLD if remaining < 0.25 else ribbon, 6.0, true)
+		var bar_color: Color = (TIME_BLUE if box.rest else ribbon)
+		if remaining < 0.3:
+			bar_color = DANGER.lerp(Color.WHITE, 0.5 + 0.5 * sin(now * 0.03)) if not reduced_effects else DANGER
+		elif remaining < 0.5:
+			bar_color = GOLD
+		draw_line(Vector2(-80, 80), Vector2(-80 + 160.0 * remaining, 80), bar_color, 8.0, true)
+	if elapsed >= 0 and elapsed < 70 and not frozen and not reduced_effects:
+		draw_rect(Rect2(-91, -84 - lift, 182, 170 + lift), Color(1, 1, 1, 0.45 * (1.0 - elapsed / 70.0)))
 	if opacity < 1.0:
-		draw_rect(Rect2(-96, -96, 192, 182), Color(0.20, 0.30, 0.42, (1.0 - opacity) * 0.94))
+		draw_rect(Rect2(-100, -124, 200, 214), Color(0.20, 0.30, 0.42, (1.0 - opacity) * 0.94))
 	draw_set_transform(Vector2.ZERO)
 
+func draw_bow(at: Vector2, ribbon: Color, hits: int) -> void:
+	var wiggle := 0.0 if reduced_effects else sin(now * 0.006 + hits) * 0.08
+	for side in [-1.0, 1.0]:
+		var loop := PackedVector2Array()
+		for i in range(14):
+			var t := TAU * i / 14.0
+			var p := Vector2(cos(t) * 20.0 + 18.0, sin(t) * 11.0)
+			loop.append(at + p.rotated(-0.35 + wiggle) * Vector2(side, 1.0))
+		draw_colored_polygon(loop, ribbon)
+		loop.append(loop[0])
+		draw_polyline(loop, ribbon.darkened(0.35), 2.0, true)
+		draw_colored_polygon(PackedVector2Array([at + Vector2(4 * side, 6), at + Vector2(22 * side, 30),
+			at + Vector2(12 * side, 32), at + Vector2(0, 8)]), ribbon.darkened(0.12))
+	draw_circle(at, 9.0, ribbon.darkened(0.15), true, -1.0, true)
+	draw_circle(at + Vector2(-2, -3), 3.0, Color(1, 1, 1, 0.5), true, -1.0, true)
+
+func ellipse(center: Vector2, radius: Vector2) -> PackedVector2Array:
+	var points := PackedVector2Array()
+	for i in range(20):
+		points.append(center + Vector2(cos(TAU * i / 20.0) * radius.x, sin(TAU * i / 20.0) * radius.y))
+	return points
+
 func draw_impact(hit: Dictionary) -> void:
-	var age := clampf((now - hit.start) / float(hit.duration), 0.0, 1.0)
+	# Opening hits hold their peak for a short hit-stop before releasing.
+	var hold: int = HITSTOP_MS if hit.opened and not reduced_effects else 0
+	var age := clampf((now - hit.start - hold) / float(hit.duration), 0.0, 1.0)
 	var fade := 1.0 - age
 	var travel := 1.0 - pow(1.0 - age, 3)
 	var point: Vector2 = hit.point
@@ -231,20 +556,20 @@ func draw_impact(hit: Dictionary) -> void:
 	if reduced_effects:
 		draw_arc(point, 14.0 + 15.0 * travel, 0.0, TAU, 16, Color(GOLD, fade * 0.65), 2.0, true)
 		return
-	var tint: Color = GOLD if opened else hit.ribbon
-	var radius := (17.0 + 86.0 * travel) if opened else (9.0 + 39.0 * travel)
-	draw_arc(point, radius, 0.0, TAU, 32, Color(tint, fade * 0.92), 1.5 + 4.8 * fade, true)
+	var tint: Color = (TIME_BLUE if hit.rest else GOLD) if opened else hit.ribbon
+	var radius := (17.0 + 96.0 * travel) if opened else (9.0 + 42.0 * travel)
+	if opened and now - hit.start < hold:
+		draw_circle(point, 60.0, Color(1, 1, 1, 0.55), true, -1.0, true)
+	draw_arc(point, radius, 0.0, TAU, 32, Color(tint, fade * 0.92), 1.5 + 5.5 * fade, true)
 	if opened:
 		draw_arc(point, radius * 0.73, 0.0, TAU, 24, Color(CREAM, fade * fade * 0.77), 3.5, true)
-	var rays := 10 if opened else 5
+	var rays := 12 if opened else 6
 	for i in range(rays):
 		var ray := Vector2.from_angle(hit.rotation + TAU * i / rays)
 		var reach := radius * (0.86 + (i % 3) * 0.17)
 		var start := point + ray * reach
-		var tail := (9.0 + 13.0 * fade) if opened else (5.0 + 6.0 * fade)
-		draw_line(start, start + ray * tail, Color(tint, fade * 0.92), 2.0 + fade * 2.0, true)
-		if opened and i % 2 == 0:
-			draw_circle(start + ray * (tail + 8.0), fade * 3.0, Color(CREAM, fade), true, -1.0, true)
+		var tail := (11.0 + 15.0 * fade) if opened else (6.0 + 7.0 * fade)
+		draw_line(start, start + ray * tail, Color(tint, fade * 0.92), 2.0 + fade * 2.5, true)
 
 func draw_flight(flight: Dictionary) -> void:
 	var box: Round.Gift = flight.gift
@@ -253,9 +578,10 @@ func draw_flight(flight: Dictionary) -> void:
 	var progress := clampf(since / float(flight.duration), 0.0, 1.0)
 	if progress < 0.38:
 		var lift := progress / 0.38
-		draw_set_transform(from + Vector2(42.0 * lift, -57.0 - 72.0 * sin(lift * PI * 0.5)), 0.75 * lift,
+		draw_set_transform(from + Vector2(42.0 * lift, -70.0 - 90.0 * sin(lift * PI * 0.5)), 0.9 * lift,
 			Vector2.ONE * (1.0 - 0.56 * lift))
-		draw_style_box(lid_styles[box.required_hits - 1], Rect2(-73, -12, 146, 26))
+		gradient_rect(Rect2(-90, -16, 180, 32), COLORS[box.required_hits - 1].lightened(0.3), COLORS[box.required_hits - 1])
+		draw_bow(Vector2(0, -18), RIBBONS[box.required_hits - 1], 0)
 		draw_set_transform(Vector2.ZERO)
 	for i in range(box.required_hits):
 		if since < i * 38.0:
@@ -270,13 +596,12 @@ func draw_flight(flight: Dictionary) -> void:
 			var streak := point.direction_to(from) * (11.0 + 37.0 * sin(phase * PI))
 			draw_line(point, point + streak, Color(GOLD, 0.64 * sin(phase * PI)), 9.0 * scale_at, true)
 		draw_set_transform(point, sin(phase * PI) * 0.31, Vector2.ONE * scale_at)
-		var tint: Color = RIBBONS[box.required_hits - 1]
-		draw_parcel(Vector2.ZERO, COLORS[box.required_hits - 1], tint)
+		draw_parcel(Vector2.ZERO, COLORS[box.required_hits - 1], RIBBONS[box.required_hits - 1])
 		draw_set_transform(Vector2.ZERO)
 
 func draw_parcel(center: Vector2, wrap: Color, ribbon: Color, factor := 1.0) -> void:
 	var body := Rect2(center + Vector2(-21, -14) * factor, Vector2(42, 34) * factor)
-	draw_rect(body, wrap)
+	gradient_rect(body, wrap.lightened(0.15), wrap.darkened(0.2))
 	draw_rect(body, ribbon, false, 2.0 * factor)
 	draw_rect(Rect2(center + Vector2(-24, -20) * factor, Vector2(48, 10) * factor), wrap.lightened(0.24))
 	draw_rect(Rect2(center + Vector2(-5, -20) * factor, Vector2(10, 40) * factor), ribbon)
@@ -288,9 +613,12 @@ func draw_burst(center: Vector2, tint: Color, progress: float, radius: float) ->
 		draw_line(point, point + ray * (12.0 * (1.0 - progress) + 3.0),
 			Color(tint, (1.0 - progress) * 0.86), 3.0, true)
 
-func centered(value: String, center: Vector2, px: int, ink: Color) -> void:
+func centered(value: String, center: Vector2, px: int, ink: Color, outline := Color.TRANSPARENT) -> void:
 	var width := FONT.get_string_size(value, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x
-	draw_string(FONT, center + Vector2(-width * 0.5, px * 0.34), value, HORIZONTAL_ALIGNMENT_LEFT, -1, px, ink)
+	var at := center + Vector2(-width * 0.5, px * 0.34)
+	if outline.a > 0.0:
+		draw_string_outline(FONT, at, value, HORIZONTAL_ALIGNMENT_LEFT, -1, px, maxi(4, px / 8), outline)
+	draw_string(FONT, at, value, HORIZONTAL_ALIGNMENT_LEFT, -1, px, ink)
 
 func surface(fill: Color, edge: Color, radius: int) -> StyleBoxFlat:
 	var style := StyleBoxFlat.new()

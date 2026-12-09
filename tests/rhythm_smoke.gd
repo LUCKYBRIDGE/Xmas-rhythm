@@ -803,6 +803,8 @@ func test_scene() -> void:
 	var game = load("res://main.tscn").instantiate()
 	var record_path := "user://test-rhythm-scene-%d.cfg" % Time.get_ticks_usec()
 	game.records = Records.new(record_path)
+	var wallet_path := "user://test-wallet-%d.cfg" % Time.get_ticks_usec()
+	game.wallet = preload("res://modes/shared/gift_wallet.gd").new(wallet_path)
 	root.add_child(game)
 	await process_frame
 	await process_frame
@@ -857,3 +859,4 @@ func test_scene() -> void:
 	game.queue_free()
 	await create_timer(0.20).timeout
 	DirAccess.remove_absolute(record_path)
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(wallet_path))

@@ -25,6 +25,8 @@ check:
 	"$(GODOT)" --headless --path . --editor --import --quit
 	"$(GODOT)" --headless --path . --script res://tests/rhythm_smoke.gd
 	"$(GODOT)" --headless --path . --script res://tests/gift_punch_smoke.gd
+	"$(GODOT)" --headless --path . --script res://tests/font_coverage.gd
+	node --test tests/gift-wallet.test.mjs
 	$(PYTHON) planning/world/check_design.py
 
 web-build:

@@ -52,6 +52,36 @@ def build_packs(executable, stage):
     return sizes
 
 
+# The world map keeps its source layout (world/map → ../../assets, ../../web) so relative paths match the repo.
+WORLD_ASSETS = (
+    "assets/art/rhythm-santa-icon.png",
+    "assets/art/sleigh.webp",
+    *(f"assets/audio/{name}.ogg" for name in ("good", "great", "perfect", "okay", "release")),
+    "web/gift-wallet.mjs",
+    "web/gift-wallet-core.mjs",
+    "web/site-footer.js",
+    "web/site-footer.css",
+    "web/info.html",
+)
+
+
+def copy_world(stage):
+    source = ROOT / "planning" / "world"
+    target = stage / "world" / "map"
+    target.mkdir(parents=True)
+    for path in source.iterdir():
+        if path.suffix in {".mjs", ".css", ".json"}:
+            shutil.copyfile(path, target / path.name)
+    for folder in ("data", "art"):
+        shutil.copytree(source / folder, target / folder)
+    page = (source / "dispatch-preview.html").read_text(encoding="utf-8")
+    (target / "index.html").write_text(page, encoding="utf-8")
+    for name in WORLD_ASSETS:
+        destination = stage / name
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(ROOT / name, destination)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--preview", action="store_true", help="write to build/web-preview instead of docs")
@@ -84,6 +114,7 @@ def main():
         shutil.copyfile(ROOT / "assets/fonts/OFL.txt", stage / "OFL.txt")
         for name in ("info.html", "site-footer.js", "site-footer.css"):
             shutil.copyfile(ROOT / "web" / name, stage / name)
+        copy_world(stage)
         if args.preview:
             for name in SHARED_FILES:
                 shutil.copyfile(DOCS / name, stage / name)

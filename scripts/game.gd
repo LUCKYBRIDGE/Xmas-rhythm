@@ -12,6 +12,8 @@ const Progress = preload("res://scripts/song_progress.gd")
 const Review = preload("res://scripts/round_review.gd")
 const Records = preload("res://scripts/delivery_records.gd")
 const DeliveryRoute = preload("res://scripts/delivery_route.gd")
+const Feel = preload("res://modes/shared/feel.gd")
+const GiftWallet = preload("res://modes/shared/gift_wallet.gd")
 
 const UI_FONT = preload("res://assets/fonts/village-ui.otf")
 const SKY = preload("res://assets/art/winter-sky.webp")
@@ -77,6 +79,17 @@ var queued: Array[Dictionary] = []
 var cursor := 0
 var pad_contacts: Dictionary = {}
 var vibration_enabled := true
+var haptics: Feel.Haptics
+var shake := Feel.Shake.new()
+var wallet: GiftWallet
+var run_id := ""
+var run_token := 0
+var run_error := ""
+var shortage_song := ""
+var wallet_line: Label
+var briefing_cost: Label
+var result_wallet: Label
+var result_world_button: Button
 var last_haptic_beat := 0
 var vibration_until := 0
 var web_navigator: JavaScriptObject
@@ -129,6 +142,7 @@ var score_button: Button
 var delivery_tally: Label
 
 func _ready() -> void:
+	preload("res://modes/shared/fonts.gd").install()
 	get_window().title = GAME_TITLE
 	var ui_theme := Theme.new()
 	ui_theme.default_font = UI_FONT
@@ -210,12 +224,17 @@ func _ready() -> void:
 	for name in ["tap", "release", "okay", "good", "great", "perfect", "snow", "count"]:
 		sfx[name] = load("res://assets/audio/%s.ogg" % name)
 
+	haptics = Feel.Haptics.new()
+	if wallet == null:
+		wallet = GiftWallet.new()
 	var settings := ConfigFile.new()
 	if settings.load(SETTINGS_PATH) == OK:
 		vibration_enabled = settings.get_value("accessibility", "vibration", true)
 		score_visible = settings.get_value("accessibility", "score", false)
 		reduced_effects = settings.get_value("accessibility", "reduced_effects", false)
 	track.reduced_effects = reduced_effects
+	shake.reduced = reduced_effects
+	haptics.enabled = vibration_enabled
 	if OS.has_feature("web"):
 		if str(JavaScriptBridge.eval("typeof navigator.vibrate")) == "function":
 			web_navigator = JavaScriptBridge.get_interface("navigator")
@@ -252,7 +271,7 @@ func build_interface() -> void:
 	vibration_button.size = Vector2(142, TOUCH_BUTTON_HEIGHT)
 	vibration_button.focus_mode = Control.FOCUS_NONE
 	vibration_button.add_theme_font_size_override("font_size", 23)
-	vibration_button.disabled = OS.has_feature("web") and web_navigator == null
+	vibration_button.disabled = not haptics.supported() and OS.has_feature("web")
 	vibration_button.text = "진동 미지원" if vibration_button.disabled else ("진동 켬" if vibration_enabled else "진동 끔")
 	vibration_button.pressed.connect(toggle_vibration)
 	add_child(vibration_button)
@@ -302,9 +321,12 @@ func build_interface() -> void:
 	mode_hint = label("", 22, MUTED, true)
 	briefing_box.add_child(mode_hint)
 	update_mode_controls()
+	briefing_cost = label("", 23, Color("#ffe6b0"), true)
+	briefing_cost.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	briefing_box.add_child(briefing_cost)
 	start_button = button("연주 시작", true)
 	start_button.custom_minimum_size.y = TOUCH_BUTTON_HEIGHT
-	start_button.pressed.connect(func(): start_round(briefing_song))
+	start_button.pressed.connect(on_start_pressed)
 	briefing_box.add_child(start_button)
 	var song_actions := HBoxContainer.new()
 	song_actions.add_theme_constant_override("separation", 12)
@@ -359,6 +381,19 @@ func build_interface() -> void:
 	practice_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	dialog.add_child(practice_hint)
 	practice_hint.hide()
+	result_wallet = label("", 25, GOLD, true)
+	result_wallet.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var wallet_style := panel_style(Color("#26304f"), Color("#6f7fa8"), 16)
+	wallet_style.content_margin_top = 8.0
+	wallet_style.content_margin_bottom = 8.0
+	result_wallet.add_theme_stylebox_override("normal", wallet_style)
+	result_wallet.hide()
+	dialog.add_child(result_wallet)
+	result_world_button = button("세계지도에서 선물 보내기", true)
+	result_world_button.add_theme_stylebox_override("normal", panel_style(Color("#1d5a6b"), Color("#9fe8ff"), 16))
+	result_world_button.pressed.connect(func(): wallet.open_world())
+	result_world_button.hide()
+	dialog.add_child(result_world_button)
 	resume_button = button("계속하기",true)
 	resume_button.pressed.connect(resume_game)
 	dialog.add_child(resume_button)
@@ -445,6 +480,12 @@ func build_home() -> void:
 			wordmark.add_child(note)
 	home_hint = label("", 25, MUTED, true)
 	home.add_child(home_hint)
+	wallet_line = label("", 24, GOLD, true)
+	var wallet_style := panel_style(Color("#222a4a"), Color("#6f7fa8"), 16)
+	wallet_style.content_margin_top = 8.0
+	wallet_style.content_margin_bottom = 8.0
+	wallet_line.add_theme_stylebox_override("normal", wallet_style)
+	home.add_child(wallet_line)
 	var tabs := HBoxContainer.new()
 	tabs.add_theme_constant_override("separation", 12)
 	home.add_child(tabs)
@@ -536,6 +577,10 @@ func set_home_practice(practice: bool) -> Button:
 		badge.add_theme_stylebox_override("panel", panel_style(
 			Color("#772239") if primary else Color("#202a45"), RIBBON if primary else Color("#697b9e"), 16))
 		detail.text = "%d마디" % home_songs[song]["bars"] if practice else home_songs[song]["duration"]
+		var missing := missing_gifts(song)
+		if not practice and missing > 0:
+			detail.text = "%s 부족" % GiftWallet.short(missing)
+			badge.add_theme_stylebox_override("panel", panel_style(Color("#3a2433"), Color("#ff9e9e"), 16))
 	return home_songs[featured]["card"]
 
 func show_guide() -> void:
@@ -577,6 +622,7 @@ func show_briefing(which: String) -> void:
 	briefing_record.visible = not best.is_empty()
 	briefing_record.text = "" if best.is_empty() else record_line(best)
 	briefing_view.configure(song)
+	update_briefing_cost()
 	map_panel.hide()
 	briefing_panel.position.y = 243.0
 	briefing_panel.reset_size()
@@ -674,6 +720,8 @@ func practice_from_map() -> void:
 
 func show_menu() -> void:
 	stop_audio()
+	abandon_run()
+	refresh_wallet()
 	state = Run.MENU
 	overlay.hide()
 	menu.show()
@@ -696,6 +744,7 @@ func show_menu() -> void:
 
 func show_mode_select() -> void:
 	stop_audio()
+	abandon_run()
 	if web_window:
 		web_window.xmasSideTouch = null
 	MenuNavigation.show_picker(get_tree())
@@ -740,6 +789,8 @@ func pause_game() -> void:
 	result_metrics.hide()
 	timing_review.hide()
 	practice_hint.hide()
+	result_wallet.hide()
+	result_world_button.hide()
 	result_map_button.hide()
 	vibration_test_button.show()
 	effects_button.show()
@@ -801,7 +852,7 @@ func practice_offered_section() -> void:
 		start_round(round_id, section_offer)
 
 func retry_song() -> void:
-	start_round(round_id, active_section if state == Run.PAUSED else {})
+	request_start(round_id, active_section if state == Run.PAUSED else {})
 
 func complete_round() -> void:
 	state = Run.COMPLETE
@@ -871,6 +922,7 @@ func complete_round() -> void:
 		play_effect(summary["sound"], -7.0)
 	intermission_grades.text = grade_summary()
 	intermission_grades.show()
+	settle_round(is_excerpt)
 	resume_button.hide()
 	next_button.visible = round_id == "practice" and not is_excerpt
 	section_button.visible = not section_offer.is_empty()
@@ -1045,7 +1097,10 @@ func animate_flight(delta: float) -> void:
 	santa_material.set_shader_parameter("stride",ambient)
 	santa_material.set_shader_parameter("upgrade", 0.0 if state == Run.MENU else float(song_progress.sleigh_tier))
 	santa_material.set_shader_parameter("fever", state == Run.PLAYING and song_progress.fever_active(elapsed))
-	sky.position = Vector2(-14.0 + sin(ambient*0.52)*6.0,-18.0 - sin(ambient*0.85)*5.0)
+	shake.update(delta)
+	var jolt := shake.offset()
+	santa.position += jolt
+	sky.position = Vector2(-14.0 + sin(ambient*0.52)*6.0,-18.0 - sin(ambient*0.85)*5.0) + jolt * 0.5
 	track.departure = santa.get_transform() * Vector2(santa.size.x*0.5, santa.size.y*0.92)
 
 func reading() -> float:
@@ -1073,13 +1128,24 @@ func on_resolved(result: Dictionary) -> void:
 	track.finish_box(note, grade == "miss")
 	queued.append(result)
 	var previous_combo := song_progress.combo
+	var previous_tier := song_progress.combo_tier(previous_combo)
+	var fever_before := song_progress.fever_trigger_note
 	song_progress.update(judge.results)
 	if song_progress.combo != previous_combo:
 		track.combo_flash = 1.0 if song_progress.combo > 0 else 0.45
+	if fever_before == -1 and song_progress.fever_trigger_note != -1:
+		haptics.play("fever")
+		shake.add(0.55)
+	elif song_progress.combo_tier(song_progress.combo) > previous_tier:
+		haptics.play("combo_tier")
+		shake.add(0.3)
+	elif previous_combo >= 8 and song_progress.combo == 0:
+		haptics.play("combo_break")
+		shake.add(0.2)
 	if grade != "miss":
 		track.show_judgment(result)
-		var feedback: Dictionary = Grades.FEEDBACK[grade]
-		vibrate_feedback(int(feedback["pulse_ms"]) + 12, 0.24 + int(feedback["rank"]) * 0.18)
+		if grade in ["okay", "good", "great", "perfect"]:
+			haptics.play(grade)
 		if Grades.delivered(grade):
 			play_effect("release", -16.0, pow(2.0, (note.pitch - 71) / 12.0))
 
@@ -1108,15 +1174,10 @@ func clear_controls() -> void:
 
 func toggle_vibration() -> void:
 	vibration_enabled = not vibration_enabled
+	haptics.set_enabled(vibration_enabled)
 	if vibration_enabled:
-		request_vibration(95)
-	else:
-		stop_vibration()
+		haptics.play("reward")
 	vibration_button.text = "진동 켬" if vibration_enabled else "진동 끔"
-	var settings := ConfigFile.new()
-	settings.load(SETTINGS_PATH)
-	settings.set_value("accessibility", "vibration", vibration_enabled)
-	settings.save(SETTINGS_PATH)
 
 func toggle_score() -> void:
 	set_score_mode(not score_visible)
@@ -1140,6 +1201,8 @@ func update_mode_controls() -> void:
 func toggle_effects() -> void:
 	reduced_effects = not reduced_effects
 	track.reduced_effects = reduced_effects
+	shake.reduced = reduced_effects
+	shake.clear()
 	effects_button.text = "효과 줄이기 켬" if reduced_effects else "효과 줄이기"
 	var settings := ConfigFile.new()
 	settings.load(SETTINGS_PATH)
@@ -1160,31 +1223,13 @@ func update_beat_vibration(at: float) -> void:
 	vibrate_beat()
 
 func vibrate_beat() -> void:
-	if vibration_enabled and Time.get_ticks_msec() >= vibration_until:
-		request_vibration(BEAT_VIBRATION_MS, 0.28)
-
-func vibrate_feedback(duration: int, strength: float) -> void:
-	if vibration_enabled and Time.get_ticks_msec() + duration >= vibration_until:
-		request_vibration(duration, strength)
-
-func request_vibration(duration: int, strength := 1.0) -> bool:
-	if OS.has_feature("web"):
-		if web_navigator == null or not bool(web_navigator.vibrate(duration)):
-			return false
-	elif OS.get_name() in ["Android", "iOS"]:
-		Input.vibrate_handheld(duration, strength)
-	else:
-		return false
-	vibration_until = Time.get_ticks_msec() + duration
-	return true
+	haptics.play("tick")
 
 func stop_vibration() -> void:
-	if Time.get_ticks_msec() < vibration_until:
-		request_vibration(0)
-	vibration_until = 0
+	haptics.stop()
 
 func test_vibration() -> void:
-	if request_vibration(TEST_VIBRATION_MS):
+	if haptics.fire("test"):
 		intermission_body.text = "기기에 진동 요청을 보냈어요."
 	else:
 		intermission_body.text = "이 브라우저에서 진동을 시작하지 못했어요."
@@ -1273,7 +1318,7 @@ func press_pad(pad: int, contact: int) -> void:
 	var accepted := judge.press(pad, contact, at, score_visible)
 	track.touch(pad, accepted)
 	if not chart.rest_at(at):
-		vibrate_feedback(TOUCH_VIBRATION_MS if accepted else 22, 0.86 if accepted else 0.25)
+		haptics.play("tap" if accepted else "tick")
 	if not accepted:
 		return
 	var note: Chart.Entry = chart.entries[judge.contacts[contact]]
@@ -1287,6 +1332,8 @@ func end_contact(contact: int, canceled := false) -> void:
 		return
 	var pad: int = pad_contacts[contact]
 	pad_contacts.erase(contact)
+	if not canceled:
+		haptics.flush()
 	track.pad_down[pad] -= 1
 	var at := reading()
 	if canceled:
@@ -1369,3 +1416,115 @@ func panel_style(color: Color, border: Color, radius: int) -> StyleBoxFlat:
 	style.set_border_width_all(2)
 	style.set_corner_radius_all(radius)
 	return style
+
+# Shared gift wallet ---------------------------------------------------------
+
+func refresh_wallet() -> void:
+	wallet.request_summary(on_wallet_summary)
+
+func on_wallet_summary(result: Dictionary) -> void:
+	if not result.get("ok", false):
+		wallet_line.text = "선물 기록을 불러오지 못했어요"
+		return
+	update_wallet_line()
+	if state == Run.MENU:
+		set_home_practice(home_practice)
+	elif state == Run.BRIEFING:
+		update_briefing_cost()
+
+func update_wallet_line() -> void:
+	if wallet.summary.is_empty():
+		wallet_line.text = "선물 기록을 불러오는 중…"
+		return
+	wallet_line.text = "보유 선물 %s개  ·  보낼 선물 %s개" % [
+		GiftWallet.short(int(wallet.summary.get("owned", 0))), GiftWallet.short(int(wallet.summary.get("ready", 0)))]
+
+func missing_gifts(song: String) -> int:
+	if not GiftWallet.is_formal(song) or wallet == null or wallet.summary.is_empty():
+		return 0
+	return maxi(0, GiftWallet.need_for(song) - int(wallet.summary.get("owned", 0)))
+
+func update_briefing_cost() -> void:
+	var missing := missing_gifts(briefing_song)
+	shortage_song = briefing_song if missing > 0 else ""
+	if not GiftWallet.is_formal(briefing_song):
+		briefing_cost.text = "연습 연주는 선물이 들지 않아요."
+		start_button.text = "연주 시작"
+	elif missing > 0:
+		briefing_cost.text = "선물 %s개가 부족해요.\n선물펀치에서 모아 오면 출발해요!" % GiftWallet.short(missing)
+		start_button.text = "선물펀치에서 모으기"
+	else:
+		briefing_cost.text = "선물 %s개를 싣고 출발해요. 성공한 음표 하나가 선물 1만 개가 돼요." % \
+			GiftWallet.short(GiftWallet.need_for(briefing_song))
+		start_button.text = "연주 시작"
+
+func on_start_pressed() -> void:
+	if not shortage_song.is_empty() and shortage_song == briefing_song:
+		stop_audio()
+		MenuNavigation.open_punch(get_tree())
+		return
+	request_start(briefing_song)
+
+## Formal songs open a wallet run. Practice and sections are free and never touch the wallet.
+func request_start(which: String, section: Dictionary = {}) -> void:
+	abandon_run()
+	if not section.is_empty() or not GiftWallet.is_formal(which):
+		start_round(which, section)
+		return
+	if missing_gifts(which) > 0:
+		show_briefing(which)
+		return
+	start_round(which)
+	var token := run_token
+	wallet.start_run("delivery", which, on_delivery_run.bind(token))
+
+func on_delivery_run(result: Dictionary, token: int) -> void:
+	if token != run_token:
+		if result.get("ok", false):
+			wallet.cancel_run(str(result["receipt"]["runId"]))
+		return
+	if result.get("ok", false):
+		run_id = str(result["receipt"]["runId"])
+	else:
+		run_error = str(result.get("code", "SAVE_UNAVAILABLE"))
+
+func abandon_run() -> void:
+	if not run_id.is_empty():
+		wallet.cancel_run(run_id)
+	run_id = ""
+	run_error = ""
+	run_token += 1
+
+func settle_round(is_excerpt: bool) -> void:
+	result_world_button.hide()
+	result_wallet.show()
+	result_wallet.add_theme_color_override("font_color", GOLD)
+	if is_excerpt or not GiftWallet.is_formal(round_id):
+		result_wallet.text = "연습 연주는 선물을 쓰지 않아요."
+		result_wallet.add_theme_color_override("font_color", MUTED)
+		return
+	var count := 0
+	for result in judge.results.values():
+		if Grades.delivered(result["grade"]):
+			count += 1
+	if run_id.is_empty():
+		result_wallet.text = "선물이 부족해 정산하지 못했어요." if run_error == "INSUFFICIENT_STOCK" else "이 기기에 선물을 기록하지 못했어요."
+		result_wallet.add_theme_color_override("font_color", Color("#ffb59e"))
+		return
+	result_wallet.text = "선물을 정리하는 중…"
+	var settling := run_id
+	run_id = ""
+	wallet.finish_run(settling, count, on_round_settled.bind(count))
+
+func on_round_settled(result: Dictionary, count: int) -> void:
+	if state != Run.COMPLETE:
+		return
+	if not result.get("ok", false):
+		result_wallet.text = "이 기기에 선물을 기록하지 못했어요."
+		result_wallet.add_theme_color_override("font_color", Color("#ffb59e"))
+		return
+	var ready := int(result["receipt"].get("balances", {}).get("ready", 0))
+	result_wallet.text = "보낼 선물 +%s개  →  모두 %s개" % [GiftWallet.short(count * GiftWallet.BUNDLE), GiftWallet.short(ready)]
+	haptics.play("reward")
+	result_world_button.visible = wallet.can_open_world() and ready > 0
+	fit_intermission(525.0)

@@ -16,6 +16,7 @@ var back_button: Button
 var start_button: Button
 
 func _ready() -> void:
+	preload("res://modes/shared/fonts.gd").install()
 	get_window().title = "리듬 산타"
 	var ui_theme := Theme.new()
 	ui_theme.default_font = UI_FONT

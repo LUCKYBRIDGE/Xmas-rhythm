@@ -13,7 +13,7 @@
 <body>
   <div class="page">
     <header class="topbar">
-      <div class="brand"><img src="../../assets/art/rhythm-santa-icon.png" alt="" width="34" height="34">리듬 산타</div>
+      <a class="brand" href="../../"><img src="../../assets/art/rhythm-santa-icon.png" alt="" width="34" height="34">리듬 산타<small>게임으로</small></a>
       <div class="preferences">
         <label><input type="checkbox" id="sound"> 배달 효과음</label>
         <label><input type="checkbox" id="motion"> 효과 줄이기</label>
@@ -34,6 +34,8 @@
           <p class="sack-hint"><span>자루에 남은 선물</span><span id="sack-capacity"></span></p>
         </div>
       </section>
+      <p id="ledger-banner" class="ledger-banner" role="note" hidden></p>
+      <p id="save-status" class="save-status" role="alert" hidden></p>
       <p id="load-status" role="status">세계지도를 불러오고 있어요.</p>
       <div class="atlas" id="atlas" hidden>
         <section class="map-panel" id="map-frame" aria-label="세계지도">
@@ -191,7 +193,7 @@
           <button type="button" id="route-launch" class="send" disabled>경로 출발</button>
         </div>
       </section>
-      <p class="preview-note">플레이 시안 · 237개 지역에 보내 볼 수 있어요. 새로고침하면 연습 기록이 초기화됩니다.</p>
+      <p class="preview-note" id="preview-note">237개 지역에 선물을 보낼 수 있어요. 보낸 선물은 이 기기에 저장돼요.</p>
     </main>
   </div>
   <footer class="site-footer" data-site-footer data-info="../../web/info.html"></footer>

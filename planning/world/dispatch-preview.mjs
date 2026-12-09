@@ -36,15 +36,20 @@ function createMilestoneMarkers() {
   });
 }
 
-function setup(fixture, createDeliveryMap) {
+// ledger: { wallet, summary, sent } when the shared wallet is open, or { practice: true } as a labeled demo.
+function setup(fixture, createDeliveryMap, ledger) {
   const places = rows.map(place => ({ ...place, target: place.children }));
   for (const [id, [children]] of Object.entries(fixture.population.samples)) {
     if (places.find(place => place.id === id)?.target !== children) throw new Error("Region data differs from the UN fixture: " + id);
   }
-  const initialReady = fixture.wallet.steps.find(([op]) => op === "delivery")[2][1];
+  const practiceReady = fixture.wallet.steps.find(([op]) => op === "delivery")[2][1];
+  const wallet = ledger.wallet;
+  const initialReady = wallet ? ledger.summary.ready : practiceReady;
+  let sackCapacity = Math.max(1, initialReady);
   const markers = createMilestoneMarkers();
   let sort = { key: "population", descending: true };
-  let state = { place: places.find(place => place.id === "798"), ready: initialReady, sent: {}, dispatched: 0, stage: "ready", award: null };
+  let state = { place: places.find(place => place.id === "798"), ready: initialReady, sent: { ...(ledger.sent ?? {}) },
+    dispatched: wallet ? ledger.summary.dispatched : 0, stage: "ready", award: null };
   let orders = [];
   let route;
   let routeSummary;
@@ -74,6 +79,19 @@ function setup(fixture, createDeliveryMap) {
   const map = createDeliveryMap(get("world-map"), {
     places, onSelect: id => select(id), onDispute: showDispute,
     onCamera: ({ zoom }) => { get("zoom-value").textContent = Math.round(zoom * 100) + "%"; },
+  });
+  for (const [id, sent] of Object.entries(state.sent)) {
+    const place = places.find(entry => entry.id === id);
+    if (place && sent > 0) {
+      map.markDelivered(id, { medal: territoryMedal(sent, place.target), milestone: earnedMilestone(0, sent, place.target)?.id, instant: true });
+    }
+  }
+  // Another tab (a finished song, a punch round) can change the stock while the map is open.
+  wallet?.subscribe(message => {
+    if (message.type !== "changed" || state.stage !== "ready") return;
+    state = { ...state, ready: message.summary.ready, dispatched: message.summary.dispatched };
+    sackCapacity = Math.max(sackCapacity, state.ready);
+    render();
   });
   const placeButtons = new Map(places.map(place => {
     const button = document.createElement("button");
@@ -149,7 +167,7 @@ function setup(fixture, createDeliveryMap) {
   }
 
   function jumpToRank(rank) {
-    if (state.stage === "flying") return;
+    if (state.stage === "flying" || state.stage === "saving") return;
     const place = ranking[rank - 1];
     if (!Number.isInteger(rank) || !place) {
       renderRank("1위부터 " + ranking.length + "위까지 입력해 주세요.", true);
@@ -194,8 +212,8 @@ function setup(fixture, createDeliveryMap) {
     const percent = formatPercent(sent, target);
     get("ready").textContent = format(state.ready);
     get("delivered").textContent = format(state.dispatched);
-    get("sack-fill").style.width = (state.ready * 100 / initialReady) + "%";
-    get("sack-capacity").textContent = "처음 " + format(initialReady) + "개";
+    get("sack-fill").style.width = Math.min(100, state.ready * 100 / sackCapacity) + "%";
+    get("sack-capacity").textContent = wallet ? (state.ready ? "연주로 모은 선물" : "선물 배달 연주로 채워요") : "연습판 · 처음 " + format(practiceReady) + "개";
     get("percent").textContent = percent;
     const medal = territoryMedal(sent, target);
     get("territory-status").dataset.medal = medal || "";
@@ -243,7 +261,7 @@ function setup(fixture, createDeliveryMap) {
   function render() {
     const order = quantity();
     const goal = nextMilestone(order.sent, state.place.target);
-    const busy = state.stage === "flying";
+    const busy = state.stage === "flying" || state.stage === "saving";
     const ready = state.stage === "ready";
     get("place-name").textContent = state.place.name;
     get("place-region").textContent = state.place.region;
@@ -272,7 +290,7 @@ function setup(fixture, createDeliveryMap) {
   }
 
   function select(id, center = false) {
-    if (state.stage === "flying") return;
+    if (state.stage === "flying" || state.stage === "saving") return;
     const place = places.find(place => place.id === id);
     if (!place) return;
     state = { ...state, place, stage: "ready", award: null };
@@ -348,20 +366,57 @@ function setup(fixture, createDeliveryMap) {
     startRouteScene(id, true);
   }
 
-  function startRouteScene(id, inTransit = false) {
+  async function startRouteScene(id, inTransit = false) {
     const order = route.entries.find(entry => entry.id === id);
     const place = places.find(entry => entry.id === id);
+    if (!route.saved?.includes(id)) {
+      if (!await commit(place, order.amount)) {
+        route = undefined;
+        state = { ...state, stage: "ready" };
+        render();
+        return;
+      }
+      route = { ...route, saved: [...(route.saved ?? []), id] };
+    }
     route = { ...route, active: id };
     state = { ...state, place, stage: "ready", award: null };
     get("amount").value = format(order.amount);
     animateDelivery(place, order.amount, state.sent[id] || 0, inTransit);
   }
 
-  function send(event) {
+  // The shared wallet records the delivery first; the flight only shows what is already saved.
+  async function commit(place, amount) {
+    if (!wallet) return true;
+    const result = await wallet.dispatch({ areaId: place.id, amount, target: place.target })
+      .catch(error => ({ ok: false, code: error.code ?? "SAVE_UNAVAILABLE" }));
+    if (result.ok) return true;
+    const reasons = { INSUFFICIENT_STOCK: "보낼 선물이 모자라요.", OVER_TARGET: "남은 어린이 수보다 많아요.",
+      LOCKED_COHORT: "아직 열리지 않은 연령대예요." };
+    showSaveError(reasons[result.code] ?? "이 기기에 기록하지 못했어요. 다시 시도해 주세요.");
+    const summary = await wallet.summary().catch(() => undefined);
+    if (summary) state = { ...state, ready: summary.ready, dispatched: summary.dispatched };
+    render();
+    return false;
+  }
+
+  function showSaveError(message) {
+    const status = get("save-status");
+    status.textContent = message;
+    status.hidden = false;
+    clearTimeout(showSaveError.timer);
+    showSaveError.timer = setTimeout(() => { status.hidden = true; }, 5200);
+  }
+
+  async function send(event) {
     event.preventDefault();
     const { sent, amount, valid } = quantity();
     if (state.stage !== "ready" || !valid || orders.length) return;
-    animateDelivery(state.place, amount, sent);
+    state = { ...state, stage: "saving" };
+    render();
+    const saved = await commit(state.place, amount);
+    state = { ...state, stage: "ready" };
+    if (saved) animateDelivery(state.place, amount, sent);
+    else render();
   }
 
   function animateDelivery(place, amount, sent, inTransit = false) {
@@ -622,13 +677,31 @@ function setup(fixture, createDeliveryMap) {
   setAmount(rainPreview ? 100000 : orders[0]?.amount ?? nextMilestone(0, state.place.target)?.amount);
 }
 
+async function openLedger() {
+  if (new URLSearchParams(location.search).has("practice")) return { practice: true };
+  try {
+    const { openWallet } = await import("../../web/gift-wallet.mjs");
+    const wallet = await openWallet();
+    const [summary, sent] = await Promise.all([wallet.summary(), wallet.deliveries("child")]);
+    return { wallet, summary, sent };
+  } catch (error) {
+    console.error(error);
+    return { practice: true, failed: true };
+  }
+}
+
 try {
-  const [response, { createDeliveryMap }] = await Promise.all([
-    fetch("./examples.json"), import("./dispatch-map.mjs"),
+  const [response, { createDeliveryMap }, ledger] = await Promise.all([
+    fetch("./examples.json"), import("./dispatch-map.mjs"), openLedger(),
   ]);
   if (!response.ok) throw new Error("World delivery examples are unavailable.");
   const fixture = await response.json();
-  setup(fixture, createDeliveryMap);
+  const banner = get("ledger-banner");
+  banner.hidden = !ledger.practice;
+  banner.textContent = ledger.failed ? "이 기기에 기록을 저장할 수 없어 연습판으로 열었어요. 보낸 선물은 새로고침하면 사라져요."
+    : "연습판이에요. 보낸 선물은 저장되지 않아요.";
+  if (ledger.practice) get("preview-note").textContent = "연습판 · 237개 지역에 보내 볼 수 있어요. 새로고침하면 연습 기록이 초기화됩니다.";
+  setup(fixture, createDeliveryMap, ledger);
   get("load-status").hidden = true;
   get("atlas").hidden = false;
   const notice = get("map-notice");

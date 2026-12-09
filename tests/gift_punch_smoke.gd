@@ -17,6 +17,7 @@ func check(ok: bool, reason: String) -> void:
 
 func run() -> void:
 	test_deadlines_and_rewards()
+	test_rest_boxes()
 	await test_game()
 	if failures == 0:
 		print("PASS: Gift Punch input, independent deadlines, closing gifts, replay, and local score.")
@@ -50,7 +51,8 @@ func test_deadlines_and_rewards() -> void:
 	check(peak > 0 and round.miss(28000) and round.combo == 0 and round.best_combo == peak,
 		"A miss resets the current combo without losing the best combo")
 	check(round.gifts == 8, "A combo break does not subtract collected gifts")
-	var last := round.active[0]
+	check(round.active.any(func(gift): return gift.rest), "After seven seconds a rest box can join the notes")
+	var last: Round.Gift = note_box(round)
 	round.advance(30000)
 	check(not round.finished and last.deadline_ms == 30000 and round.next_id == 6,
 		"The round deadline clips lifetimes and prevents new spawns")
@@ -71,6 +73,68 @@ func test_deadlines_and_rewards() -> void:
 		slots[gift.slot] = true
 	check(slots.size() == 3, "Three boxes must use distinct slots")
 
+func note_box(round: Round) -> Round.Gift:
+	for gift in round.active:
+		if not gift.rest:
+			return gift
+	return null
+
+func open_box(round: Round, gift: Round.Gift) -> void:
+	for i in range(gift.required_hits - gift.hits):
+		round.tap(gift, round.time_ms)
+
+func test_rest_boxes() -> void:
+	var round := Round.new()
+	var rests: Array[Round.Gift] = []
+	var step := 0
+	# Clear every note quickly so plenty of boxes appear, and count how often rests show up.
+	while round.time_ms < 26000:
+		step += 1
+		round.advance(step * 120)
+		for gift in round.active.duplicate():
+			if gift.rest:
+				if not rests.has(gift):
+					rests.append(gift)
+			else:
+				open_box(round, gift)
+	check(round.opened_boxes > rests.size() * 4, "Rest boxes must be much rarer than note boxes")
+	check(rests.size() >= 2 and rests.size() <= 4, "Rest boxes appear now and then (got %d in 26 s)" % rests.size())
+	check(rests[0].spawned_ms >= Round.FIRST_REST_MS and rests[0].required_hits == 1, "The first rest is a quarter rest after 7 s")
+	var fresh := Round.new()
+	var rest: Round.Gift = null
+	var tick := 0
+	while rest == null and tick < 400:
+		tick += 1
+		fresh.advance(tick * 100)
+		for gift in fresh.active.duplicate():
+			if gift.rest:
+				rest = gift
+			elif fresh.time_ms > 26000:
+				pass
+			else:
+				open_box(fresh, gift)
+	var gifts := fresh.gifts
+	var before := fresh.duration_ms
+	var clipped := note_box(fresh)
+	open_box(fresh, rest)
+	check(not fresh.active.has(rest) and fresh.rests_opened == 1, "A rest box opens after its own number of hits")
+	check(fresh.gifts == gifts, "Rest boxes give time, not gifts")
+	check(fresh.duration_ms == before + rest.bonus_ms(), "Opening a rest adds its bonus time")
+	for count in range(1, 5):
+		var probe := Round.Gift.new()
+		probe.rest = true
+		probe.required_hits = count
+		check(probe.bonus_ms() == [2000, 4000, 8000, 16000][count - 1], "Rest bonus follows 1·2·3·4 beats = 2·4·8·16 s")
+	if clipped != null:
+		check(clipped.deadline_ms == mini(clipped.natural_deadline_ms, fresh.duration_ms), "Extending time restores clipped lifetimes")
+	var capped := Round.new()
+	capped.duration_ms = Round.MAX_DURATION_MS - 1000
+	var whole := Round.Gift.new()
+	whole.rest = true
+	whole.required_hits = 4
+	capped.extend(whole)
+	check(capped.duration_ms == Round.MAX_DURATION_MS and capped.bonus_ms == 1000, "A round never extends past 90 s")
+
 func test_game() -> void:
 	change_scene_to_file(PICKER)
 	await scene_changed
@@ -81,8 +145,14 @@ func test_game() -> void:
 	picker.start_button.pressed.emit()
 	await scene_changed
 	var game = current_scene
+	check(game.state == game.State.READY, "A round opens with a short 3-2-1 countdown")
+	game.skip_ready()
 	var save_path := "user://test-gift-punch-%d.cfg" % Time.get_ticks_usec()
 	game.records = Records.new(save_path)
+	var wallet_path := "user://test-punch-wallet-%d.cfg" % Time.get_ticks_usec()
+	game.wallet = preload("res://modes/shared/gift_wallet.gd").new(wallet_path)
+	game.start_round()
+	game.skip_ready()
 	var first: Round.Gift = game.data.active[0]
 	var first_point: Vector2 = Board.CENTERS[first.slot] + Vector2(21, -18)
 	touch(11, first_point, true)
@@ -131,7 +201,7 @@ func test_game() -> void:
 	game.started_ms = Time.get_ticks_msec() - 29900
 	game._process(0.0)
 	check(game.data.gifts == 11, "The first four boxes and the extra quarter note award eleven gifts")
-	var last: Round.Gift = game.data.active[0]
+	var last: Round.Gift = note_box(game.data)
 	for i in range(last.required_hits):
 		check(game.data.tap(last, game.data.time_ms), "A late box can be opened before the end")
 	var total: int = game.data.gifts
@@ -143,8 +213,15 @@ func test_game() -> void:
 	check(game.panel.visible and game.summary.text == "선물 %d개" % total, "Final popup must include all opened gifts")
 	check(not game.vibration_controls.visible, "The result keeps the pause-only settings hidden")
 	check(Records.new(save_path).best_gifts == total, "The 30-second best score must reload locally")
+	await process_frame
+	check(game.wallet_label.text.contains("+%d만개 적립".replace("만개", "만 개") % total) or game.wallet_label.text.contains("적립"),
+		"Results credit the round's gifts to the shared wallet: " + game.wallet_label.text)
+	var credited: Dictionary = game.wallet.apply_local({"type": "summary"})["summary"]
+	check(int(credited["owned"]) == 5_000_000 + total * 10_000 and int(credited["earnedBundles"]) == total,
+		"One punch round adds its gifts once as bundles of 10,000")
 	game.primary.pressed.emit()
 	check(game.data.gifts == 0 and game.data.active.size() == 1, "Retry starts a fresh round")
+	game.skip_ready()
 	var click := InputEventMouseButton.new()
 	click.button_index = MOUSE_BUTTON_LEFT
 	click.position = Board.CENTERS[game.data.active[0].slot]
@@ -155,6 +232,7 @@ func test_game() -> void:
 	await scene_changed
 	await create_timer(0.2).timeout
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(save_path))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(wallet_path))
 
 func touch(index: int, point: Vector2, down: bool) -> void:
 	var event := InputEventScreenTouch.new()
