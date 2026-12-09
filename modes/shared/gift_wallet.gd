@@ -42,12 +42,36 @@ static func need_for(song_id: String) -> int:
 func request_summary(done: Callable) -> void:
 	send({"type": "summary"}, done)
 
-func start_run(kind: String, song_id: String, done: Callable) -> void:
-	send({"type": "startRun", "runId": "%s-%d-%d" % [kind, Time.get_unix_time_from_system(), randi()],
-		"kind": kind, "songId": song_id}, done)
+## A destination {"areaId", "target"} makes a delivery run land on that area when it settles (web only).
+func start_run(kind: String, song_id: String, done: Callable, destination := {}) -> void:
+	var command := {"type": "startRun", "runId": "%s-%d-%d" % [kind, Time.get_unix_time_from_system(), randi()],
+		"kind": kind, "songId": song_id}
+	if web_wallet != null and not destination.is_empty():
+		command["areaId"] = str(destination["areaId"])
+		command["target"] = int(destination["target"])
+	send(command, done)
 
-func finish_run(run_id: String, bundles: int, done: Callable) -> void:
-	send({"type": "finishRun", "runId": run_id, "bundles": bundles}, done)
+## Delivery runs pass the song grade: the web wallet adds a bonus (or drops a few gifts) by grade.
+func finish_run(run_id: String, bundles: int, done: Callable, area_id := "", grade := "") -> void:
+	var command := {"type": "finishRun", "runId": run_id, "bundles": bundles}
+	if web_wallet != null and not area_id.is_empty():
+		command["areaId"] = area_id
+	if web_wallet != null and not grade.is_empty():
+		command["grade"] = grade
+	send(command, done)
+
+## The country the player chose before the song: {"areaId", "name", "target", "sent"}, or {} for none.
+func destination() -> Dictionary:
+	if web_window == null or str(JavaScriptBridge.eval("typeof window.xmasDestination")) != "object":
+		return {}
+	var parsed = JSON.parse_string(str(JavaScriptBridge.eval("JSON.stringify(window.xmasDestination || {})")))
+	if not parsed is Dictionary or not parsed.has("areaId"):
+		return {}
+	return parsed
+
+func choose_destination() -> void:
+	if web_window != null and str(JavaScriptBridge.eval("typeof window.xmasChooseDestination")) == "function":
+		web_window.xmasChooseDestination()
 
 func cancel_run(run_id: String) -> void:
 	if not run_id.is_empty():

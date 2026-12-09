@@ -87,6 +87,9 @@ var run_token := 0
 var run_error := ""
 var shortage_song := ""
 var wallet_line: Label
+# The country this trip delivers to (web lobby picks it). Empty: songs fill the ready stock as before.
+var destination: Dictionary = {}
+var destination_button: Button
 var briefing_cost: Label
 var result_wallet: Label
 var result_world_button: Button
@@ -227,6 +230,8 @@ func _ready() -> void:
 	haptics = Feel.Haptics.new()
 	if wallet == null:
 		wallet = GiftWallet.new()
+	if destination.is_empty():
+		destination = wallet.destination()
 	var settings := ConfigFile.new()
 	if settings.load(SETTINGS_PATH) == OK:
 		vibration_enabled = settings.get_value("accessibility", "vibration", true)
@@ -486,6 +491,16 @@ func build_home() -> void:
 	wallet_style.content_margin_bottom = 8.0
 	wallet_line.add_theme_stylebox_override("normal", wallet_style)
 	home.add_child(wallet_line)
+	destination_button = button("", false)
+	destination_button.custom_minimum_size.y = 84.0
+	destination_button.add_theme_font_size_override("font_size", 26)
+	var teal := Color("#1f7487")
+	destination_button.add_theme_stylebox_override("normal", lip_style(teal, false))
+	destination_button.add_theme_stylebox_override("hover", lip_style(teal.lightened(0.08), false))
+	destination_button.add_theme_stylebox_override("pressed", lip_style(teal.darkened(0.1), true))
+	destination_button.pressed.connect(func(): wallet.choose_destination())
+	destination_button.visible = OS.has_feature("web")
+	home.add_child(destination_button)
 	var tabs := HBoxContainer.new()
 	tabs.add_theme_constant_override("separation", 12)
 	home.add_child(tabs)
@@ -534,16 +549,16 @@ const SONG_STARS := {"practice": 1, "carol": 2, "jingle": 3}
 # A song is a stage card: name, difficulty stars and the best result so far, with time or cost on the right.
 func add_home_song(home: VBoxContainer, which: String, caption: String, duration: String) -> void:
 	var card := button("", false)
-	card.custom_minimum_size.y = 118.0
+	card.custom_minimum_size.y = 104.0
 	card.pressed.connect(open_home_song.bind(which))
 	home.add_child(card)
 	var name_label := label(caption, 36, CREAM)
-	name_label.position = Vector2(24, 12)
+	name_label.position = Vector2(24, 8)
 	name_label.add_theme_color_override("font_outline_color", Color("#0d1226"))
 	name_label.add_theme_constant_override("outline_size", 6)
 	card.add_child(name_label)
 	var sub := label("", 22, GOLD)
-	sub.position = Vector2(26, 64)
+	sub.position = Vector2(26, 60)
 	card.add_child(sub)
 	var badge := PanelContainer.new()
 	badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -572,6 +587,8 @@ func set_home_practice(practice: bool) -> Button:
 	home_tabs[0].set_pressed_no_signal(not practice)
 	home_tabs[1].set_pressed_no_signal(practice)
 	home_hint.text = "연습할 곡 → 마디를 골라요" if practice else "곡을 골라 연주하면 썰매에 선물이 실려요"
+	# With a destination the teal button already says where the song goes; drop the hint to keep one screen.
+	home_hint.visible = practice or destination.is_empty()
 	var featured := "practice"
 	for song in home_songs:
 		if not records.best_for(song).is_empty():
@@ -1466,8 +1483,36 @@ func update_wallet_line() -> void:
 	if wallet.summary.is_empty():
 		wallet_line.text = "선물 기록을 불러오는 중…"
 		return
+	update_destination_button()
 	wallet_line.text = "보유 선물 %s개  ·  보낼 선물 %s개" % [
 		GiftWallet.short(int(wallet.summary.get("owned", 0))), GiftWallet.short(int(wallet.summary.get("ready", 0)))]
+
+# Korean particle by the last syllable: 받침이 있으면 first, 없으면 second (ㄹ 받침 + 로 counts as none).
+static func with_josa(word: String, after_batchim: String, after_vowel: String) -> String:
+	if word.is_empty():
+		return word
+	var code := word.unicode_at(word.length() - 1)
+	if code < 0xAC00 or code > 0xD7A3:
+		return word + after_vowel
+	var batchim := (code - 0xAC00) % 28
+	var has := batchim != 0 and not (after_vowel == "로" and batchim == 8)
+	return word + (after_batchim if has else after_vowel)
+
+static func percent_text(sent: int, target: int) -> String:
+	if sent >= target:
+		return "100%"
+	var basis := sent * 10000 / target
+	return "0.01% 미만" if basis == 0 and sent > 0 else "%d.%02d%%" % [basis / 100, basis % 100]
+
+func update_destination_button() -> void:
+	if destination_button == null:
+		return
+	if destination.is_empty():
+		destination_button.text = "목적지 고르기"
+		return
+	var left := maxi(0, int(destination["target"]) - int(destination.get("sent", 0)))
+	destination_button.text = "목적지  %s  ·  아이 %s명 남음  (바꾸기)" % [destination["name"], GiftWallet.short(left)] \
+		if left > 0 else "목적지  %s  ·  모두 받았어요  (바꾸기)" % destination["name"]
 
 func missing_gifts(song: String) -> int:
 	if not GiftWallet.is_formal(song) or wallet == null or wallet.summary.is_empty():
@@ -1484,8 +1529,9 @@ func update_briefing_cost() -> void:
 		briefing_cost.text = "선물 %s개가 부족해요.\n선물펀치에서 모아 오면 출발해요!" % GiftWallet.short(missing)
 		start_button.text = "선물펀치에서 모으기"
 	else:
-		briefing_cost.text = "선물 %s개를 싣고 출발해요. 성공한 음표 하나가 선물 1만 개가 돼요." % \
-			GiftWallet.short(GiftWallet.need_for(briefing_song))
+		var place := (with_josa(destination["name"], "으로", "로") + " ") if not destination.is_empty() else ""
+		briefing_cost.text = "선물 %s개를 싣고 %s출발! 성공한 음표 하나 = 선물 1만 개\n판정 보너스  최고 +30%% · 훌륭 +20%% · 좋아 +10%% · 별로 -10%%" % [
+			GiftWallet.short(GiftWallet.need_for(briefing_song)), place]
 		start_button.text = "연주 시작"
 
 func on_start_pressed() -> void:
@@ -1506,7 +1552,7 @@ func request_start(which: String, section: Dictionary = {}) -> void:
 		return
 	start_round(which)
 	var token := run_token
-	wallet.start_run("delivery", which, on_delivery_run.bind(token))
+	wallet.start_run("delivery", which, on_delivery_run.bind(token), destination)
 
 func on_delivery_run(result: Dictionary, token: int) -> void:
 	if token != run_token:
@@ -1544,7 +1590,8 @@ func settle_round(is_excerpt: bool) -> void:
 	result_wallet.text = "선물을 정리하는 중…"
 	var settling := run_id
 	run_id = ""
-	wallet.finish_run(settling, count, on_round_settled.bind(count))
+	wallet.finish_run(settling, count, on_round_settled.bind(count), str(destination.get("areaId", "")),
+		Grades.for_accuracy(judge.song_accuracy()))
 
 func on_round_settled(result: Dictionary, count: int) -> void:
 	if state != Run.COMPLETE:
@@ -1554,7 +1601,36 @@ func on_round_settled(result: Dictionary, count: int) -> void:
 		result_wallet.add_theme_color_override("font_color", Color("#ffb59e"))
 		return
 	var ready := int(result["receipt"].get("balances", {}).get("ready", 0))
-	result_wallet.text = "보낼 선물 +%s개  →  모두 %s개" % [GiftWallet.short(count * GiftWallet.BUNDLE), GiftWallet.short(ready)]
-	haptics.play("reward")
-	result_world_button.visible = wallet.can_open_world() and ready > 0
+	var arrival: Dictionary = result["receipt"].get("arrival", {})
+	if not arrival.is_empty():
+		# Straight delivery: say where the gifts landed and how far the country is now.
+		var amount := int(arrival.get("amount", 0))
+		var target := maxi(1, int(arrival.get("target", 1)))
+		var sent := int(arrival.get("sent", 0))
+		destination["sent"] = sent
+		var place: String = destination.get("name", "목적지")
+		if bool(arrival.get("completed", false)):
+			result_wallet.text = "%s 어린이 모두에게 도착! 완료!" % place
+		elif amount > 0:
+			result_wallet.text = "%s에 선물 %s개 도착!  ·  %s 채움" % [place, GiftWallet.short(amount), percent_text(sent, target)]
+		else:
+			result_wallet.text = "%s 이미 모두 받았어요. 선물은 보낼 선물로 모아 두었어요." % with_josa(place, "은", "는")
+		if amount > 0 and amount < count * GiftWallet.BUNDLE:
+			result_wallet.text += "\n남은 %s개는 보낼 선물로" % GiftWallet.short(count * GiftWallet.BUNDLE - amount)
+		result_world_button.text = "지도에서 보기"
+	else:
+		result_wallet.text = "보낼 선물 +%s개  →  모두 %s개" % [GiftWallet.short(count * GiftWallet.BUNDLE), GiftWallet.short(ready)]
+		result_world_button.text = "세계지도에서 선물 보내기"
+	# Grade bonus first: it is the part of the result the player earned by playing well (or lost by playing badly).
+	var bonus := int(result["receipt"].get("bonusBundles", 0))
+	var grade_label: String = Grades.FEEDBACK.get(str(result["receipt"].get("grade", "")), {}).get("label", "")
+	if bonus > 0:
+		result_wallet.text = "%s 보너스  선물 +%s개!\n" % [grade_label, GiftWallet.short(bonus * GiftWallet.BUNDLE)] + result_wallet.text
+		haptics.play("record")
+	elif bonus < 0:
+		result_wallet.text = "썰매에서 떨어진 선물  -%s개\n" % GiftWallet.short(-bonus * GiftWallet.BUNDLE) + result_wallet.text
+		haptics.play("miss")
+	else:
+		haptics.play("reward")
+	result_world_button.visible = wallet.can_open_world() and (ready > 0 or not arrival.is_empty())
 	fit_intermission(525.0)

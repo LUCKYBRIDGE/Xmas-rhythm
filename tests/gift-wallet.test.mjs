@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createMemoryStore, createWallet, shortGifts } from "../web/gift-wallet.mjs";
-import { AREA_COUNT, BUNDLE, checkBackup, conserved, plan, newProfile, SONG_LIMITS, START_GIFTS } from "../web/gift-wallet-core.mjs";
+import { AREA_COUNT, BUNDLE, checkBackup, conserved, gradeBonus, plan, newProfile, SONG_LIMITS, START_GIFTS } from "../web/gift-wallet-core.mjs";
 
 const fixture = JSON.parse(readFileSync(new URL("../planning/world/examples.json", import.meta.url)));
 const wallet = () => createWallet(createMemoryStore(), { channel: null });
@@ -221,4 +221,64 @@ test("broken or tampered backups are refused before anything is written", async 
   tampered.profile.owned += 1;
   assert.equal((await target.restore(tampered)).code, "BAD_BACKUP");
   assert.deepEqual(await target.summary(), start);
+});
+
+test("a delivery run with a destination lands its gifts on that area; overflow waits as ready gifts", async () => {
+  const w = wallet();
+  const run = await w.startRun({ kind: "delivery", songId: "carol", areaId: "798", target: 3632 });
+  assert.ok(run.ok);
+  assert.equal((await w.finishRun(run.receipt.runId, 40, "410")).code, "RUN_CONFLICT", "the destination is fixed at start");
+  const settled = await w.finishRun(run.receipt.runId, 40, "798");
+  assert.ok(settled.ok);
+  assert.deepEqual(settled.receipt.arrival, { areaId: "798", amount: 3632, sent: 3632, target: 3632,
+    firstArrival: true, completed: true, unlocked: false });
+  assert.deepEqual(triple(await w.summary()), [START_GIFTS - 400_000, 400_000 - 3632, 3632]);
+  assert.equal((await w.summary()).completedChild, 1);
+  assert.deepEqual(await w.deliveries(), { "798": 3632 });
+  const again = await w.finishRun(run.receipt.runId, 40, "798");
+  assert.equal(again.receipt.replayed, true);
+  assert.deepEqual(triple(await w.summary()), [START_GIFTS - 400_000, 400_000 - 3632, 3632]);
+
+  const korea = await w.startRun({ kind: "delivery", songId: "jingle", areaId: "410", target: 6_446_600 });
+  const landed = await w.finishRun(korea.receipt.runId, 100, "410");
+  assert.equal(landed.receipt.arrival.amount, 1_000_000);
+  assert.equal((await w.deliveries())["410"], 1_000_000);
+  assert.ok(conserved((await w.exportBackup()).profile));
+  assert.ok(checkBackup(await w.exportBackup(), { targets: { "798": 3632, "410": 6_446_600 } }).ok,
+    "backups account for gifts that arrived straight from a song");
+});
+
+test("a destination run to a finished area keeps every gift as ready gifts", async () => {
+  const w = wallet();
+  const first = await w.startRun({ kind: "delivery", songId: "carol", areaId: "798", target: 3632 });
+  await w.finishRun(first.receipt.runId, 1, "798");
+  const second = await w.startRun({ kind: "delivery", songId: "carol", areaId: "798", target: 3632 });
+  const result = await w.finishRun(second.receipt.runId, 2, "798");
+  assert.equal(result.receipt.arrival.amount, 0);
+  assert.deepEqual(triple(await w.summary()), [START_GIFTS - 30_000, 30_000 - 3632, 3632]);
+  assert.equal((await w.startRun({ kind: "punch", areaId: "798", target: 1 })).code, "INVALID_AMOUNT");
+});
+
+test("the song grade adds magic gifts or drops some off the sleigh, and every gift stays accounted for", async () => {
+  assert.deepEqual(["perfect", "great", "good", "okay", "bad"].map(grade => gradeBonus(60, grade)), [18, 12, 6, 0, -6]);
+  assert.equal(gradeBonus(7, "bad"), 0, "small losses round toward zero");
+  const w = wallet();
+  const great = await w.startRun({ kind: "delivery", songId: "carol" });
+  const up = await w.finishRun(great.receipt.runId, 50, undefined, "perfect");
+  assert.equal(up.receipt.bonusBundles, 15);
+  assert.deepEqual(triple(await w.summary()), [START_GIFTS - 500_000, 650_000, 0]);
+  const poor = await w.startRun({ kind: "delivery", songId: "carol", areaId: "410", target: 6_446_600 });
+  const down = await w.finishRun(poor.receipt.runId, 30, "410", "bad");
+  assert.equal(down.receipt.bonusBundles, -3);
+  assert.equal(down.receipt.arrival.amount, 270_000, "only what stayed on the sleigh arrives");
+  assert.equal((await w.finishRun(poor.receipt.runId, 30, "410", "perfect")).code, "RUN_CONFLICT");
+  const summary = await w.summary();
+  assert.equal(summary.bonusBundles, 12);
+  const backup = await w.exportBackup();
+  assert.ok(conserved(backup.profile));
+  assert.ok(checkBackup(backup).ok);
+  const forged = structuredClone(backup);
+  forged.operations.find(op => op.receipt.bonusBundles === 15).receipt.bonusBundles = 40;
+  assert.equal(checkBackup(forged).reason, "history");
+  assert.equal((await w.startRun({ kind: "delivery", songId: "carol" })).ok, true);
 });

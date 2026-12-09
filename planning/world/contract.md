@@ -36,6 +36,14 @@ Godot → 웹 호출은 버전·요청 ID를 가진 비동기 메시지로 전�
 
 저장 대기 중 새로고침을 고려해 최종 결과를 `runs`에 먼저 내구성 있게 기록한 뒤, 정산을 같은 ID로 재시도한다. 예시는 `finish/<runId>`, 지도는 보내기 동작 한 번에 생성한 UUID다. 앱 재시작 시 **기록된** 정산 대기부터 복구한다. 최초 쓰기 전에 기기가 종료되면 결과 복구를 보장할 수 없다. 다른 탭 알림은 화면 갱신용이며 정합성은 저장 트랜잭션이 보장한다.
 
+## 목적지 배달과 판정 보너스 (2026-12-09 추가)
+
+- **목적지.** 웹 로비의 `선물배달`은 먼저 목적지 고르기(`?go=delivery`, 추천 4곳·검색, 스크롤 없는 한 화면)를 띄우고 `?game=delivery&area=<areaId>`로 게임을 연다. 메뉴는 `window.xmasDestination = {areaId, name, target, sent}`를 엔진 시작 전에 둔다. 목적지 없이 연주하면 예전처럼 `보낼 선물`로 쌓인다.
+- **시작.** `startRun({kind: "delivery", songId, areaId, target})`. 목적지는 시작 때 고정되고, 다른 `areaId`로 정산하면 `RUN_CONFLICT`.
+- **정산.** `finishRun(runId, bundles, areaId, grade)`. 보유에서 `bundles`를 싣고, 판정 보너스 `bonusBundles = trunc(bundles × 비율)`를 더한다. 비율은 `perfect +30% · great +20% · good +10% · okay 0 · bad −10%`(`GRADE_BONUS`). 실린 `(bundles + bonusBundles) × 1만` 중 목적지 어린이가 남은 만큼(`target − sent`)은 그 나라에 바로 도착하고 나머지는 `보낼 선물`이 된다. 영수증 `arrival = {areaId, amount, sent, target, firstArrival, completed, unlocked}`.
+- **보존식 확장.** `owned + ready + dispatched = 5,000,000 + (earnedBundles + bonusBundles) × 10,000`. `bonusBundles`는 음수일 수 있다(썰매에서 떨어진 선물). 백업 검사는 판정별 보너스 재계산, 보너스 합계, 정산 도착분을 지역 합계에 포함해 확인한다.
+- **세계지도에서 출발.** 지도의 나라 패널에 `여기로 배달 가기`(→ `../../?game=delivery&area=<id>`)를 붙이는 일은 지도 연출 작업과 합친 뒤 한다.
+
 ## 오류, 백업, 차후 로그인
 
 - `INSUFFICIENT_STOCK / OVER_TARGET / LOCKED_COHORT`는 아무것도 쓰지 않는다. 최신 상태와 한도를 다시 읽고 수량을 수정하게 한다. `ALREADY_SETTLED`에 해당하는 동일 요청은 성공 영수증 재표시다. 해금 축하·진동은 재생하지 않는다.
