@@ -5,7 +5,7 @@
 ## 30초 요약
 
 - **무엇인가.** Godot 4.7.2로 만든 웹 리듬 게임 **리듬 산타**. 공개 게임은 **선물 배달**(리듬)과 **선물펀치**(30초 두드리기, 쉼표 상자로 최대 90초)이고, 둘이 모은 선물을 **세계지도**에서 237개 국가·지역 어린이에게 보낸다.
-- **어디서 도나.** 저장소 [LUCKYBRIDGE/santa-rhythm](https://github.com/LUCKYBRIDGE/santa-rhythm)의 `main` 브랜치. `main`의 `docs/` 폴더를 GitHub Pages가 보여 주고, 공개 주소는 **[santa.knolquiz.com](https://santa.knolquiz.com/)**(Cloudflare DNS의 `santa` CNAME → `luckybridge.github.io`, DNS 전용·회색 구름). 예전 주소 `luckybridge.github.io/santa-rhythm`은 새 주소로 넘어간다.
+- **어디서 도나.** 저장소 [LUCKYBRIDGE/santa-rhythm](https://github.com/LUCKYBRIDGE/santa-rhythm)의 `main` 브랜치. `main`의 `docs/` 폴더를 GitHub Pages가 보여 주고, 공개 주소는 **[santa.knolquiz.com](https://santa.knolquiz.com/)**(Cloudflare DNS의 `santa` CNAME → `luckybridge.github.io`, DNS 전용·회색 구름, GitHub Pages 인증서·HTTPS 강제, 인증서 만료 2027-03-09 자동 갱신). 예전 주소 `luckybridge.github.io/santa-rhythm`은 새 주소로 넘어간다.
 - **선물 흐름.** 최초 500만 개 → 펀치 1개 = 보유 선물 1만 개 적립 → 정식 배달 곡 성공 음표 1개 = 보유에서 `보낼 선물`로 1만 개 → 세계지도에서 1개 단위로 보냄. 저장은 브라우저 IndexedDB(`santa-gift-wallet`) 하나를 메인·두 게임·지도가 함께 쓴다.
 - **마지막 상태.** 2026-12-09. `make check`(두 게임 스모크, 글꼴 범위, 지갑 10개)와 `make world-check`(27개) 통과. 로컬 `docs/` 빌드로 메인 잔액 카드, 지도 실시간 잔액, 보내기 저장·새로고침 유지까지 브라우저(390×844 모사)에서 확인.
 
@@ -77,7 +77,7 @@ make web-build && make web-serve   # 현재 소스의 공개 게임을 http://12
 | `66be184` · `806395d` | 웹 공용 하단(문의·개인정보처리방침·출처·저작권)과 공개 사이트 배포 |
 | `3591edc` | 선물 폭격·영토 번짐·메달 동전·불꽃, 받는 장면 개선, 낙하 카메라, 크게 보기·접기, 분쟁지역 반짝임, 순위 이동 |
 | `b89f888` | 인수인계 문서 |
-| 이번 작업 | 공용 선물 지갑(IndexedDB·두 탭 안전·멱등 정산)과 두 게임·메인·세계지도 연결, 선물펀치 쉼표 상자(1·2·3·4박 = +2·4·8·16초, 최대 90초)와 상자 그림 고도화, 3·2·1 카운트다운, 메달·다음 목표, 공용 진동 패턴·트라우마 흔들림·멈춤, 보조 한글 글꼴, 세계지도 공개(`world/map/`), `santa.knolquiz.com` 연결 |
+| `eef2fbe` · `10a3d11` · `5d17cef` | 공용 선물 지갑(IndexedDB·두 탭 안전·멱등 정산)과 두 게임·메인·세계지도 연결, 선물펀치 쉼표 상자(1·2·3·4박 = +2·4·8·16초, 최대 90초)와 상자 그림 고도화, 3·2·1 카운트다운, 메달·다음 목표, 공용 진동 패턴·트라우마 흔들림·멈춤, 보조 한글 글꼴, 세계지도 공개(`world/map/`), `santa.knolquiz.com` 연결 |
 
 ## 다음에 할 일 (우선순위 순)
 
@@ -96,6 +96,7 @@ make web-build && make web-serve   # 현재 소스의 공개 게임을 http://12
 - **시안 이미지가 낡았다.** `planning/world/dispatch-preview.png`는 이전 화면이다.
 - **브라우저 모사의 한계.** 연출 확인은 브라우저 창 크기 모사와 Godot PNG 렌더(`tools/render_*.gd`)로 했다. 소리, 진동, 실제 터치 감각, 저사양 기기 성능은 확인하지 않았다. 브라우저 창에서 펀치를 직접 플레이하면 매우 느려 정지 화면으로 확인했다.
 - **iOS는 진동이 없다.** Safari가 Vibration API를 지원하지 않는다. 소리·흔들림·멈춤만으로도 손맛이 나도록 맞춰 두었다.
+- **도메인 인증서가 멈추면.** 처음 등록 때 25분 동안 인증서가 나오지 않았다. `gh api -X PUT repos/LUCKYBRIDGE/santa-rhythm/pages --input -`로 `{"cname":null}` 후 `{"cname":"santa.knolquiz.com"}`를 다시 넣자 바로 발급됐다. 이때 GitHub가 `docs/CNAME`을 지웠다 만드는 커밋 2개를 남기므로 `git pull`한다.
 - **Cloudflare Pages를 쓰지 않은 이유.** `index.wasm`이 약 38MB라 Cloudflare Pages·Workers의 파일당 25MiB 한도를 넘는다. 그래서 Cloudflare는 DNS만 맡고(프록시 끔) 호스팅과 HTTPS 인증서는 GitHub Pages가 맡는다. 프록시(주황 구름)를 켜려면 영역의 SSL 모드가 `Full`인지 먼저 확인해야 하고, `knolquiz.com`의 다른 하위 도메인에 영향을 주는 영역 전체 설정은 바꾸지 않는다.
 - **펀치 기록 키를 올렸다.** 쉼표로 시간이 늘어나 `time_attack_rest_v2`부터 새로 기록한다. 이전 30초 고정 기록은 보이지 않는다.
 - **지갑은 기기별이다.** 다른 브라우저·기기와 공유되지 않고, 사이트 데이터를 지우면 처음 500만 개부터 다시 시작한다(백업 기능 전).
