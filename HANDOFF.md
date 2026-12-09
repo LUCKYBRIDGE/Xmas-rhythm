@@ -4,16 +4,16 @@
 
 ## 30초 요약
 
-- **무엇인가.** Godot 4.7.2로 만든 웹 리듬 게임 **리듬 산타**. 공개 게임은 **선물 배달**(리듬)과 **선물펀치**(30초 두드리기) 두 개다.
-- **어디서 도나.** 저장소 [LUCKYBRIDGE/santa-rhythm](https://github.com/LUCKYBRIDGE/santa-rhythm)의 `main` 브랜치. 공개 사이트는 [luckybridge.github.io/santa-rhythm](https://luckybridge.github.io/santa-rhythm/)이며 `main`의 `docs/` 폴더를 GitHub Pages가 그대로 보여 준다.
-- **지금 만드는 것.** 두 게임에서 모은 선물을 237개 국가·지역 어린이에게 보내는 **세계 배달**. 현재는 Godot 게임과 연결되지 않은 **독립 HTML 시안**(`planning/world/`)이다. 공개 사이트에는 들어가 있지 않다.
-- **마지막 상태.** 작업 트리 깨끗함, `main` = `origin/main`. `make check`와 `node --test tests/*.mjs`(27개) 모두 통과.
+- **무엇인가.** Godot 4.7.2로 만든 웹 리듬 게임 **리듬 산타**. 공개 게임은 **선물 배달**(리듬)과 **선물펀치**(30초 두드리기, 쉼표 상자로 최대 90초)이고, 둘이 모은 선물을 **세계지도**에서 237개 국가·지역 어린이에게 보낸다.
+- **어디서 도나.** 저장소 [LUCKYBRIDGE/santa-rhythm](https://github.com/LUCKYBRIDGE/santa-rhythm)의 `main` 브랜치. `main`의 `docs/` 폴더를 GitHub Pages가 보여 주고, 공개 주소는 **[santa.knolquiz.com](https://santa.knolquiz.com/)**(Cloudflare DNS의 `santa` CNAME → `luckybridge.github.io`, DNS 전용·회색 구름). 예전 주소 `luckybridge.github.io/santa-rhythm`은 새 주소로 넘어간다.
+- **선물 흐름.** 최초 500만 개 → 펀치 1개 = 보유 선물 1만 개 적립 → 정식 배달 곡 성공 음표 1개 = 보유에서 `보낼 선물`로 1만 개 → 세계지도에서 1개 단위로 보냄. 저장은 브라우저 IndexedDB(`santa-gift-wallet`) 하나를 메인·두 게임·지도가 함께 쓴다.
+- **마지막 상태.** 2026-12-09. `make check`(두 게임 스모크, 글꼴 범위, 지갑 10개)와 `make world-check`(27개) 통과. 로컬 `docs/` 빌드로 메인 잔액 카드, 지도 실시간 잔액, 보내기 저장·새로고침 유지까지 브라우저(390×844 모사)에서 확인.
 
 ## 처음 30분 안에 할 일
 
 ```sh
 make doctor          # Python 3.9+와 Godot 4.7.2 확인 (.local/toolchain/Godot.app을 자동으로 찾음)
-make check           # 에셋 가져오기, 두 게임 스모크 테스트, 세계 배달 설계 예시 검사
+make check           # 에셋 가져오기, 두 게임 스모크, 글꼴 범위, 지갑 규칙, 세계 배달 설계 예시 검사
 make world-check     # 세계 배달 설계 예시 + node 테스트
 make world-serve     # http://127.0.0.1:8182/planning/world/dispatch-preview.html
 make web-build && make web-serve   # 현재 소스의 공개 게임을 http://127.0.0.1:8080/ 에서 확인
@@ -27,12 +27,17 @@ make web-build && make web-serve   # 현재 소스의 공개 게임을 http://12
 | --- | --- | --- |
 | `main.tscn`, `scripts/` | 선물 배달 게임 | 판정 기준은 오디오 재생 시각 |
 | `modes/gift_punch/` | 선물펀치. `DESIGN.md`, `IMPLEMENTATION.md`부터 읽기 | |
+| `modes/shared/` | 두 게임 공용: `feel.gd`(진동 패턴·화면 흔들림), `gift_wallet.gd`(지갑 연결), `fonts.gd`(보조 글꼴 설치) | 값은 [손맛과 화면 지침](planning/game-feel.md)과 함께 고친다 |
+| `web/gift-wallet-core.mjs`, `web/gift-wallet.mjs` | 지갑 규칙(순수 함수)과 IndexedDB 저장·탭 간 알림. Godot는 `window.xmasWallet.request`로 부른다 | 계약 v1. 규칙을 바꾸면 `tests/gift-wallet.test.mjs` |
+| `planning/game-feel.md` | 손맛·화면 부품·재도전 장치 기준 | |
+| `tools/render_punch.gd`, `tools/render_delivery.gd` | 주요 장면을 PNG로 저장(`SHOT_DIR`) | 화면 확인용 |
+| `tools/font_fallback.py`, `assets/fonts/village-ui-extra.ttf` | 기본 글꼴에 없는 한글을 채우는 보조 글꼴 | 새 문자열 추가 후 `make check`가 빠진 글자를 알려 줌 |
 | `modes/mode_select.tscn`, `web/shell.html` | 네이티브·웹 첫 화면(게임 선택) | 웹 메뉴는 엔진을 불러오기 전에 뜬다 |
 | `web/site-footer.js·css`, `web/info.html` | 공용 하단(문의하기·개인정보처리방침·출처·© 놀퀴즈)과 안내 페이지 | 웹 첫 화면과 세계지도 시안이 함께 쓴다 |
-| `tools/export_web.py` | 웹 빌드. `--preview`는 `build/web-preview/`, 옵션 없으면 `docs/` | `docs/`는 배포할 때만 갱신 |
+| `tools/export_web.py` | 웹 빌드. `--preview`는 `build/web-preview/`, 옵션 없으면 `docs/`. 세계지도 시안을 `world/map/`으로, 지갑·하단을 `web/`으로 복사 | `docs/`는 배포할 때만 갱신. `docs/CNAME` 유지 |
 | `docs/` | GitHub Pages 산출물 | 직접 수정하지 않는다 |
 | `planning/world-delivery.md` | 세계 배달의 결정 사항과 단계별 진행표 | |
-| `planning/world/` | 세계 배달 규격 문서, 시안 코드, 자료 | 아래 표 참고 |
+| `planning/world/` | 세계 배달 규격 문서와 지도 코드, 자료. 웹 빌드의 `world/map/` 원본 | 아래 표 참고. `?practice`는 저장 없는 연습판 |
 | `tools/world_boundary_data.py`, `tools/world_region_data.py` | 지도 경계와 237개 지역 통계 생성기 | 원본은 `.local/`(Git 제외) |
 | `tests/*.gd`, `tests/world-*.test.mjs` | Godot 스모크, 세계 배달 Node 테스트 | |
 | `.local/` | Godot 실행 파일, 자료 원본, 로그 | Git 제외. 새 환경에는 없다 |
@@ -71,13 +76,16 @@ make web-build && make web-serve   # 현재 소스의 공개 게임을 http://12
 | `9f68692` | 대한민국 관점 지도로 교체, 237개 지역 자료·정렬·검색, 분쟁지역 표기, 진입 팝업 |
 | `66be184` · `806395d` | 웹 공용 하단(문의·개인정보처리방침·출처·저작권)과 공개 사이트 배포 |
 | `3591edc` | 선물 폭격·영토 번짐·메달 동전·불꽃, 받는 장면 개선, 낙하 카메라, 크게 보기·접기, 분쟁지역 반짝임, 순위 이동 |
+| `b89f888` | 인수인계 문서 |
+| 이번 작업 | 공용 선물 지갑(IndexedDB·두 탭 안전·멱등 정산)과 두 게임·메인·세계지도 연결, 선물펀치 쉼표 상자(1·2·3·4박 = +2·4·8·16초, 최대 90초)와 상자 그림 고도화, 3·2·1 카운트다운, 메달·다음 목표, 공용 진동 패턴·트라우마 흔들림·멈춤, 보조 한글 글꼴, 세계지도 공개(`world/map/`), `santa.knolquiz.com` 연결 |
 
 ## 다음에 할 일 (우선순위 순)
 
-1. **공용 저장과 두 게임 연결.** IndexedDB 지갑, 최초 500만 개 지급, 완주 정산, 무료 연습, 두 탭 동시 쓰기. 기준은 [contract.md](planning/world/contract.md)와 [acceptance.md](planning/world/acceptance.md)의 1단계·E01~E04.
-2. **세계지도를 실제 게임에 넣기.** 시안을 웹 빌드에 포함하고(`tools/export_web.py`가 복사할 파일 추가), 메인과 결과 화면에서 진입. 지금 시안은 새로고침하면 기록이 사라지는 연습판이다.
-3. **연령대 해금, 백업·복원, 선택 로그인.** [world-delivery.md](planning/world-delivery.md#이어서-구현할-순서와-완료-기준) 진행표 순서.
-4. **실기기 검수.** 휴대폰에서 220상자 폭격의 프레임, 아래 시트 패널, 터치로 분쟁지역 누르기. 아직 브라우저 모사로만 확인했다.
+1. **휴대폰 실기기 검수.** 안드로이드 크롬에서 진동 패턴의 세기·길이, 펀치 상자 타격감, 쉼표 연장 연출, 배달 판정 진동을 직접 느껴 보고 [손맛 지침](planning/game-feel.md)의 값을 조정. 지도 220상자 폭격 프레임과 아래 시트 패널도 함께.
+2. **밸런스 측정.** 펀치 한 판의 선물(메달 기준 동 20 · 은 45 · 금 75개 = 20만~75만 개, 실제 분포는 아직 미측정)과 곡 입장 조건(캐럴 69만·징글벨 125만)을 비교해, 초보자가 곡 하나를 다시 열기까지 펀치 몇 판이 드는지 측정.
+3. **연령대 해금 화면.** 지갑은 어린이 237곳 완료 시 `unlocked`에 성인 연령대를 넣지만, 지도에는 아직 연령대 고르기 화면이 없다. [world-delivery.md](planning/world-delivery.md#이어서-구현할-순서와-완료-기준) 진행표 순서.
+4. **백업·복원, 선택 로그인.** 지갑 스키마 v1 기준(`contract.md`).
+5. **시안 이미지 갱신.** `planning/world/dispatch-preview.png`.
 
 ## 알려진 문제와 남은 확인
 
@@ -86,12 +94,16 @@ make web-build && make web-serve   # 현재 소스의 공개 게임을 http://12
 - **세계은행 응답은 바뀔 수 있다.** `tools/world_region_data.py`는 원본 SHA-256을 고정해 두어 새로 받은 파일이 다르면 멈춘다. 갱신할 때는 해시와 결과를 함께 바꾸고 테스트 기대값(`tests/world-regions.test.mjs`)을 확인한다.
 - **자료 원본은 `.local/`에만 있다.** 경계 생성기는 `--source-dir` 없이 실행하면 고정된 Natural Earth 커밋에서 직접 받는다. 지역 생성기는 다운로드하지 않으므로 `SOURCES`에 적힌 UN·세계은행 URL의 파일을 `.local/region-source/`에 같은 이름으로 넣어야 한다. 순서는 경계 생성기 → 지역 생성기.
 - **시안 이미지가 낡았다.** `planning/world/dispatch-preview.png`는 이전 화면이다.
-- **브라우저 모사의 한계.** 연출 확인은 데스크톱 브라우저 창 크기 조절로 했다. 소리, 진동, 실제 터치 감각, 저사양 기기 성능은 확인하지 않았다.
+- **브라우저 모사의 한계.** 연출 확인은 브라우저 창 크기 모사와 Godot PNG 렌더(`tools/render_*.gd`)로 했다. 소리, 진동, 실제 터치 감각, 저사양 기기 성능은 확인하지 않았다. 브라우저 창에서 펀치를 직접 플레이하면 매우 느려 정지 화면으로 확인했다.
+- **iOS는 진동이 없다.** Safari가 Vibration API를 지원하지 않는다. 소리·흔들림·멈춤만으로도 손맛이 나도록 맞춰 두었다.
+- **Cloudflare Pages를 쓰지 않은 이유.** `index.wasm`이 약 38MB라 Cloudflare Pages·Workers의 파일당 25MiB 한도를 넘는다. 그래서 Cloudflare는 DNS만 맡고(프록시 끔) 호스팅과 HTTPS 인증서는 GitHub Pages가 맡는다. 프록시(주황 구름)를 켜려면 영역의 SSL 모드가 `Full`인지 먼저 확인해야 하고, `knolquiz.com`의 다른 하위 도메인에 영향을 주는 영역 전체 설정은 바꾸지 않는다.
+- **펀치 기록 키를 올렸다.** 쉼표로 시간이 늘어나 `time_attack_rest_v2`부터 새로 기록한다. 이전 30초 고정 기록은 보이지 않는다.
+- **지갑은 기기별이다.** 다른 브라우저·기기와 공유되지 않고, 사이트 데이터를 지우면 처음 500만 개부터 다시 시작한다(백업 기능 전).
 
 ## 작업 방식
 
 - 설명과 커밋 메시지는 한국어, 커밋은 Conventional Commits(`feat:`, `fix:`, `chore:` …). 사용자가 요청할 때만 커밋·푸시한다.
 - Codex도 같은 파일(특히 `planning/world/`)을 수정해 왔다. 편집 전에 `git status`와 파일 수정 시각을 확인하고, 남의 미커밋 변경을 덮어쓰지 않는다.
 - 게임·에셋을 바꾸면 `make check`, 세계 배달을 바꾸면 `make world-check`, 화면을 바꾸면 브라우저로 실제 상태를 보고 보고한다. 웹·입력은 [플레이 검수 스킬](skills/santa-rhythm-playtest/SKILL.md), 세계 배달은 [세계 배달 스킬](skills/santa-rhythm-world-delivery/SKILL.md).
-- 공개 배포는 `python3 tools/export_web.py --godot .local/toolchain/Godot.app/Contents/MacOS/Godot`로 `docs/`를 만든 뒤 로컬에서 열어 보고 커밋·푸시한다. Pages 빌드는 `gh api repos/LUCKYBRIDGE/santa-rhythm/pages/builds/latest`로 확인한다.
+- 공개 배포는 `python3 tools/export_web.py --godot .local/toolchain/Godot.app/Contents/MacOS/Godot`로 `docs/`를 만든 뒤 `python3 -m http.server 8183 --directory docs`로 열어 보고 커밋·푸시한다. Pages 빌드는 `gh api repos/LUCKYBRIDGE/santa-rhythm/pages/builds/latest`, 도메인은 `gh api repos/LUCKYBRIDGE/santa-rhythm/pages`(`cname`, `https_enforced`)로 확인한다.
 - 작업을 마치면 이 문서의 “마지막 상태”, “최근 작업 기록”, “다음에 할 일”을 갱신한다.

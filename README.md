@@ -1,6 +1,10 @@
 # 리듬 산타
 
-첫 화면에서 **선물 배달**을 고르거나 **선물펀치**를 고를 수 있습니다. 선물펀치에서는 음표 상자가 사라지기 전에 정해진 횟수만큼 두드려 30초 동안 선물을 모읍니다. 자세한 규칙은 [선물펀치 설계](modes/gift_punch/DESIGN.md)에 있습니다.
+공개 주소: **[santa.knolquiz.com](https://santa.knolquiz.com/)**
+
+첫 화면에서 **선물 배달**, **선물펀치**, **세계지도**를 고를 수 있습니다. 세 곳은 하나의 선물 지갑을 함께 씁니다. 처음 500만 개를 받고, **선물펀치**에서 선물을 모으고(1개 = 1만 개), **선물 배달** 연주로 썰매에 싣고(성공한 음표 1개 = 1만 개), **세계지도**에서 237개 나라·지역의 어린이에게 보냅니다.
+
+선물펀치에서는 음표 상자가 사라지기 전에 정해진 횟수만큼 두드려 30초 동안 선물을 모읍니다. 가끔 나오는 쉼표 상자를 열면 시간이 2·4·8·16초 늘어납니다. 자세한 규칙은 [선물펀치 설계](modes/gift_punch/DESIGN.md), 진동·흔들림·화면 부품 기준은 [손맛과 화면 지침](planning/game-feel.md)에 있습니다.
 
 선물 배달에서는 캐럴의 음표가 금빛 판정선에 닿을 때 누르고, 음표의 뒤끝이 판정선에 닿을 때 떼면 산타가 선물을 배달합니다. 반 박자부터 네 박자까지 누르는 길이를 직접 연주하고, 양쪽을 덮는 쉼표에서는 손을 뗀 채 다음 박자를 기다립니다.
 
@@ -97,7 +101,7 @@ PATH="$PWD/.local/audio-venv/bin:$PATH" .local/audio-venv/bin/python tools/make_
 
 - 입력 오차를 보여주는 [osu! 정확도 표시](https://osu.ppy.sh/wiki/en/Gameplay/Accuracy)와 어려운 구간을 연습하는 [태고의 달인 Improvement Support](https://www.bandainamcoent.com/es_mx/news/taiko-no-tatsujin-rhythm-festival-free-dondon-update)를 참고했습니다. 결과 화면의 안내와 다음 행동은 방금 끝난 연주의 판정과 추천 마디에 맞춰 Godot에서 표시합니다.
 - 웹 첫 화면과 선물펀치 안내는 HTML로 바로 열립니다. 게임을 시작하면 공유 Godot 런타임과 선택한 모드의 패키지를 불러옵니다.
-- GitHub Pages 산출물을 준비할 때 `python3 tools/export_web.py`로 `docs/`를 갱신합니다. `godot`이 `PATH`에 없다면 `--godot /path/to/godot`을 덧붙입니다. **Web Delivery** 프리셋은 캐럴과 채보를, **Web Punch** 프리셋은 선물펀치에 필요한 파일을 묶습니다.
+- GitHub Pages 산출물을 준비할 때 `python3 tools/export_web.py`로 `docs/`를 갱신합니다. 세계지도는 `docs/world/map/`, 공용 지갑은 `docs/web/`에 함께 복사됩니다. `docs/CNAME`(`santa.knolquiz.com`)은 지우지 않습니다. `godot`이 `PATH`에 없다면 `--godot /path/to/godot`을 덧붙입니다. **Web Delivery** 프리셋은 캐럴과 채보를, **Web Punch** 프리셋은 선물펀치에 필요한 파일을 묶습니다.
 - 특정 출력 장치와 휴대폰의 체감 지연은 실기기에서 확인합니다. 판정에서 작은 오차를 허용하며, 짧은 음에서는 오차 허용 범위를 줄입니다.
 - 재생 시계와 입력 판정은 한 기준을 씁니다. 박자선·음표·쉼표는 같은 원근 계산으로 그리고, 배달할 집과 굴뚝은 3D 공간의 배달 대상에 고정합니다.
 
@@ -105,6 +109,8 @@ PATH="$PWD/.local/audio-venv/bin:$PATH" .local/audio-venv/bin/python tools/make_
 godot --headless --editor --import --quit
 godot --headless --script res://tests/rhythm_smoke.gd
 godot --headless --script res://tests/gift_punch_smoke.gd
+godot --headless --script res://tests/font_coverage.gd
+node --test tests/gift-wallet.test.mjs
 python3 planning/world/check_design.py
 ```
 
@@ -115,4 +121,4 @@ python3 planning/world/check_design.py
 - **음악** — 〈징글벨〉의 전통 멜로디를 바탕으로 게임용 반주와 연주용 종소리를 합성했습니다. [미국 의회도서관의 악보 기록](https://www.loc.gov/collections/american-sheet-music-1820-to-1860/articles-and-essays/greatest-hits-1820-60-variety-music-cavalcade/1850-to-1860/)
 - **음악** — 전통 웨일스 곡 *Nos Galan*의 멜로디를 바탕으로 이 게임의 〈아름답게 장식하세〉 음원과 음표 길이를 만들었습니다. 프로젝트 음원은 도구로 직접 합성했습니다. [전통 멜로디 참고](https://abcnotation.com/tunePage?a=trillian.mit.edu/~jc/music/abc/mirror/granis.net/rlwalker/abc/deckthehalls/0000)
 - **그림** — 프로젝트의 도안을 참고해 제작한 눈 덮인 밤 배경과 산타 썰매 스프라이트, 배달을 마친 산타의 결과 화면 일러스트를 사용했습니다.
-- **글꼴** — Noto Sans CJK KR을 서브셋으로 만든 Snowfield UI와 Noto Music을 사용합니다. [OFL 1.1](assets/fonts/OFL.txt)
+- **글꼴** — Noto Sans CJK KR을 서브셋으로 만든 Snowfield UI, Noto Sans KR을 서브셋으로 만든 보조 글꼴 Snowfield UI Extra(`tools/font_fallback.py`로 다시 생성), Noto Music을 사용합니다. [OFL 1.1](assets/fonts/OFL.txt)
