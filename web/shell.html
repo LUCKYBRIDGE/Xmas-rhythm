@@ -197,7 +197,10 @@
     .trip-more a { display: grid; place-items: center; min-height: 46px; border-radius: 14px; background: #0b1026cc; color: #d8e2f7; font-size: 15px; text-decoration: none; }
     /* How to play: the boxes look like the ones in the game, with the punches as dots. */
     .howto h1 { margin: 6px 0 0; font-size: clamp(40px, 12vw, 56px); color: #fff3d6; text-shadow: 0 3px 0 #a12d45, 0 6px 0 #5b1428; }
+    .howto { justify-content: center; }
     .howto .lead { margin: 4px 0 2px; font-size: 17px; color: #ffd299; }
+    .purse { justify-self: center; align-self: center; margin: 0 auto; padding: 6px 14px; border: 2px solid #ffffff22; border-radius: 999px; background: #0b1026cc; font-size: 14px; color: #c9d4ee; }
+    .purse b { color: #fff1d2; font-size: 16px; }
     .rules { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 0; padding: 0; list-style: none; }
     .rules li { padding: 9px 4px; border-radius: 14px; background: #0b1026cc; font-size: 14px; line-height: 1.25; word-break: keep-all; }
     .rules b { display: block; font-size: 22px; color: #ffd299; }
@@ -374,10 +377,11 @@
   <main class="picker howto" id="punch-guide" hidden>
     <h1>선물펀치</h1>
     <p class="lead">다 열 수는 없어요. 골라서 두드려요!</p>
+    <p class="purse" id="punch-purse" hidden>지금 보유 선물 <b id="punch-owned"></b></p>
     <ul class="rules">
-      <li><b>30초</b>시간 안에 최대한</li>
-      <li><b>V 수만큼</b>두드리면 상자 열림</li>
-      <li><b>빈 곳 탭</b>콤보가 끊겨요</li>
+      <li><b>30초</b>최대한 많이</li>
+      <li><b>V 수만큼</b>두드리면 열려요</li>
+      <li><b>빈 곳</b>치면 콤보 끊김</li>
     </ul>
     <div class="boxes">
       <h2>음표 상자 · 선물</h2>
@@ -908,6 +912,10 @@
       document.getElementById('game-picker').hidden = true;
       document.getElementById('punch-guide').hidden = false;
       startSnow();
+      Promise.all([walletModule, walletReady]).then(async ([module, wallet]) => {
+        document.getElementById('punch-owned').textContent = module.shortGifts((await wallet.summary()).owned) + '개';
+        document.getElementById('punch-purse').hidden = false;
+      }).catch(() => {});
     } else {
       showWallet();
       startSnow();

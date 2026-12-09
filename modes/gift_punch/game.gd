@@ -383,8 +383,10 @@ func show_results() -> void:
 	var headline := "새 최고기록!" if improved and saved else "시간 종료!"
 	var best := "최고기록 선물 %s개" % gift_amount(records.best_gifts) if saved else "기록을 저장하지 못했어요."
 	show_panel(headline, "선물 0개", "", best, "다시 도전")
-	set_stats([[str(data.opened_boxes), "연 상자"], [str(data.missed_boxes), "놓친 상자"],
-		[str(data.best_combo), "최대 콤보"], ["+%d초" % (data.bonus_ms / 1000), "쉼표 %d개" % data.rests_opened]])
+	set_stats([[str(data.opened_boxes), "연 상자"], [str(data.best_combo), "최대 콤보"],
+		["+%d초" % (data.bonus_ms / 1000), "늘린 시간"]])
+	# A new record already says so in the headline; the best line is only for runs below it.
+	hall_record.visible = saved and not improved
 	var medal := medal_for(data.gifts)
 	medal_label.visible = medal >= 0
 	if medal >= 0:
@@ -652,10 +654,13 @@ func build_ui() -> void:
 	stats_row = HBoxContainer.new()
 	stats_row.add_theme_constant_override("separation", 8)
 	content.add_child(stats_row)
-	for i in range(4):
+	# Three tiles, each in its own color: boxes (gift red), combo (gold), extra time (rest blue).
+	for tint in [Color("#ff8fa3"), GOLD, TIME_BLUE]:
 		var cell := PanelContainer.new()
 		cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		var cell_style := chip(Color("#0f1530"), Color("#ffffff1f"))
+		var cell_style := chip(Color(tint.darkened(0.8), 0.95), tint.darkened(0.2))
+		cell_style.set_border_width_all(2)
+		cell_style.border_width_bottom = 5
 		cell_style.set_corner_radius_all(16)
 		cell_style.content_margin_top = 8.0
 		cell_style.content_margin_bottom = 8.0
@@ -663,9 +668,9 @@ func build_ui() -> void:
 		var stack := VBoxContainer.new()
 		stack.add_theme_constant_override("separation", 0)
 		cell.add_child(stack)
-		var value := text_label("", 34, CREAM, true)
+		var value := text_label("", 40, CREAM, true)
 		stack.add_child(value)
-		stack.add_child(text_label("", 19, MUTED, true))
+		stack.add_child(text_label("", 20, tint, true))
 		stat_values.append(value)
 		stats_row.add_child(cell)
 	detail = text_label("", 26, CREAM, true)
