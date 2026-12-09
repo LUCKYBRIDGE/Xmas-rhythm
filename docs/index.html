@@ -43,8 +43,11 @@
       justify-items: center;
       background: linear-gradient(#10172e33, #10172ecc 70%), url("menu-sky.webp") center top / cover fixed;
     }
-    @font-face { font-family: "Village UI"; src: url("village-ui.otf") format("opentype"); font-display: swap; }
-    @font-face { font-family: "Village UI"; src: url("village-ui-extra.ttf") format("truetype"); font-display: swap; }
+    /* Type: Snowfield Sans (Pretendard subset) Medium for text and Bold for emphasis, Jua for titles and big numbers. */
+    @font-face { font-family: "Snowfield Sans"; font-weight: 400 500; src: url("ui-medium.otf") format("opentype"); font-display: swap; }
+    @font-face { font-family: "Snowfield Sans"; font-weight: 600 900; src: url("ui-bold.otf") format("opentype"); font-display: swap; }
+    @font-face { font-family: "Santa Display"; src: url("display-jua.woff2") format("woff2"); font-display: swap; }
+    .logo h1, .howto h1, .tile b, .hud strong, .big-start, .trip-head h1 { font-family: "Santa Display", "Snowfield Sans", system-ui, sans-serif; font-weight: 400; letter-spacing: 0; }
     /* Title screen: a game lobby, not a page. HUD on top, the sleigh and logo in the middle, three play tiles below. */
     .picker {
       position: relative;
@@ -55,7 +58,7 @@
       display: flex;
       flex-direction: column;
       gap: 12px;
-      font-family: "Village UI", system-ui, sans-serif;
+      font-family: "Snowfield Sans", system-ui, sans-serif;
       text-align: center;
     }
     .hud { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
@@ -884,7 +887,7 @@
           await new Engine({
             executable: 'index',
             mainPack: selected + '.pck',
-            fileSizes: {"index.wasm":39514754,"delivery.pck":5445096,"punch.pck":946516},
+            fileSizes: {"index.wasm":39514754,"delivery.pck":5861028,"punch.pck":1362336},
             onProgress(current, total) {
               if (total <= 0) return;
               progress.max = total;
