@@ -500,7 +500,7 @@
       const note = document.getElementById('wallet-note');
       try {
         const [module, wallet] = await Promise.all([walletModule, walletReady]);
-        const { shortGifts } = module;
+        const { shortGifts, SONG_LIMITS } = module;
         window.walletFormat = module;
         const summary = await wallet.summary();
         document.getElementById('backup-open').hidden = false;
@@ -510,7 +510,7 @@
         const badge = document.getElementById('world-badge');
         badge.hidden = summary.ready === 0;
         badge.textContent = shortGifts(summary.ready) + '개 대기';
-        const [hot, text] = nextMove(summary, 69 * 10_000);
+        const [hot, text] = nextMove(summary, Math.min(...Object.values(SONG_LIMITS)) * 10_000);
         note.textContent = text;
         note.classList.remove('error');
         for (const tile of document.querySelectorAll('.tile')) {
@@ -793,7 +793,7 @@
           await new Engine({
             executable: 'index',
             mainPack: selected + '.pck',
-            fileSizes: {"index.wasm":39514754,"delivery.pck":3504644,"punch.pck":933236},
+            fileSizes: {"index.wasm":39514754,"delivery.pck":3528372,"punch.pck":933892},
             onProgress(current, total) {
               if (total <= 0) return;
               progress.max = total;

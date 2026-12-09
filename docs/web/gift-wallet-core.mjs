@@ -8,17 +8,28 @@ export const DATASET_ID = "wpp2024-2026-tgo202601-v1";
 export const AREA_COUNT = 237;
 export const COHORTS = ["child", "youth", "mature", "middle", "senior"];
 // Formal songs: entry needs the chart's maximum bundles in stock. Practice and sections are free.
-export const SONG_LIMITS = Object.freeze({ carol: 69, jingle: 125 });
+// The limit is the chart's note count (two-hand charts count every chord tone and hold).
+export const SONG_LIMITS = Object.freeze({ silent: 47, carol: 69, wish: 82, jingle: 125, angels: 158, rush: 186 });
+// Difficulty 1–5 per song. Harder songs multiply what their successful notes deliver.
+export const SONG_LEVELS = Object.freeze({ silent: 1, carol: 2, wish: 3, jingle: 3, angels: 4, rush: 5 });
+export const LEVEL_PERCENT = Object.freeze([0, 100, 120, 150, 180, 220]);
 export const PROFILE_KEY = "main";
-// Song grade → share of the delivered bundles added as magic bonus (or lost off the sleigh when negative).
-export const GRADE_BONUS = Object.freeze({ perfect: 0.3, great: 0.2, good: 0.1, okay: 0, bad: -0.1 });
+// Song grade → percent of the delivered bundles added as magic bonus (or lost off the sleigh when negative).
+export const GRADE_BONUS = Object.freeze({ perfect: 30, great: 20, good: 10, okay: 0, bad: -10 });
 
-// Signed bundles a grade adds to n delivered bundles: +30% for perfect … −10% for bad (whole bundles, toward zero).
-export function gradeBonus(bundles, grade) {
-  const rate = GRADE_BONUS[grade] ?? 0;
-  if (rate === 0) return 0;
-  return Math.trunc(bundles * rate + (rate > 0 ? 1e-9 : -1e-9)) + 0;
+export const levelPercent = songId => LEVEL_PERCENT[SONG_LEVELS[songId]] ?? 100;
+
+// Signed bundles a song adds to n delivered bundles: n × level% × (100 + grade%) − n.
+// Gains round down and losses round toward zero, so a small run never loses a whole bundle by rounding.
+export function songBonus(bundles, grade, percent = 100) {
+  const scaled = bundles * percent * (100 + (GRADE_BONUS[grade] ?? 0));
+  const whole = bundles * 10_000;
+  const delivered = scaled >= whole ? Math.floor(scaled / 10_000) : Math.ceil(scaled / 10_000);
+  return delivered - bundles + 0;
 }
+
+// The grade alone (songs delivered before difficulty levels existed).
+export const gradeBonus = (bundles, grade) => songBonus(bundles, grade, 100);
 
 export const CODES = Object.freeze({
   INSUFFICIENT_STOCK: "INSUFFICIENT_STOCK",
@@ -110,7 +121,9 @@ function planStart({ runId, kind, songId = "", areaId = "", target = 0 }, { prof
   return { ok: true, writes: { run: record }, receipt: { runId, status: "active", balances: balances(profile) } };
 }
 
-function planFinish({ runId, bundles, areaId = "", grade = "okay" }, { profile, run, operation, delivery }, now) {
+function planFinish({ runId, bundles, areaId = "", grade: sentGrade = "" }, { profile, run, operation, delivery }, now) {
+  // A client that sends no grade (a game page from before grades) settles at plain value.
+  const grade = sentGrade || "okay";
   if (!run) return fail(CODES.UNKNOWN_RUN);
   if (!isCount(bundles)) return fail(CODES.INVALID_AMOUNT);
   if ((run.areaId ?? "") !== areaId) return fail(CODES.RUN_CONFLICT);
@@ -126,6 +139,7 @@ function planFinish({ runId, bundles, areaId = "", grade = "okay" }, { profile, 
   let arrival = null;
   let deliveryRow;
   let bonusBundles = 0;
+  let levelPct = 100;
   if (run.kind === "punch") {
     next = bump(profile, { owned: profile.owned + gifts, earnedBundles: profile.earnedBundles + bundles });
   } else {
@@ -133,7 +147,8 @@ function planFinish({ runId, bundles, areaId = "", grade = "okay" }, { profile, 
     if (profile.owned < gifts) return { ...fail(CODES.INSUFFICIENT_STOCK), balances: balances(profile) };
     if (!Object.hasOwn(GRADE_BONUS, grade)) return fail(CODES.INVALID_AMOUNT);
     // The stock loads `bundles`; the grade adds magic gifts or drops some off the sleigh on the way.
-    bonusBundles = gradeBonus(bundles, grade);
+    levelPct = sentGrade ? levelPercent(run.songId) : 100;
+    bonusBundles = songBonus(bundles, grade, levelPct);
     const loaded = gifts;
     gifts = (bundles + bonusBundles) * BUNDLE;
     next = bump(profile, { owned: profile.owned - loaded, ready: profile.ready + gifts,
@@ -154,7 +169,7 @@ function planFinish({ runId, bundles, areaId = "", grade = "okay" }, { profile, 
     }
   }
   const receipt = { operationId: "finish/" + runId, kind: run.kind, runId, songId: run.songId, bundles, gifts,
-    ...(run.kind === "delivery" ? { grade, bonusBundles } : {}),
+    ...(run.kind === "delivery" ? { grade, levelPct, bonusBundles } : {}),
     ...(arrival ? { arrival } : {}),
     before: balances(profile), balances: balances(next), revision: next.revision, at: now };
   const args = { runId, bundles, ...(run.areaId ? { areaId: run.areaId } : {}), ...(run.kind === "delivery" ? { grade } : {}) };
@@ -310,7 +325,10 @@ export function checkBackup(data, { targets } = {}) {
       if (op.receipt?.kind === "punch") punchBundles += bundles;
       else if (op.receipt?.kind === "delivery") {
         const bonus = op.receipt.bonusBundles ?? 0;
-        if (!Number.isSafeInteger(bonus) || bonus !== gradeBonus(bundles, op.args.grade ?? "okay")) return bad("history");
+        // Receipts before difficulty levels carry no levelPct and were worth 100%.
+        const percent = op.receipt.levelPct ?? 100;
+        if (percent !== 100 && percent !== levelPercent(op.receipt.songId)) return bad("history");
+        if (!Number.isSafeInteger(bonus) || bonus !== songBonus(bundles, op.args.grade ?? "okay", percent)) return bad("history");
         loadedBundles += bundles + bonus;
         bonusTotal += bonus;
       } else return bad("history");
