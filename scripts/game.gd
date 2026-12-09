@@ -504,14 +504,14 @@ func build_home() -> void:
 	home.add_child(wordmark)
 	for caption in [String.chr(0x1D160), GAME_TITLE, String.chr(0x1D15F)]:
 		if caption == GAME_TITLE:
-			var title := label(caption, 76, CREAM, true)
+			var title := label(caption, 66, CREAM, true)
 			title.add_theme_constant_override("outline_size", 8)
 			title.add_theme_color_override("font_outline_color", Color("#391a32"))
 			title.add_theme_constant_override("shadow_offset_y", 4)
 			title.add_theme_color_override("font_shadow_color", Color("#060919"))
 			wordmark.add_child(title)
 		else:
-			var note := label(caption, 45, GOLD, true)
+			var note := label(caption, 40, GOLD, true)
 			note.add_theme_font_override("font", Track.MUSIC_FONT)
 			note.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 			wordmark.add_child(note)
@@ -605,7 +605,7 @@ static func level_stars(song: String) -> String:
 func add_home_song(grid: GridContainer, which: String) -> void:
 	var song: Chart = Chart.load_song("res://assets/audio/%s.json" % which)
 	var card := button("", false)
-	card.custom_minimum_size.y = 118.0
+	card.custom_minimum_size.y = 124.0
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	card.clip_contents = true
 	card.pressed.connect(open_home_song.bind(which))
@@ -619,10 +619,32 @@ func add_home_song(grid: GridContainer, which: String) -> void:
 	sub.position = Vector2(19, 48)
 	card.add_child(sub)
 	var detail := label("", 19, CREAM)
-	detail.position = Vector2(19, 78)
+	detail.position = Vector2(19, 76)
 	card.add_child(detail)
-	home_songs[which] = {"card": card, "detail": detail, "duration": song_length(song.duration_seconds),
-		"bars": song.measure_count(), "compact": false}
+	# Best result on the right: the grade's stars and percent in the grade's color, or "첫 도전!".
+	var best := label("", 20, CREAM)
+	best.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	best.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	best.offset_left = 19.0
+	best.offset_right = -16.0
+	best.offset_top = 75.0
+	card.add_child(best)
+	# A thin bar along the bottom fills to the best accuracy, so progress shows across the whole list.
+	var track_bar := ColorRect.new()
+	track_bar.color = Color("#00000066")
+	track_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	track_bar.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	track_bar.offset_left = 18.0
+	track_bar.offset_right = -18.0
+	track_bar.offset_top = -20.0
+	track_bar.offset_bottom = -14.0
+	card.add_child(track_bar)
+	var fill := ColorRect.new()
+	fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	fill.set_anchors_preset(Control.PRESET_LEFT_WIDE)
+	track_bar.add_child(fill)
+	home_songs[which] = {"card": card, "detail": detail, "best": best, "fill": fill,
+		"duration": song_length(song.duration_seconds), "bars": song.measure_count(), "compact": false}
 
 func open_home_song(which: String) -> void:
 	if home_practice:
@@ -655,10 +677,22 @@ func set_home_practice(practice: bool) -> Button:
 			continue
 		var detail: Label = entry["detail"]
 		var best := records.best_for(song)
-		var record := ("최고 %.1f%%" % best["accuracy"]) if not best.is_empty() else "첫 도전!"
-		detail.text = "%s · %s" % ["%d마디" % entry["bars"] if practice else entry["duration"], record]
-		detail.add_theme_color_override("font_color", CREAM)
+		var accuracy := float(best.get("accuracy", 0.0))
+		var grade := Grades.for_accuracy(accuracy)
+		var accent: Color = Grades.FEEDBACK[grade]["accent"]
+		var best_label: Label = entry["best"]
+		var stars: int = {"perfect": 3, "great": 2, "good": 1, "okay": 1}.get(grade, 0)
+		best_label.text = "첫 도전!" if best.is_empty() else "%s %d%%" % ["★".repeat(stars) + "☆".repeat(3 - stars), floori(accuracy)]
+		best_label.add_theme_color_override("font_color", Color("#9be6c7") if best.is_empty() else accent)
+		var fill: ColorRect = entry["fill"]
+		fill.color = accent
+		fill.anchor_right = clampf(accuracy / 100.0, 0.0, 1.0)
+		fill.offset_right = 0.0
+		detail.text = "%d마디" % entry["bars"] if practice else entry["duration"]
+		detail.add_theme_color_override("font_color", MUTED)
 		var missing := missing_gifts(song)
+		# Short of gifts: that line takes the whole row, so the best result steps aside.
+		best_label.visible = practice or missing <= 0
 		if not practice and missing > 0:
 			detail.text = "선물 %s개 부족" % GiftWallet.short(missing)
 			detail.add_theme_color_override("font_color", HANDS_RED)
@@ -825,6 +859,7 @@ func show_menu() -> void:
 	track.clear_effects()
 	village.reset_lights({})
 	set_home_practice(false).grab_focus()
+	fit_menu()
 
 func show_mode_select() -> void:
 	stop_audio()
@@ -1596,6 +1631,13 @@ func missing_gifts(song: String) -> int:
 
 # Wrapped labels only know their height once they have a width, so the panel is measured a frame
 # later; taller briefings (more note kinds, a two-hand note) move up so the start button stays on screen.
+# The song list sits under the sleigh, rising only as far as its content needs to keep the footer on screen.
+func fit_menu() -> void:
+	for pass_index in range(2):
+		menu.size = Vector2(660.0, 0.0)
+		menu.position.y = clampf(1262.0 - menu.get_combined_minimum_size().y, 250.0, 382.0)
+		await get_tree().process_frame
+
 func fit_briefing() -> void:
 	for pass_index in range(2):
 		briefing_panel.size = Vector2(626.0, 0.0)
