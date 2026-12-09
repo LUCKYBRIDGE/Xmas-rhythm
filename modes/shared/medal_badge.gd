@@ -1,4 +1,4 @@
-## A polished metal medal for the punch result: a coin with a star, a metallic plate with a glossy top,
+## A polished metal badge for both results (punch medals, delivery grades): a coin with a star, a metallic plate with a glossy top,
 ## a light sweep that crosses it now and then, and small twinkles at the corners.
 extends Control
 
@@ -8,7 +8,13 @@ const METALS := [
 	[Color("#ffe6cf"), Color("#c97a3e"), Color("#6e3614"), Color("#ffcf9e"), Color("#ffffff")],
 	[Color("#ffffff"), Color("#a9b6c9"), Color("#4f5b73"), Color("#f4f8ff"), Color("#ffffff")],
 	[Color("#fff8d4"), Color("#eab12a"), Color("#8a560a"), Color("#fff0a0"), Color("#ffffff")],
+	# Snow: a cool frosted plate for a run that did not land, still neat rather than shameful.
+	[Color("#eef4ff"), Color("#7f8fb3"), Color("#3a4566"), Color("#cfdcf5"), Color("#ffffff")],
 ]
+const BRONZE := 0
+const SILVER := 1
+const GOLD := 2
+const SNOW := 3
 const SIZE := Vector2(300, 70)
 
 var metal := 2

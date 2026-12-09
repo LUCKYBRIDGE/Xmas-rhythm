@@ -23,7 +23,7 @@ editor:
 	"$(GODOT)" --path . --editor
 
 # Godot exits 0 even when a test script fails to parse, so each Godot suite must also print its PASS line.
-REQUIRE_PASS := awk '{ print } /^PASS:/ { ok = 1 } END { exit !ok }'
+REQUIRE_PASS := awk '{ print } /^PASS:/ { ok = 1 } /SCRIPT ERROR|Parse Error/ { broken = 1 } END { exit !ok || broken }'
 
 check:
 	"$(GODOT)" --headless --path . --editor --import --quit

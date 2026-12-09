@@ -22,7 +22,7 @@ const TIME_BLUE := Color("#9fe8ff")
 const READY_STEP_MS := 520
 const READY_LEAD_MS := 300
 # Medal goals for one round, in gifts. Tuned so a first round reaches bronze.
-const MedalBadge = preload("res://modes/gift_punch/medal_badge.gd")
+const MedalBadge = preload("res://modes/shared/medal_badge.gd")
 const MEDALS := [["동메달", 20, Color("#e0a27a")], ["은메달", 45, Color("#dfe7f3")], ["금메달", 75, Color("#ffd76a")]]
 
 enum State { READY, PLAYING, PAUSED, CLEARING, RESULTS }

@@ -9,6 +9,8 @@ const Village = preload("res://scripts/village.gd")
 const Melody = preload("res://scripts/player_melody.gd")
 const Score = preload("res://scripts/score_view.gd")
 const Briefing = preload("res://scripts/briefing_view.gd")
+const MedalBadge = preload("res://modes/shared/medal_badge.gd")
+const ResultStars = preload("res://modes/shared/result_stars.gd")
 const Grades = preload("res://scripts/delivery_grade.gd")
 const Progress = preload("res://scripts/song_progress.gd")
 const Review = preload("res://scripts/round_review.gd")
@@ -130,6 +132,8 @@ var route_view: DeliveryRoute
 var map_start: Button
 var map_song := ""
 var intermission: PanelContainer
+var result_stars: ResultStars
+var grade_badge: MedalBadge
 var intermission_title: Label
 var intermission_body: Label
 var intermission_grades: Label
@@ -377,6 +381,13 @@ func build_interface() -> void:
 	intermission = panel(498, 515)
 	var dialog := panel_body(intermission)
 	dialog.add_theme_constant_override("separation", 12)
+	# The result opens with gold stars and the grade on a metal badge (gold 최고 · silver 훌륭 · bronze 보통 · snow 별로).
+	result_stars = ResultStars.new()
+	result_stars.hide()
+	dialog.add_child(result_stars)
+	grade_badge = MedalBadge.new()
+	grade_badge.hide()
+	dialog.add_child(grade_badge)
 	intermission_title = label("",41,CREAM,true)
 	dialog.add_child(intermission_title)
 	intermission_body = label("",24,MUTED,true)
@@ -905,6 +916,10 @@ func pause_game() -> void:
 	score.hide()
 	intermission_title.text = "잠시 쉬어요"
 	intermission_title.add_theme_color_override("font_color", CREAM)
+	intermission_title.add_theme_font_size_override("font_size", 41)
+	intermission_title.show()
+	result_stars.hide()
+	grade_badge.hide()
 	intermission_body.text = "한 마디를 세고 멈춘 구간부터 이어가요."
 	intermission_record.hide()
 	intermission_grades.hide()
@@ -1002,14 +1017,20 @@ func complete_round() -> void:
 	var is_excerpt := not active_section.is_empty()
 	# The headline is the grade itself, with up to three stars, in the grade's color.
 	var star_count: int = {4: 3, 3: 2, 2: 1, 1: 1}.get(track.result_rank, 0)
-	intermission_title.text = "★".repeat(star_count) + "☆".repeat(3 - star_count) + "\n" + summary["label"] + "!"
-	intermission_title.add_theme_color_override("font_color", summary.get("accent", CREAM))
-	intermission_title.pivot_offset = Vector2(286, 60)
+	result_stars.show_stars(star_count, reduced_effects)
+	var metal: int = {"perfect": MedalBadge.GOLD, "great": MedalBadge.SILVER, "good": MedalBadge.BRONZE,
+		"okay": MedalBadge.BRONZE}.get(grade, MedalBadge.SNOW)
+	grade_badge.show_medal(metal, summary["label"], reduced_effects)
 	if not reduced_effects:
-		intermission_title.scale = Vector2.ONE * 1.4
-		create_tween().tween_property(intermission_title, "scale", Vector2.ONE, 0.45).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		grade_badge.pivot_offset = MedalBadge.SIZE * 0.5
+		grade_badge.scale = Vector2.ONE * 1.35
+		create_tween().tween_property(grade_badge, "scale", Vector2.ONE, 0.4).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	# The title line is only for a practice section; a full song is named in the line under the badge.
+	intermission_title.text = Review.section_name(active_section) + " 연습" if is_excerpt else ""
+	intermission_title.add_theme_font_size_override("font_size", 30)
+	intermission_title.add_theme_color_override("font_color", CREAM)
+	intermission_title.visible = is_excerpt
 	if is_excerpt:
-		intermission_title.text = intermission_title.text.get_slice("\n", 0) + "\n" + Review.section_name(active_section) + " 연습"
 		var map_report := records.record_measures(round_id, measure_scores)
 		var reward := map_reward_line(map_report)
 		intermission_record.text = reward
