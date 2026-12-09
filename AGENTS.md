@@ -1,6 +1,6 @@
 # 리듬 산타 개발 지침
 
-이 폴더의 `project.godot`가 Godot 프로젝트 루트다. `ai_dev` 안에서 작업할 때는 상위 `../../AGENTS.md`도 읽는다. 웹이나 게임 화면을 바꾸면 상위 `../../docs/rules/design-rules.md`의 화면·컴포넌트·상태 기준을 적용한다.
+이어받는 작업이면 [HANDOFF.md](HANDOFF.md)에서 현재 상태와 다음 할 일을 먼저 확인한다. 이 폴더의 `project.godot`가 Godot 프로젝트 루트다. `ai_dev` 안에서 작업할 때는 상위 `../../AGENTS.md`도 읽는다. 웹이나 게임 화면을 바꾸면 상위 `../../docs/rules/design-rules.md`의 화면·컴포넌트·상태 기준을 적용한다.
 
 ## 수정할 위치
 

@@ -63,7 +63,7 @@
 
 ## 개발과 확인
 
-세계지도와 공용 선물 시스템의 설계, 진행 상태, 검증 기준은 [세계 배달 개발 기록](planning/world-delivery.md)에서 확인합니다. 이어 개발할 때는 [화면 규격](planning/world/experience.md), [저장·정산 계약](planning/world/contract.md), [단계별 검수표](planning/world/acceptance.md)를 사용합니다.
+다른 AI나 개발자가 이어받을 때는 [인수인계 문서](HANDOFF.md)부터 읽습니다. 세계지도와 공용 선물 시스템의 설계, 진행 상태, 검증 기준은 [세계 배달 개발 기록](planning/world-delivery.md)에서 확인합니다. 이어 개발할 때는 [화면 규격](planning/world/experience.md), [저장·정산 계약](planning/world/contract.md), [단계별 검수표](planning/world/acceptance.md)를 사용합니다.
 
 ### 로컬 개발 환경
 
