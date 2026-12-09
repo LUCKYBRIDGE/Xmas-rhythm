@@ -8,6 +8,7 @@
   <title>리듬 산타</title>
   <link rel="icon" href="index.icon.png">
   <link rel="apple-touch-icon" href="index.apple-touch-icon.png">
+  <link rel="stylesheet" href="site-footer.css">
   <style>
     :root {
       color-scheme: dark;
@@ -29,6 +30,7 @@
       min-height: 100vh;
       min-height: 100dvh;
       display: grid;
+      grid-template-rows: 1fr auto;
       place-items: center;
       background: linear-gradient(#10172e6c, #10172ed9), url("menu-sky.webp") center / cover;
     }
@@ -103,6 +105,8 @@
       .surround::before { right: auto; }
       .surround::after { left: auto; }
     }
+    body.playing .site-footer { display: none; }
+    .site-footer { align-self: end; }
     #side-pads { display: none; }
     @media (orientation: landscape) and (any-pointer: coarse) and (min-width: 680px) {
       #side-pads:not([hidden]) { display: block; }
@@ -180,6 +184,8 @@
     <a class="choice primary" href="?game=punch">펀치 시작</a>
     <a class="choice" href="./">게임 선택</a>
   </main>
+  <footer class="site-footer" data-site-footer data-info="info.html"></footer>
+  <script src="site-footer.js"></script>
   <canvas id="canvas" aria-label="리듬 산타" hidden>
     이 브라우저에서는 게임 화면을 표시할 수 없어요.
   </canvas>
