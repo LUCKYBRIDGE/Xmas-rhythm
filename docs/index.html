@@ -31,60 +31,102 @@
       min-height: 100dvh;
       display: grid;
       grid-template-rows: 1fr auto;
-      place-items: center;
-      background: linear-gradient(#10172e6c, #10172ed9), url("menu-sky.webp") center / cover;
+      justify-items: center;
+      background: linear-gradient(#10172e33, #10172ecc 70%), url("menu-sky.webp") center top / cover fixed;
     }
+    @font-face { font-family: "Village UI"; src: url("village-ui.otf") format("opentype"); font-display: swap; }
+    @font-face { font-family: "Village UI"; src: url("village-ui-extra.ttf") format("truetype"); font-display: swap; }
+    /* Title screen: a game lobby, not a page. HUD on top, the sleigh and logo in the middle, three play tiles below. */
     .picker {
+      position: relative;
       box-sizing: border-box;
-      width: min(520px, calc(100% - 32px));
-      padding: clamp(18px, 6vw, 34px);
-      margin: 20px 0;
-      background: #141b35f5;
-      border: 1px solid #798bad;
-      border-radius: 26px;
-      text-align: center;
-    }
-    .picker img { border-radius: 17px; }
-    .picker h1 { margin: 8px 0 4px; font-size: clamp(32px, 6vw, 48px); }
-    .picker p { margin: 0 0 20px; color: #d1dbef; }
-    .choice {
+      width: min(480px, 100%);
+      min-height: 100%;
+      padding: calc(10px + env(safe-area-inset-top)) 14px 8px;
       display: flex;
       flex-direction: column;
-      justify-content: center;
-      min-height: 54px;
-      box-sizing: border-box;
-      padding: 10px 13px;
-      border: 1px solid #85a1c9;
-      border-radius: 15px;
-      background: #263c58;
-      color: #fff1d2;
-      text-decoration: none;
-      font-weight: 700;
+      gap: 12px;
+      font-family: "Village UI", system-ui, sans-serif;
+      text-align: center;
     }
-    .choice + .choice { margin-top: 10px; }
-    .choice.primary { background: #a12d45; border-color: #eda4a3; }
+    .hud { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+    .hud div {
+      display: flex; align-items: center; gap: 6px; min-width: 0; padding: 5px 8px 5px 5px;
+      border: 2px solid #ffffff22; border-radius: 999px; background: #0b1026cc; box-shadow: inset 0 -3px 0 #00000055;
+    }
+    .hud svg { flex: none; width: 28px; height: 28px; }
+    .hud span { display: grid; min-width: 0; text-align: left; line-height: 1.05; }
+    .hud small { font-size: 11px; color: #aeb9d6; white-space: nowrap; }
+    .hud strong { font-size: clamp(16px, 4.6vw, 20px); color: #fff1d2; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .hud .ready { border-color: #9fe8ff88; }
+    .hud .ready strong { color: #c8f4ff; }
+    .hud .bump { animation: bump .45s ease-out; }
+    @keyframes bump { 40% { transform: scale(1.12); } }
+    .logo { position: relative; margin: 2px 0 0; }
+    .logo img { display: block; width: min(64vw, 260px); margin: 0 auto -18px; filter: drop-shadow(0 10px 18px #00000088); animation: hover 3.2s ease-in-out infinite; }
+    @keyframes hover { 50% { transform: translateY(-7px) rotate(-1.5deg); } }
+    .logo h1 {
+      position: relative; margin: 0; font-size: clamp(44px, 13vw, 64px); line-height: 1; letter-spacing: -1px; color: #fff3d6;
+      text-shadow: 0 3px 0 #a12d45, 0 6px 0 #5b1428, 0 10px 22px #000000aa;
+    }
+    .logo p { margin: 8px 0 0; font-size: 15px; color: #ffd299; }
+    .quest {
+      display: flex; align-items: center; justify-content: center; gap: 8px; margin: 0; padding: 9px 12px;
+      border-radius: 14px; background: #ffd29922; color: #ffe7bd; font-size: 15px; line-height: 1.3; word-break: keep-all;
+    }
+    .quest::before { content: ""; flex: none; width: 0; height: 0; border-block: 7px solid transparent; border-left: 11px solid #ffd299; animation: nudge 1s ease-in-out infinite; }
+    @keyframes nudge { 50% { transform: translateX(4px); } }
+    .quest.error { background: #5a1f2c; color: #ffd8cf; }
+    .quest.error::before { display: none; }
+    .tiles { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+    .tile {
+      --face: #2b3c66; --edge: #16203d; --glow: #9fb5ff;
+      position: relative; display: grid; grid-template-columns: 58px 1fr auto; align-items: center; gap: 12px;
+      min-height: 78px; box-sizing: border-box; padding: 10px 14px 13px 10px;
+      border: 2px solid #ffffff2e; border-radius: 20px; background: linear-gradient(180deg, color-mix(in srgb, var(--face) 82%, white), var(--face));
+      box-shadow: 0 6px 0 var(--edge), 0 10px 18px #00000066; color: #fff6e2; text-decoration: none; text-align: left;
+      transition: transform .08s ease, box-shadow .08s ease, filter .15s;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .tile:hover { filter: brightness(1.08); }
+    .tile:active { transform: translateY(5px); box-shadow: 0 1px 0 var(--edge), 0 4px 10px #00000066; }
+    .tile:focus-visible { outline: 3px solid #ffd299; outline-offset: 4px; }
+    .tile .art { display: grid; place-items: center; width: 58px; height: 58px; border-radius: 16px; background: #00000033; }
+    .tile .art svg { width: 44px; height: 44px; }
+    .tile b { display: block; font-size: 23px; line-height: 1.1; }
+    .tile small { display: block; margin-top: 3px; font-size: 14px; color: #ffffffcc; line-height: 1.25; word-break: keep-all; }
+    .tile .go {
+      display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%;
+      background: #ffffff26; font-size: 0;
+    }
+    .tile .go::after { content: ""; margin-left: 4px; border-block: 9px solid transparent; border-left: 14px solid #fff6e2; }
+    .tile .step {
+      position: absolute; top: -8px; left: -6px; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%;
+      background: #ffd299; color: #2a1a10; font-size: 14px; font-weight: 700; box-shadow: 0 2px 0 #a0703c;
+    }
+    .tile.punch { --face: #b0384f; --edge: #5e1426; }
+    .tile.delivery { --face: #6a3fb0; --edge: #33195c; }
+    .tile.world { --face: #1f7487; --edge: #0b3742; }
+    .tile.hot { border-color: #ffe6a8; animation: hot 1.6s ease-in-out infinite; }
+    .tile.hot .go { background: #ffd299; }
+    .tile.hot .go::after { border-left-color: #3a1d0b; }
+    .tile .flag {
+      position: absolute; top: -10px; right: 14px; padding: 3px 10px; border-radius: 999px; background: #ffd299; color: #3a1d0b;
+      font-size: 13px; font-weight: 700; box-shadow: 0 2px 0 #a0703c;
+    }
+    @keyframes hot { 50% { box-shadow: 0 6px 0 var(--edge), 0 0 0 4px #ffd29955, 0 10px 26px #ffd29955; } }
+    .choice.world .badge, .tile .badge { display: inline-block; margin-top: 5px; padding: 2px 9px; border-radius: 999px; background: #c8f4ff; color: #0b3742; font-size: 13px; font-weight: 700; }
+    .lobby-links { display: flex; justify-content: center; gap: 4px; margin-top: auto; }
+    /* Loading and fallback buttons keep the plain style. */
+    .choice {
+      display: flex; flex-direction: column; justify-content: center; min-height: 54px; box-sizing: border-box; padding: 10px 13px;
+      border: 1px solid #85a1c9; border-radius: 15px; background: #263c58; color: #fff1d2; text-decoration: none; font-weight: 700;
+    }
     .choice:focus-visible, #status-retry:focus-visible { outline: 3px solid #ffd299; outline-offset: 3px; }
-    .choice small { margin-top: 4px; color: #f0e9f0; font-weight: 400; }
-    .wallet-card {
-      margin: 0 0 14px;
-      padding: 14px 12px 10px;
-      border: 1px solid #f3c98a66;
-      border-radius: 20px;
-      background: linear-gradient(160deg, #2a2346, #1a2140);
+    .snow { position: fixed; inset: 0; z-index: -1; pointer-events: none; }
+    @media (prefers-reduced-motion: reduce) {
+      .logo img, .quest::before, .tile.hot { animation: none; }
     }
-    .wallet-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
-    .wallet-stats div { display: grid; gap: 2px; padding: 8px 4px; border-radius: 14px; background: #ffffff0d; }
-    .wallet-stats span { font-size: 13px; color: #c9d4ee; }
-    .wallet-stats strong { font-size: clamp(20px, 5.6vw, 26px); color: #fff1d2; font-variant-numeric: tabular-nums; }
-    .wallet-stats .accent { background: #1d5a6b; outline: 1px solid #9fe8ff88; }
-    .wallet-stats .accent strong { color: #c8f4ff; }
-    .wallet-note { margin: 8px 0 0 !important; font-size: 13px; color: #c9d4ee !important; }
-    .wallet-note.error { color: #ffc2b4 !important; }
-    .loop { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 0 0 14px; padding: 0; list-style: none; font-size: clamp(11px, 3.2vw, 13px); color: #e8ddff; }
-    .loop li { display: flex; align-items: center; justify-content: center; gap: 4px; min-width: 0; padding: 6px 4px; border-radius: 12px; word-break: keep-all; text-align: center; line-height: 1.2; background: #ffffff12; }
-    .loop b { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: #ffd299; color: #1b1535; font-size: 11px; flex: none; }
-    .choice.world { background: #1d5a6b; border-color: #9fe8ff; }
-    .choice .badge { align-self: center; margin-top: 6px; padding: 3px 10px; border-radius: 999px; background: #9fe8ff; color: #0f2a35; font-size: 13px; }
     .backup-open { display: inline-block; margin-top: 14px; padding: 6px 10px; border: 0; background: none; color: #c9d4ee; font: inherit; font-size: 14px; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
     .backup-open:focus-visible, .backup button:focus-visible, .backup label:focus-within { outline: 3px solid #ffd299; outline-offset: 3px; }
     .backup { box-sizing: border-box; width: min(460px, calc(100% - 24px)); max-height: calc(100dvh - 24px); overflow: auto; padding: 20px 18px 18px; border: 1px solid #798bad; border-radius: 22px; background: #141b35; color: #fff1d2; }
@@ -103,11 +145,40 @@
     .backup .warn { padding: 10px 12px; border-radius: 12px; background: #5a1f2c; color: #ffe0d8; font-size: 14px; }
     .backup .msg { min-height: 1.4em; margin: 10px 0 0; font-size: 14px; color: #c8f4ff; }
     .backup .msg.error { color: #ffc2b4; }
-    .guide-notes.rests strong { color: #9fe8ff; }
-    .guide-notes h2 { margin: 6px 0 0; font-size: 16px; color: #ffd299; text-align: left; }
-    .guide-notes { display: grid; gap: 7px; margin: 0 0 20px; padding: 0; list-style: none; }
-    .guide-notes li { display: flex; gap: 12px; align-items: center; text-align: left; }
-    .guide-notes strong { margin-left: auto; color: #ffd299; }
+    /* How to play: the boxes look like the ones in the game, with the punches as dots. */
+    .howto h1 { margin: 6px 0 0; font-size: clamp(40px, 12vw, 56px); color: #fff3d6; text-shadow: 0 3px 0 #a12d45, 0 6px 0 #5b1428; }
+    .howto .lead { margin: 4px 0 2px; font-size: 17px; color: #ffd299; }
+    .rules { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 0; padding: 0; list-style: none; }
+    .rules li { padding: 9px 4px; border-radius: 14px; background: #0b1026cc; font-size: 14px; line-height: 1.25; word-break: keep-all; }
+    .rules b { display: block; font-size: 22px; color: #ffd299; }
+    .boxes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+    .boxes h2 { grid-column: 1 / -1; margin: 4px 0 -2px; font-size: 15px; color: #ffd299; text-align: left; }
+    .boxes.rests h2 { color: #9fe8ff; }
+    .box {
+      display: grid; justify-items: center; gap: 4px; padding: 8px 2px 7px; border-radius: 12px;
+      background: linear-gradient(#c8495f, #8e2438); box-shadow: 0 4px 0 #4f1020; font-size: 13px;
+    }
+    .box:nth-child(3) { background: linear-gradient(#3e9c7d, #23664f); box-shadow: 0 4px 0 #0f3a2c; }
+    .box:nth-child(4) { background: linear-gradient(#3f78c9, #284f8c); box-shadow: 0 4px 0 #152a4d; }
+    .box:nth-child(5) { background: linear-gradient(#d9a640, #a87420); box-shadow: 0 4px 0 #5a3c0c; }
+    .rests .box { background: linear-gradient(#2c3a6e, #1b244a); box-shadow: 0 4px 0 #0b1028; outline: 1px solid #9fe8ff66; }
+    .box .note { width: 42px; height: 36px; }
+    .box i { font-style: normal; letter-spacing: 1px; color: #fff1d2; }
+    .box em { font-style: normal; font-weight: 700; color: #ffe7bd; }
+    .rests .box em { color: #c8f4ff; }
+    /* Rest boxes count with dotted Vs, note boxes with solid ones, as in the game. */
+    .box i { display: flex; gap: 3px; justify-content: center; height: 14px; }
+    .box i::before { content: none; }
+    .v { display: inline-block; width: 12px; height: 12px; }
+    .v path { fill: none; stroke: #ffd299; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+    .rests .v path { stroke: #9fe8ff; stroke-dasharray: 0.1 3.6; stroke-width: 2.8; }
+    .big-start {
+      display: grid; place-items: center; min-height: 64px; border-radius: 20px; border: 2px solid #ffe6a8;
+      background: linear-gradient(#e05a6f, #a12d45); box-shadow: 0 6px 0 #5e1426, 0 10px 20px #00000077;
+      color: #fff6e2; font-size: 26px; font-weight: 700; text-decoration: none; animation: hot 1.6s ease-in-out infinite;
+    }
+    .big-start:active { transform: translateY(5px); box-shadow: 0 1px 0 #5e1426; }
+    .back { align-self: center; padding: 10px 16px; color: #c9d4ee; font-size: 15px; }
     @font-face { font-family: "Santa Music"; src: url("music.ttf") format("truetype"); }
     .note {
       display: grid;
@@ -146,7 +217,8 @@
       .surround::after { left: auto; }
     }
     body.playing .site-footer { display: none; }
-    .site-footer { align-self: end; }
+    .site-footer { align-self: end; --footer-ink: #aeb9d6; --footer-muted: #7f8bab; font-size: 12px; padding-top: 4px; }
+    .site-footer__copyright { opacity: .75; }
     #side-pads { display: none; }
     @media (orientation: landscape) and (any-pointer: coarse) and (min-width: 680px) {
       #side-pads:not([hidden]) { display: block; }
@@ -206,25 +278,23 @@
 </head>
 <body>
   <main class="picker" id="game-picker">
-    <img src="index.icon.png" width="70" height="70" alt="">
-    <h1>리듬 산타</h1>
-    <section class="wallet-card" aria-label="내 선물">
-      <div class="wallet-stats">
-        <div><span>보유 선물</span><strong id="wallet-owned">…</strong></div>
-        <div class="accent"><span>보낼 선물</span><strong id="wallet-ready">…</strong></div>
-        <div><span>누적 배달</span><strong id="wallet-sent">…</strong></div>
-      </div>
-      <p class="wallet-note" id="wallet-note">처음 오면 선물 500만 개를 드려요.</p>
-    </section>
-    <ol class="loop" aria-label="선물이 가는 길">
-      <li><b>1</b>펀치로 모으기</li>
-      <li><b>2</b>연주로 싣기</li>
-      <li><b>3</b>지도로 보내기</li>
+    <header class="hud" aria-label="내 선물">
+      <div><svg viewBox="0 0 32 32" aria-hidden="true"><rect x="5" y="13" width="22" height="15" rx="2" fill="#e8546b"/><rect x="3" y="9" width="26" height="6" rx="2" fill="#ff7b8f"/><rect x="14" y="9" width="4" height="19" fill="#ffd299"/><path d="M16 9c-3-6-9-5-8-1 1 2 5 1 8 1zm0 0c3-6 9-5 8-1-1 2-5 1-8 1z" fill="#ffd299"/></svg><span><small>보유 선물</small><strong id="wallet-owned">…</strong></span></div>
+      <div class="ready"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 2l3.6 9.4L29 15l-9.4 3.6L16 28l-3.6-9.4L3 15l9.4-3.6z" fill="#9fe8ff"/><circle cx="26" cy="6" r="2.4" fill="#c8f4ff"/></svg><span><small>보낼 선물</small><strong id="wallet-ready">…</strong></span></div>
+      <div><svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="13" fill="#2f8fa3"/><path d="M9 9c4 1 5 4 3 6s1 5 4 4 3 4 1 7M20 5c-1 3 1 5 4 5s3 4 2 6" fill="none" stroke="#9be39a" stroke-width="3" stroke-linecap="round"/></svg><span><small>누적 배달</small><strong id="wallet-sent">…</strong></span></div>
+    </header>
+    <div class="logo">
+      <img src="menu-sleigh.webp" width="260" height="190" alt="">
+      <h1>리듬 산타</h1>
+      <p>모으고 · 연주하고 · 온 세상에 보내요</p>
+    </div>
+    <p class="quest" id="wallet-note" aria-live="polite">처음 오면 선물 500만 개를 드려요.</p>
+    <ol class="tiles" aria-label="게임 고르기">
+      <li><a class="tile punch" href="?guide=punch" id="tile-punch"><span class="step">1</span><span class="art"><svg viewBox="0 0 48 48" aria-hidden="true"><rect x="7" y="20" width="34" height="23" rx="3" fill="#ffd8de"/><rect x="4" y="14" width="40" height="9" rx="3" fill="#fff1f3"/><rect x="21" y="14" width="6" height="29" fill="#ffd299"/><path d="M24 14c-4-9-13-7-12-2 1 3 7 2 12 2zm0 0c4-9 13-7 12-2-1 3-7 2-12 2z" fill="#ffd299"/><path d="M36 4l2 5 5 1-5 2-2 5-2-5-5-2 5-1z" fill="#fff"/></svg></span><span><b>선물펀치</b><small>상자를 두드려 선물 모으기</small></span><span class="go">시작</span></a></li>
+      <li><a class="tile delivery" href="?game=delivery" id="tile-delivery"><span class="step">2</span><span class="art"><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M18 34V10l22-5v24" fill="none" stroke="#fff1d2" stroke-width="4" stroke-linejoin="round"/><ellipse cx="13" cy="35" rx="7" ry="5.5" fill="#ffd299"/><ellipse cx="35" cy="30" rx="7" ry="5.5" fill="#ffd299"/></svg></span><span><b>선물배달</b><small>캐럴 연주로 썰매에 싣기</small></span><span class="go">시작</span></a></li>
+      <li><a class="tile world" href="world/map/" id="world-choice"><span class="step">3</span><span class="art"><svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="25" r="18" fill="#3fb0c6"/><path d="M13 14c6 2 7 6 4 9s1 7 6 6 4 6 1 10M30 9c-2 4 1 8 6 7s4 6 3 9" fill="none" stroke="#b8f0a6" stroke-width="4" stroke-linecap="round"/><path d="M36 3l1.6 4 4 1.6-4 1.6L36 14l-1.6-3.8-4-1.6 4-1.6z" fill="#fff"/></svg></span><span><b>세계지도</b><small>237곳 어린이에게 보내기</small><span class="badge" id="world-badge" hidden></span></span><span class="go">열기</span></a></li>
     </ol>
-    <a class="choice primary" href="?game=delivery">선물 배달<small>캐럴을 연주해 선물을 실어요. 성공한 음표 1개 = 선물 1만 개</small></a>
-    <a class="choice" href="?guide=punch">선물펀치<small>상자를 두드려 선물을 모아요. 쉼표 상자는 시간을 늘려요.</small></a>
-    <a class="choice world" href="world/map/" id="world-choice">세계지도<small>237개 나라·지역 어린이에게 선물을 보내요.</small><span class="badge" id="world-badge" hidden></span></a>
-    <button class="backup-open" type="button" id="backup-open" hidden>선물 기록 백업 · 불러오기</button>
+    <div class="lobby-links"><button class="backup-open" type="button" id="backup-open" hidden>기록 백업 · 불러오기</button></div>
   </main>
   <dialog class="backup" id="backup" aria-labelledby="backup-title">
     <h2 id="backup-title">선물 기록 백업</h2>
@@ -247,25 +317,30 @@
     <p class="msg" id="backup-msg" role="status"></p>
     <button type="button" class="quiet" id="backup-close">닫기</button>
   </dialog>
-  <main class="picker" id="punch-guide" hidden>
+  <main class="picker howto" id="punch-guide" hidden>
     <h1>선물펀치</h1>
-    <p>30초 동안 상자를 두드려 선물을 모아요.<br>빈 곳을 누르면 콤보가 끊겨요.</p>
-    <ul class="guide-notes">
-      <li><h2>음표 상자 · 선물</h2></li>
-      <li><span class="note" aria-hidden="true">𝅘𝅥</span>4분음표<strong>1번</strong></li>
-      <li><span class="note" aria-hidden="true">𝅗𝅥</span>2분음표<strong>2번</strong></li>
-      <li><span class="note" aria-hidden="true">𝅗𝅥·</span>점2분음표<strong>3번</strong></li>
-      <li><span class="note" aria-hidden="true">𝅝</span>온음표<strong>4번</strong></li>
+    <p class="lead">다 열 수는 없어요. 골라서 두드려요!</p>
+    <ul class="rules">
+      <li><b>30초</b>시간 안에 최대한</li>
+      <li><b>V 수만큼</b>두드리면 상자 열림</li>
+      <li><b>빈 곳 탭</b>콤보가 끊겨요</li>
     </ul>
-    <ul class="guide-notes rests">
-      <li><h2>쉼표 상자 · 가끔 나와요</h2></li>
-      <li><span class="note" aria-hidden="true">𝄽</span>4분쉼표 1번<strong>+2초</strong></li>
-      <li><span class="note" aria-hidden="true">𝄼</span>2분쉼표 2번<strong>+4초</strong></li>
-      <li><span class="note" aria-hidden="true">𝄼·</span>점2분쉼표 3번<strong>+8초</strong></li>
-      <li><span class="note" aria-hidden="true">𝄻</span>온쉼표 4번<strong>+16초</strong></li>
-    </ul>
-    <a class="choice primary" href="?game=punch">펀치 시작</a>
-    <a class="choice" href="./">게임 선택</a>
+    <div class="boxes">
+      <h2>음표 상자 · 선물</h2>
+      <div class="box"><span class="note" aria-hidden="true">𝅘𝅥</span><i aria-label="1번"><svg class="v" viewBox="0 0 12 12"><path d="M2 3l4 6 4-6"/></svg></i><em>선물 1</em></div>
+      <div class="box"><span class="note" aria-hidden="true">𝅗𝅥</span><i aria-label="2번"><svg class="v" viewBox="0 0 12 12"><path d="M2 3l4 6 4-6"/></svg><svg class="v" viewBox="0 0 12 12"><path d="M2 3l4 6 4-6"/></svg></i><em>선물 2</em></div>
+      <div class="box"><span class="note" aria-hidden="true">𝅗𝅥·</span><i aria-label="3번"><svg class="v" viewBox="0 0 12 12"><path d="M2 3l4 6 4-6"/></svg><svg class="v" viewBox="0 0 12 12"><path d="M2 3l4 6 4-6"/></svg><svg class="v" viewBox="0 0 12 12"><path d="M2 3l4 6 4-6"/></svg></i><em>선물 3</em></div>
+      <div class="box"><span class="note" aria-hidden="true">𝅝</span><i aria-label="4번"><svg class="v" viewBox="0 0 12 12"><path d="M2 3l4 6 4-6"/></svg><svg class="v" viewBox="0 0 12 12"><path d="M2 3l4 6 4-6"/></svg><svg class="v" viewBox="0 0 12 12"><path d="M2 3l4 6 4-6"/></svg><svg class="v" viewBox="0 0 12 12"><path d="M2 3l4 6 4-6"/></svg></i><em>선물 4</em></div>
+    </div>
+    <div class="boxes rests">
+      <h2>쉼표 상자 · 가끔 무작위로 떠요</h2>
+      <div class="box"><span class="note" aria-hidden="true">𝄽</span><i aria-label="1번"><svg class="v" viewBox="0 0 12 12"><path d="M2 3l4 6 4-6"/></svg></i><em>+2초</em></div>
+      <div class="box"><span class="note" aria-hidden="true">𝄼</span><i aria-label="2번"><svg class="v" viewBox="0 0 12 12"><path d="M2 3l4 6 4-6"/></svg><svg class="v" viewBox="0 0 12 12"><path d="M2 3l4 6 4-6"/></svg></i><em>+4초</em></div>
+      <div class="box"><span class="note" aria-hidden="true">𝄼·</span><i aria-label="3번"><svg class="v" viewBox="0 0 12 12"><path d="M2 3l4 6 4-6"/></svg><svg class="v" viewBox="0 0 12 12"><path d="M2 3l4 6 4-6"/></svg><svg class="v" viewBox="0 0 12 12"><path d="M2 3l4 6 4-6"/></svg></i><em>+8초</em></div>
+      <div class="box"><span class="note" aria-hidden="true">𝄻</span><i aria-label="4번"><svg class="v" viewBox="0 0 12 12"><path d="M2 3l4 6 4-6"/></svg><svg class="v" viewBox="0 0 12 12"><path d="M2 3l4 6 4-6"/></svg><svg class="v" viewBox="0 0 12 12"><path d="M2 3l4 6 4-6"/></svg><svg class="v" viewBox="0 0 12 12"><path d="M2 3l4 6 4-6"/></svg></i><em>+16초</em></div>
+    </div>
+    <a class="big-start" href="?game=punch">펀치 시작!</a>
+    <a class="back" href="./">‹ 게임 고르기</a>
   </main>
   <footer class="site-footer" data-site-footer data-info="info.html"></footer>
   <script src="site-footer.js"></script>
@@ -349,7 +424,7 @@
 
     const params = new URLSearchParams(location.search);
     const selected = params.get('game');
-    const title = selected === 'delivery' ? '선물 배달' : selected === 'punch' ? '선물펀치' : null;
+    const title = selected === 'delivery' ? '선물배달' : selected === 'punch' ? '선물펀치' : null;
     window.xmasBackToSelection = () => location.assign('./');
     window.xmasOpenWorld = () => location.assign('world/map/');
     window.xmasOpenGame = mode => location.assign(mode === 'punch' ? '?guide=punch' : '?game=' + encodeURIComponent(mode));
@@ -366,6 +441,27 @@
       },
     };
 
+    // The lobby always points at one next move: send what is loaded, else play a song, else punch for more stock.
+    function nextMove(summary, songNeed) {
+      if (summary.ready > 0) return ['world-choice', window.walletFormat.shortGifts(summary.ready) + '개 대기 중! 지도로 보내요'];
+      if (summary.owned >= songNeed) {
+        return ['tile-delivery', summary.dispatched > 0 ? '캐럴을 연주해 썰매를 채워요' : '선물 500만 개 도착! 연주해서 실어요'];
+      }
+      return ['tile-punch', '선물이 모자라요! 펀치로 모아 와요'];
+    }
+
+    const shownWallet = {};
+    function setStat(id, text) {
+      const node = document.getElementById(id);
+      if (shownWallet[id] !== undefined && shownWallet[id] !== text) {
+        node.parentElement.parentElement.classList.remove('bump');
+        void node.offsetWidth;
+        node.parentElement.parentElement.classList.add('bump');
+      }
+      shownWallet[id] = text;
+      node.textContent = text;
+    }
+
     async function showWallet() {
       const note = document.getElementById('wallet-note');
       try {
@@ -374,21 +470,62 @@
         window.walletFormat = module;
         const summary = await wallet.summary();
         document.getElementById('backup-open').hidden = false;
-        document.getElementById('wallet-owned').textContent = shortGifts(summary.owned);
-        document.getElementById('wallet-ready').textContent = shortGifts(summary.ready);
-        document.getElementById('wallet-sent').textContent = shortGifts(summary.dispatched);
+        setStat('wallet-owned', shortGifts(summary.owned));
+        setStat('wallet-ready', shortGifts(summary.ready));
+        setStat('wallet-sent', shortGifts(summary.dispatched));
         const badge = document.getElementById('world-badge');
         badge.hidden = summary.ready === 0;
-        badge.textContent = '보낼 선물 ' + shortGifts(summary.ready) + '개';
-        note.textContent = summary.ready > 0 ? '보낼 선물이 있어요. 세계지도에서 나라를 골라 보내요.'
-          : summary.dispatched > 0 ? '선물 배달을 연주하면 보낼 선물이 다시 생겨요.'
-          : '처음 오면 선물 500만 개를 드려요. 선물 배달 연주로 실어 보세요.';
+        badge.textContent = shortGifts(summary.ready) + '개 대기';
+        const [hot, text] = nextMove(summary, 69 * 10_000);
+        note.textContent = text;
+        note.classList.remove('error');
+        for (const tile of document.querySelectorAll('.tile')) {
+          tile.classList.toggle('hot', tile.id === hot);
+          tile.querySelector('.flag')?.remove();
+          if (tile.id === hot) tile.insertAdjacentHTML('beforeend', '<span class="flag">지금 할 차례</span>');
+        }
       } catch (error) {
         console.error(error);
         for (const id of ['wallet-owned', 'wallet-ready', 'wallet-sent']) document.getElementById(id).textContent = '–';
-        note.textContent = '이 브라우저에서는 선물 기록을 저장할 수 없어요.';
+        note.textContent = '이 브라우저에서는 선물 기록을 저장할 수 없어요. 게임은 할 수 있어요.';
         note.classList.add('error');
       }
+    }
+
+    // Light snowfall behind the lobby. Skipped for reduced motion and while a game runs.
+    function startSnow() {
+      if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+      const canvas = Object.assign(document.createElement('canvas'), { className: 'snow' });
+      canvas.setAttribute('aria-hidden', 'true');
+      document.body.prepend(canvas);
+      const ctx = canvas.getContext('2d');
+      let flakes = [];
+      const resize = () => {
+        canvas.width = innerWidth * devicePixelRatio;
+        canvas.height = innerHeight * devicePixelRatio;
+        flakes = Array.from({ length: Math.round(innerWidth / 9) }, () => ({
+          x: Math.random() * canvas.width, y: Math.random() * canvas.height,
+          r: (0.6 + Math.random() * 1.8) * devicePixelRatio, v: 0.25 + Math.random() * 0.7, w: Math.random() * 6.28,
+        }));
+      };
+      resize();
+      addEventListener('resize', resize);
+      const tick = () => {
+        if (document.body.classList.contains('playing')) return;
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        ctx.fillStyle = '#ffffffcc';
+        for (const f of flakes) {
+          f.y += f.v * devicePixelRatio;
+          f.w += 0.01;
+          f.x += Math.sin(f.w) * 0.3 * devicePixelRatio;
+          if (f.y > canvas.height) { f.y = -4; f.x = Math.random() * canvas.width; }
+          ctx.beginPath();
+          ctx.arc(f.x, f.y, f.r, 0, 6.283);
+          ctx.fill();
+        }
+        requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
     }
 
 
@@ -516,7 +653,7 @@
           await new Engine({
             executable: 'index',
             mainPack: selected + '.pck',
-            fileSizes: {"index.wasm":39514754,"delivery.pck":3500100,"punch.pck":927396},
+            fileSizes: {"index.wasm":39514754,"delivery.pck":3501428,"punch.pck":932628},
             onProgress(current, total) {
               if (total <= 0) return;
               progress.max = total;
@@ -532,8 +669,10 @@
     } else if (params.get('guide') === 'punch') {
       document.getElementById('game-picker').hidden = true;
       document.getElementById('punch-guide').hidden = false;
+      startSnow();
     } else {
       showWallet();
+      startSnow();
       window.addEventListener('pageshow', event => { if (event.persisted) showWallet(); });
       walletReady.then(wallet => wallet.subscribe(showWallet)).catch(() => {});
     }
