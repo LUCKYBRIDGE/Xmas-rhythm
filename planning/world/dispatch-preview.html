@@ -1,34 +1,177 @@
 <!doctype html>
-<html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>리듬 산타 · 나라별 배달 시안</title>
-<style>
-*{box-sizing:border-box}body{margin:0;background:#10172e;color:#fff1d2;font:16px/1.5 system-ui,"Noto Sans CJK KR",sans-serif;word-break:keep-all;font-variant-numeric:tabular-nums}main{max-width:940px;margin:auto;padding:16px}header,.section,.line,.field{display:flex;align-items:center;justify-content:space-between;gap:10px}header{margin-bottom:12px}header strong{font-size:17px}small,.muted{color:#d1dbef;font-size:14px}.label{font-size:14px;font-weight:700;color:#ffd299}.scene{overflow:hidden;position:relative;padding:22px 20px 0;min-height:220px;border-radius:24px 24px 4px 4px;background:linear-gradient(90deg,#10172ef0,#182942c9 54%,#10172e30),url('../../assets/art/winter-sky.webp') center 46% / cover;isolation:isolate}.scene img{position:absolute;z-index:-1;right:0;top:4px;width:128px;height:128px;object-fit:contain}.scene h1{font-size:32px;line-height:1.2;letter-spacing:-1px;margin:4px 0}.scene p{margin:0;color:#f3e9dc}.route{display:flex;align-items:center;gap:8px;max-width:340px;color:#ffd299;font-size:14px;margin:14px 0}.route b{height:1px;flex:1;background:repeating-linear-gradient(to right,#ffd299 0 4px,transparent 4px 9px)}.wallet{background:#142039ed;border-top:1px solid #66728a;padding:10px 12px;display:flex;align-items:center;justify-content:space-between;border-radius:12px 12px 0 0}.wallet strong{font-size:22px}.panel{margin-top:10px;padding:16px;background:#1a2843;border:1px solid #485875;border-radius:16px}.panel h2{font-size:22px;line-height:1.25;margin:0}.panel p{margin:3px 0}.tile{background:#111c33;border-radius:10px;padding:10px 12px;margin:12px 0 0}.line strong{font-size:23px;color:#9be6c7}.track{height:8px;background:#47556a;border-radius:20px;margin:6px 0;overflow:hidden}.fill{background:#9be6c7;height:100%;width:0}.section{align-items:end}label{display:block;font-weight:700}input,select,button{min-height:48px;border-radius:10px;font:inherit;color:inherit}select,button{cursor:pointer}select,input{max-width:100%;border:1px solid #8594aa;background:#101b31;padding:8px 10px}select{margin-top:5px}input{width:100%;text-align:right;font-size:22px;font-weight:700}.field{margin:8px 0}.chips{display:flex;flex-wrap:wrap;gap:8px}button{border:1px solid #7889a3;background:#263c58;font-weight:650;padding:8px 12px}button:disabled{opacity:.52;cursor:default}.chips button{flex:1;white-space:nowrap;font-size:14px}.send{width:100%;margin-top:10px;background:#a12d45;border:1px solid #eda4a3;font-size:18px}.receipt{border-color:#71ab9a;background:#183337}.receipt h2{color:#9be6c7}.receipt p{margin:8px 0}.error{color:#ffc4c9;font-size:14px}.error:empty{display:none}:focus-visible{outline:3px solid #ffd299;outline-offset:2px}.foot{margin:12px 2px;color:#d1dbef;font-size:14px}.meta{display:inline-flex;align-items:center;gap:7px}.meta::before{content:'';display:inline-block;width:8px;height:8px;background:#ffd299;transform:rotate(45deg)}[hidden]{display:none!important}@media(min-width:700px) and (min-height:560px){main{padding-top:32px}.layout{display:grid;grid-template-columns:1fr 360px;gap:14px}.scene{min-height:376px}.scene img{width:200px;height:200px;top:78px}.route{margin-top:60px}.wallet{position:absolute;bottom:0;left:16px;right:16px}.layout>.scene+.stack .panel:first-child{margin-top:0}}@media(max-width:350px){main{padding:12px}.panel{padding:12px}.chips{gap:5px}.chips button{padding:6px}.scene img{width:98px;height:98px}}
-</style>
-<main><header><strong class="meta">리듬 산타</strong><small>디자인 시안 · 저장 안 함</small></header>
-<div class="layout"><section class="scene"><img src="../../assets/art/sleigh.webp" alt=""><span class="label">산타의 세계지도</span><h1>선물 보내기</h1><p>오늘의 선물은 어디로 갈까요?</p>
-<div class="route">산타 마을 <b></b> ✦ <b></b> <span id="arrival">투발루</span></div><div class="wallet"><span>보낼 선물</span><strong id="ready"></strong></div></section>
-<div class="stack"><section class="panel"><div class="section"><div><label for="area" class="label">목적지 선택</label><select id="area"><option value="798">투발루</option><option value="410">대한민국</option></select></div><small>어린이 · 만 0~17세</small></div>
-<div class="tile"><div class="line"><span>이 나라의 배달률</span><strong id="pct"></strong></div><div class="track" aria-hidden="true"><div class="fill" id="bar"></div></div><small id="totals"></small></div></section>
-<section class="panel" id="form"><label for="amount">몇 개를 보낼까요?</label><div class="field"><input id="amount" inputmode="numeric" autocomplete="off" aria-describedby="limit error"><span>개</span></div><small id="limit"></small><div class="chips"><button id="ten">1만 개</button><button id="hundred">10만 개</button><button id="max">최대로</button></div><p id="error" class="error" aria-live="polite"></p><button class="send" id="send"></button></section>
-<section id="result" class="panel receipt" tabindex="-1" hidden><span class="label">산타의 배달 영수증</span><h2 id="headline"></h2><p id="detail"></p><button id="again">다른 나라 찾기</button></section></div></div>
-<p class="foot">수량 선택과 도착 결과를 확인하는 견본입니다. 두 지역만 표시하며 새로고침하면 처음부터 볼 수 있어요.</p></main>
-<script>
-const el=id=>document.getElementById(id), fmt=n=>n.toLocaleString('ko-KR'), places={'798':{name:'투발루',target:3632,sent:0},'410':{name:'대한민국',target:6446600,sent:0}};
-let ready=520000,receipted=false;
-const area=()=>places[el('area').value], cap=()=>Math.min(ready,area().target-area().sent);
-function render(){
- const a=area(), max=cap(), raw=el('amount').value, n=/^[0-9]+$/.test(raw)?Number(raw):NaN, ok=Number.isSafeInteger(n)&&n>=1&&n<=max;
- const bp=Math.floor(a.sent*10000/a.target);
- el('ready').textContent=fmt(ready)+'개'; el('arrival').textContent=a.name;
- el('pct').textContent=a.sent===0?'0%':a.sent===a.target?'100%':bp===0?'0.01% 미만':(bp/100).toFixed(2)+'%';
- el('totals').textContent='보낸 선물 '+fmt(a.sent)+'개 / 대상 '+fmt(a.target)+'명'; el('bar').style.width=(bp/100)+'%';
- el('limit').textContent='보낼 수 있는 수량 '+fmt(max)+'개';el('ten').disabled=max<10000;el('hundred').disabled=max<100000;el('max').disabled=!max;
- el('max').textContent=max>0&&max===a.target-a.sent?'남은 인원 채우기':'최대로';
- el('send').textContent=ok?fmt(n)+'개 보내기':'선물 보내기';el('send').disabled=!ok||receipted;
- el('error').textContent=!max?(a.sent===a.target?'이곳의 어린이 배달을 완료했어요.':'먼저 캐럴을 연주해 보낼 선물을 준비해요.'):raw&&!ok?'1개부터 '+fmt(max)+'개까지 정수로 입력해 주세요.':'';
- el('amount').setAttribute('aria-invalid',String(!!raw&&!ok));el('form').hidden=receipted;el('result').hidden=!receipted;
-}
-function choose(n){el('amount').value=n;render()}
-el('area').onchange=()=>{receipted=false;choose('')};el('amount').oninput=render;el('ten').onclick=()=>choose(10000);el('hundred').onclick=()=>choose(100000);el('max').onclick=()=>choose(cap());
-el('send').onclick=()=>{if(el('send').disabled||receipted)return;const a=area(),n=Number(el('amount').value);a.sent+=n;ready-=n;receipted=true;el('headline').textContent=a.name+'에 '+fmt(n)+'개 도착!';el('detail').textContent=(a.sent===a.target?'이 나라의 어린이 배달을 완료했어요. ':'')+'다음에 보낼 선물은 '+fmt(ready)+'개예요.';render();el('result').focus()};
-el('again').onclick=()=>{receipted=false;choose('');el('area').focus()};choose(3632);
-</script></html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#100e23">
+  <title>산타의 세계 배달 · 리듬 산타</title>
+  <link rel="icon" href="../../assets/art/rhythm-santa-icon.png">
+  <link rel="stylesheet" href="./dispatch-preview.css">
+  <link rel="stylesheet" href="../../web/site-footer.css">
+  <script type="module" src="./dispatch-preview.mjs"></script>
+</head>
+<body>
+  <div class="page">
+    <header class="topbar">
+      <div class="brand"><img src="../../assets/art/rhythm-santa-icon.png" alt="" width="34" height="34">리듬 산타</div>
+      <div class="preferences">
+        <label><input type="checkbox" id="sound"> 배달 효과음</label>
+        <label><input type="checkbox" id="motion"> 효과 줄이기</label>
+      </div>
+    </header>
+    <main>
+      <section class="intro" aria-labelledby="screen-title">
+        <div class="intro-copy">
+          <h1 id="screen-title">산타의 세계 배달</h1>
+          <p>목적지를 골라 선물을 보내고, 지도에 별을 밝혀요.</p>
+        </div>
+        <div class="sack">
+          <dl class="wallet">
+            <div><dt><i class="gift-icon" aria-hidden="true"></i> 보낼 선물</dt><dd><span id="ready">520,000</span><small>개</small></dd></div>
+            <div><dt>누적 도착</dt><dd><span id="delivered">0</span><small>개</small></dd></div>
+          </dl>
+          <div class="sack-track" aria-hidden="true"><div id="sack-fill"></div></div>
+          <p class="sack-hint"><span>자루에 남은 선물</span><span id="sack-capacity"></span></p>
+        </div>
+      </section>
+      <p id="load-status" role="status">세계지도를 불러오고 있어요.</p>
+      <div class="atlas" id="atlas" hidden>
+        <section class="map-panel" id="map-frame" aria-label="세계지도">
+          <div class="map-heading">
+            <div><h2>산타의 비행 지도</h2><p>어린이 배달 <span>만 0~17세</span></p></div>
+            <div class="map-activity">
+              <span id="map-phase" class="map-phase"></span>
+              <button id="map-search" class="compact-button" type="button" aria-label="목적지 검색으로 이동">찾기</button>
+              <button id="skip" class="compact-button" type="button" hidden>건너뛰기</button>
+            </div>
+          </div>
+          <div id="camera-strip" class="camera-strip" aria-label="배달 시점 변경" hidden></div>
+          <div class="map-stage">
+            <canvas id="world-map" tabindex="0" aria-label="산타의 비행 지도" aria-describedby="map-instructions"></canvas>
+            <canvas id="world-receive" aria-hidden="true" hidden></canvas>
+            <div class="map-tools" role="group" aria-label="지도 보기">
+              <button id="zoom-in" type="button" aria-label="지도 확대">+</button>
+              <button id="zoom-out" type="button" aria-label="지도 축소">−</button>
+              <button id="zoom-reset" type="button" aria-label="세계 전체 보기">⌂</button>
+              <span id="zoom-value">100%</span>
+            </div>
+            <div class="legend" aria-label="영토색 안내"><span data-medal="bronze">첫 도착 동색</span><span data-medal="silver">50% 은색</span><span data-medal="gold">100% 금색</span></div>
+            <div id="rain-caption" class="rain-caption" aria-hidden="true" hidden>
+              <span id="rain-title"></span><strong id="rain-amount"></strong>
+            </div>
+            <div id="arrival-banner" class="arrival-banner" aria-hidden="true" hidden>
+              <span id="arrival-symbol"></span>
+              <div><strong id="arrival-title"></strong><span id="arrival-count"></span></div>
+            </div>
+          </div>
+          <div class="map-footer">
+            <p id="map-instructions"><span class="mouse-hint">드래그·방향키로 이동 · Ctrl/⌘ + 휠로 확대</span><span class="touch-hint">손가락으로 이동 · 두 손가락으로 확대</span></p>
+            <button type="button" id="open-boundary-guide" class="map-guide-link" aria-expanded="false" aria-controls="map-boundary-guide">지도 경계 안내</button>
+          </div>
+          <details class="boundary-guide" id="map-boundary-guide">
+            <summary>지도 경계와 출처</summary>
+            <div class="boundary-key">
+              <span class="boundary-swatch">국경</span>
+              <span class="boundary-swatch boundary-swatch--dashed">군사분계선·미확정 경계</span>
+              <span class="boundary-swatch boundary-swatch--disputed">분쟁지역</span>
+              <span class="boundary-swatch boundary-swatch--neutral">귀속 미정 구역</span>
+            </div>
+            <p>대한민국 정부와 유엔(UN)의 공식 자료를 기준으로 표시합니다. 국가로 승인되지 않았더라도 고유한 문화와 제도를 갖춘 지역은 배달 목적지로 따로 보여 줍니다. 이 지도는 국가 영역을 확정하는 지도가 아닙니다.</p>
+            <p>독도는 대한민국 영토로 표시하고, 한반도에는 군사분계선을 점선으로 그립니다. 국가로 승인받지 않은 분리 지역은 해당 국가 안에 표시합니다. 귀속 미정 구역에는 배달 메달색을 입히지 않습니다.</p>
+            <p><a href="https://www.naturalearthdata.com/about/disputed-boundaries-policy/">Natural Earth 대한민국 관점 경계 자료</a> · <a href="https://www.un.org/geospatial/en/content/map-world-1">유엔 공식 세계지도</a> · <a href="../../web/info.html#sources">전체 출처</a></p>
+            <p>분쟁지역은 빨간 사선으로 표시합니다. 관련된 모든 나라·지역이 은색이 되면 은색, 모두 금색이 되면 금색으로 바뀝니다. 독도는 분쟁지역으로 표시하지 않습니다.</p>
+          </details>
+        </section>
+        <aside class="dispatch-panel" aria-label="목적지와 선물 보내기">
+          <section class="destinations" aria-labelledby="destination-title">
+            <div class="destination-title"><h2 id="destination-title">목적지 찾기</h2><span id="place-count" class="muted" aria-live="polite"></span></div>
+            <label for="search" class="sr-only">나라 또는 지역 검색</label>
+            <div class="search"><i class="search-icon" aria-hidden="true"></i><input id="search" type="search" placeholder="예: 대한민국, 대만, 아시아" autocomplete="off"></div>
+            <div class="sort-bar">
+              <label for="sort-key">정렬</label>
+              <select id="sort-key">
+                <option value="population" selected>인구</option>
+                <option value="children">어린이 인구</option>
+                <option value="area">면적</option>
+                <option value="name">가나다</option>
+                <option value="gdp">총 GDP</option>
+                <option value="gdpPerCapita">1인당 GDP</option>
+              </select>
+              <button id="sort-order" class="compact-button" type="button"></button>
+            </div>
+            <p id="sort-note" class="sort-note"></p>
+            <div id="places" class="places" role="group" aria-label="배달할 수 있는 지역"></div>
+            <p id="empty" class="muted" aria-live="polite" hidden>검색한 목적지가 없어요.</p>
+          </section>
+          <section class="destination-detail" aria-labelledby="place-name">
+            <div class="destination-heading">
+              <div><p id="place-region" class="place-region"></p><h2 id="place-name"></h2><span id="territory-status" hidden></span></div>
+              <div class="region-rate"><small>도착률</small><strong id="percent"></strong></div>
+            </div>
+            <div class="region-progress">
+              <progress class="sr-only" id="progress" aria-label="선택 지역의 어린이 배달률"></progress>
+              <div class="region-track" aria-hidden="true"><div id="region-projected"></div><div id="region-fill"></div></div>
+              <ol id="milestones" aria-label="도착률 달성 기준"></ol>
+              <p id="next-goal"></p>
+            </div>
+            <div class="count-line"><span>도착 <b id="sent"></b></span><span>대상 <b id="target"></b></span></div>
+            <form id="form" novalidate>
+              <label for="amount">보낼 선물 수량</label>
+              <div class="amount-field"><i class="gift-icon" aria-hidden="true"></i><input id="amount" inputmode="numeric" autocomplete="off" aria-describedby="limit error"><span>개</span></div>
+              <p class="muted" id="limit"></p>
+              <div class="quick-amounts">
+                <button type="button" id="next">다음 별까지</button>
+                <button type="button" id="ten">1만 개</button>
+                <button type="button" id="hundred">10만 개</button>
+                <button type="button" id="max">최대로</button>
+              </div>
+              <p class="error" id="error" aria-live="polite"></p>
+              <div id="flight-preview" class="flight-preview" hidden>
+                <span id="tier-label"></span><span id="projected-label"></span>
+              </div>
+              <button class="send" id="send" type="submit">선물 보내기</button>
+              <button class="queue-order" id="route-add" type="button">이 나라를 경로에 담기</button>
+              <a id="route-jump" href="#route-title" class="route-jump" hidden>경로에서 한꺼번에 보내기 ↓</a>
+            </form>
+            <div id="flight" class="flight" hidden>
+              <strong id="flight-tier"></strong>
+              <span id="flight-detail"></span>
+            </div>
+            <section id="receipt" class="receipt" aria-labelledby="receipt-title" aria-describedby="receipt-milestone receipt-amount" tabindex="-1" hidden>
+              <p class="receipt-label"><span aria-hidden="true">✓</span> 배달 영수증</p>
+              <h3 id="receipt-title"></h3>
+              <p id="receipt-milestone"></p>
+              <dl>
+                <div><dt>이번에 도착</dt><dd id="receipt-amount"></dd></div>
+                <div><dt>남은 보낼 선물</dt><dd id="receipt-ready"></dd></div>
+              </dl>
+              <button id="more" type="button">이곳에 더 보내기</button>
+              <button id="again" type="button">다른 목적지 찾기</button>
+            </section>
+          </section>
+        </aside>
+      </div>
+      <section class="route-panel" aria-labelledby="route-title">
+        <div class="route-head"><div><h2 id="route-title">여러 나라에 보내기</h2><p id="route-status">나라별 수량을 정한 뒤 경로에 담으세요.</p></div>
+          <label for="route-priority">자동 카메라 <select id="route-priority"><option value="progress">도착률 달성 우선</option><option value="amount">보낸 수량 우선</option></select></label></div>
+        <div id="route-list" class="route-list"></div>
+        <button type="button" id="route-launch" class="send" disabled>경로 출발</button>
+      </section>
+      <p class="preview-note">플레이 시안 · 4개 지역을 체험할 수 있어요. 새로고침하면 연습 기록이 초기화됩니다.</p>
+    </main>
+  </div>
+  <footer class="site-footer" data-site-footer data-info="../../web/info.html"></footer>
+  <script src="../../web/site-footer.js"></script>
+  <dialog id="map-notice" class="map-notice" aria-labelledby="map-notice-title" aria-describedby="map-notice-body">
+    <form method="dialog">
+      <h2 id="map-notice-title">세계지도를 열기 전에</h2>
+      <div id="map-notice-body">
+        <p>이 지도는 <strong>대한민국 정부와 유엔(UN)의 공식 자료</strong>를 기준으로 만들었어요.</p>
+        <p>국가로 승인되지 않았더라도 고유한 문화와 제도를 갖춘 지역은 선물을 보낼 수 있는 곳으로 함께 표시했어요. 산타의 배달 지도이며, 국가의 영역을 정하는 지도는 아니에요.</p>
+        <p>이름이나 경계, 통계에 문제가 있다면 화면 아래 <strong>문의하기</strong>로 알려 주세요.</p>
+      </div>
+      <button class="send" value="ok" autofocus>지도 보기</button>
+    </form>
+  </dialog>
+</body>
+</html>

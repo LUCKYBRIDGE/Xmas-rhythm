@@ -6,11 +6,11 @@
 
 | 필요한 작업 | 규격 |
 | --- | --- |
-| 화면과 조작 만들기 | [모바일 화면·문구·모션](world/experience.md) · [수량 선택 시안](world/dispatch-preview.html) · [시안 이미지](world/dispatch-preview.png) |
+| 화면과 조작 만들기 | [모바일 화면·문구·모션](world/experience.md) · [세계지도와 선물 배달 시안](world/dispatch-preview.html) · [시안 이미지](world/dispatch-preview.png) |
 | 데이터와 두 게임 연결 | [정산·저장·자료 계약 v1](world/contract.md) · [검증용 예시 값](world/examples.json) |
 | 구현 순서 정하고 검수하기 | [단계별 인수 조건과 재현 명령](world/acceptance.md) |
 
-기획과 검증용 시안을 기록한 상태입니다. 공용 지갑과 세계지도는 공개 게임에 아직 연결하지 않았습니다. 첫 개발 단위는 공용 지갑의 최초 지급과 같은 판의 중복 정산 방지입니다.
+세계지도와 네 지역의 검색·선물비·영수증을 조작 시안으로 확인할 수 있습니다. 공개 게임 쪽 작업은 공용 지갑의 최초 지급과 같은 판의 중복 정산 방지부터 이어갑니다.
 
 ## 지금까지 정한 내용
 
