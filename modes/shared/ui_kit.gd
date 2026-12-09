@@ -11,7 +11,7 @@ extends RefCounted
 # Night: the backdrop and everything sunk into it.
 const NIGHT := Color("#0b1026")
 const OUTLINE := Color("#0d1226")      # text outlines over art
-const GLASS := Color("#141b38e8")      # floating panels
+const GLASS := Color("#141b38cc")      # floating panels: the art still shows through
 const VEIL := Color("#0b1026d0")       # dims the scene behind a panel
 const INSET := Color("#0b102680")      # wallet lines, progress tracks
 const CARD := Color("#263256")         # read-only cards on a panel

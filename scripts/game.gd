@@ -342,6 +342,7 @@ func build_interface() -> void:
 	for caption in ["떨어지는 음표", "악보로 연주"]:
 		var use_score := not mode_buttons.is_empty()
 		var mode := choice_button(caption, set_score_mode.bind(use_score))
+		mode.custom_minimum_size.y = 64.0
 		modes.add_child(mode)
 		mode_buttons.append(mode)
 	mode_hint = label("", 22, MUTED, true)
@@ -367,14 +368,12 @@ func build_interface() -> void:
 	var song_actions := HBoxContainer.new()
 	song_actions.add_theme_constant_override("separation", 12)
 	briefing_box.add_child(song_actions)
-	briefing_map_button = button("구간 연습", false)
-	briefing_map_button.custom_minimum_size.y = 89.0
-	briefing_map_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	# One way forward (연주 시작); the rest are quiet so the start button is the only thing that pops.
+	song_actions.add_theme_constant_override("separation", 8)
+	briefing_map_button = quiet_button("구간 연습")
 	briefing_map_button.pressed.connect(show_route_map)
 	song_actions.add_child(briefing_map_button)
-	var back := button("곡 고르기", false)
-	back.custom_minimum_size.y = 89.0
-	back.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var back := quiet_button("곡 고르기")
 	back.pressed.connect(show_menu)
 	song_actions.add_child(back)
 	briefing_panel.hide()
@@ -434,40 +433,30 @@ func build_interface() -> void:
 	next_button = button("징글벨 연주",true)
 	next_button.pressed.connect(func(): show_briefing("silent"))
 	dialog.add_child(next_button)
-	var actions := HBoxContainer.new()
-	actions.add_theme_constant_override("separation", 12)
-	dialog.add_child(actions)
-	section_button = button("", false)
-	section_button.add_theme_font_size_override("font_size", Fonts.step(23))
-	section_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	# One big way forward, then a quiet row for everything else (practice, settings, leaving).
+	replay_button = button("다시 연주", true)
+	replay_button.custom_minimum_size.y = 80.0
+	replay_button.pressed.connect(retry_song)
+	dialog.add_child(replay_button)
+	var exit_actions := HBoxContainer.new()
+	exit_actions.add_theme_constant_override("separation", 8)
+	dialog.add_child(exit_actions)
+	section_button = quiet_button("")
 	section_button.pressed.connect(practice_offered_section)
 	section_button.hide()
-	actions.add_child(section_button)
-	replay_button = button("다시 연주", true)
-	replay_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	replay_button.pressed.connect(retry_song)
-	actions.add_child(replay_button)
-	effects_button = button("효과 줄이기", false)
-	effects_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	effects_button.add_theme_font_size_override("font_size", Fonts.step(23))
-	effects_button.text = "효과 줄이기 켬" if reduced_effects else "효과 줄이기"
+	exit_actions.add_child(section_button)
+	effects_button = quiet_button("효과 줄이기 켬" if reduced_effects else "효과 줄이기")
 	effects_button.pressed.connect(toggle_effects)
 	effects_button.hide()
-	actions.add_child(effects_button)
-	var exit_actions := HBoxContainer.new()
-	exit_actions.add_theme_constant_override("separation", 12)
-	dialog.add_child(exit_actions)
-	result_map_button = button("구간 고르기", false)
-	result_map_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	exit_actions.add_child(effects_button)
+	result_map_button = quiet_button("구간 고르기")
 	result_map_button.pressed.connect(show_route_map)
 	exit_actions.add_child(result_map_button)
-	vibration_test_button = button("진동 테스트", false)
-	vibration_test_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	vibration_test_button = quiet_button("진동 테스트")
 	vibration_test_button.pressed.connect(test_vibration)
 	vibration_test_button.hide()
 	exit_actions.add_child(vibration_test_button)
-	menu_button = button("곡 고르기",false)
-	menu_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	menu_button = quiet_button("곡 고르기")
 	menu_button.pressed.connect(show_menu)
 	exit_actions.add_child(menu_button)
 
@@ -910,6 +899,7 @@ func pause_game() -> void:
 	next_button.hide()
 	section_button.hide()
 	replay_button.text = "처음부터" if active_section.is_empty() else "구간 처음부터"
+	style_button(replay_button, false)
 	replay_button.show()
 	fit_intermission(498.0)
 	resume_button.grab_focus()
@@ -1050,6 +1040,8 @@ func complete_round() -> void:
 	section_button.visible = not section_offer.is_empty()
 	section_button.text = ("이 구간 다시 연습" if is_excerpt else Review.section_name(section_offer) + " 연습") if section_button.visible else ""
 	replay_button.text = "곡 전체 연주" if is_excerpt else "다시 연주"
+	# After the practice song, its next song is the way forward; otherwise replay is.
+	style_button(replay_button, not next_button.visible)
 	replay_button.show()
 	waiting_for_arrival = arrival_closed_callback != null and not destination.is_empty() \
 		and not is_excerpt and GiftWallet.is_formal(round_id) and not run_id.is_empty()
@@ -1070,10 +1062,9 @@ func close_delivery_arrival(_args: Array) -> void:
 
 func focus_song_result() -> void:
 	fit_intermission(525.0)
+	# Focus follows the one main action, so Enter does what the red button says.
 	if next_button.visible:
 		next_button.grab_focus()
-	elif section_button.visible:
-		section_button.grab_focus()
 	else:
 		replay_button.grab_focus()
 

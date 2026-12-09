@@ -705,24 +705,24 @@ func build_ui() -> void:
 	primary.add_theme_font_size_override("font_size", Fonts.step(38))
 	primary.pressed.connect(select_primary)
 	content.add_child(primary)
+	# One big way forward (다시 도전); the rest share a quiet row.
 	var actions := HBoxContainer.new()
-	actions.add_theme_constant_override("separation", 12)
+	actions.add_theme_constant_override("separation", 8)
 	content.add_child(actions)
-	var back := menu_button("다른 게임", false)
+	var back := quiet_button("다른 게임")
 	back.pressed.connect(leave_to_picker)
 	actions.add_child(back)
 	# Punch gifts go to 보유 선물, which songs deliver; the map only sends 보낼 선물.
-	world_button = menu_button("선물배달 가기", false)
-	Kit.style_button(world_button, Kit.TEAL)
+	world_button = quiet_button("선물배달 가기")
 	world_button.pressed.connect(wallet.choose_destination)
 	actions.add_child(world_button)
 	vibration_controls = HBoxContainer.new()
-	vibration_controls.add_theme_constant_override("separation", 12)
+	vibration_controls.add_theme_constant_override("separation", 8)
 	content.add_child(vibration_controls)
-	vibration_switch = menu_button("", false)
+	vibration_switch = quiet_button("")
 	vibration_switch.pressed.connect(toggle_vibration)
 	vibration_controls.add_child(vibration_switch)
-	vibration_test = menu_button("진동 테스트", false)
+	vibration_test = quiet_button("진동 테스트")
 	vibration_test.pressed.connect(try_vibration)
 	vibration_controls.add_child(vibration_test)
 	update_vibration_controls()
@@ -748,6 +748,18 @@ func menu_button(value: String, main: bool) -> Button:
 	element.add_theme_font_size_override("font_size", Fonts.step(28))
 	element.add_theme_font_override("font", Fonts.BOLD)
 	Kit.style_button(element, Kit.BERRY if main else Kit.RAISED)
+	return element
+
+## A low, borderless button for secondary actions, so 다시 도전 is the only one that pops.
+func quiet_button(value: String) -> Button:
+	var element := Button.new()
+	element.action_mode = BaseButton.ACTION_MODE_BUTTON_RELEASE
+	element.text = value
+	element.custom_minimum_size = Vector2(0, 56)
+	element.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	element.add_theme_font_size_override("font_size", Fonts.step(22))
+	element.add_theme_font_override("font", Fonts.BOLD)
+	Kit.style_quiet(element)
 	return element
 
 func set_stats(cells: Array) -> void:
