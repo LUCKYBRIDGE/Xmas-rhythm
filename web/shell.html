@@ -76,6 +76,7 @@
     }
     .quest::before { content: ""; flex: none; width: 0; height: 0; border-block: 7px solid transparent; border-left: 11px solid #ffd299; animation: nudge 1s ease-in-out infinite; }
     @keyframes nudge { 50% { transform: translateX(4px); } }
+    .quest[data-target] { cursor: pointer; }
     .quest.error { background: #5a1f2c; color: #ffd8cf; }
     .quest.error::before { display: none; }
     .tiles { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
@@ -353,10 +354,10 @@
     </ul>
     <div class="boxes">
       <h2>음표 상자 · 선물</h2>
-      <div class="box"><span class="note" aria-hidden="true">𝅘𝅥</span><i aria-label="1번"><svg class="v" viewBox="0 0 12 12"><path d="M2 3l4 6 4-6"/></svg></i><em>선물 1</em></div>
-      <div class="box"><span class="note" aria-hidden="true">𝅗𝅥</span><i aria-label="2번"><svg class="v" viewBox="0 0 12 12"><path d="M2 3l4 6 4-6"/></svg><svg class="v" viewBox="0 0 12 12"><path d="M2 3l4 6 4-6"/></svg></i><em>선물 2</em></div>
-      <div class="box"><span class="note" aria-hidden="true">𝅗𝅥·</span><i aria-label="3번"><svg class="v" viewBox="0 0 12 12"><path d="M2 3l4 6 4-6"/></svg><svg class="v" viewBox="0 0 12 12"><path d="M2 3l4 6 4-6"/></svg><svg class="v" viewBox="0 0 12 12"><path d="M2 3l4 6 4-6"/></svg></i><em>선물 3</em></div>
-      <div class="box"><span class="note" aria-hidden="true">𝅝</span><i aria-label="4번"><svg class="v" viewBox="0 0 12 12"><path d="M2 3l4 6 4-6"/></svg><svg class="v" viewBox="0 0 12 12"><path d="M2 3l4 6 4-6"/></svg><svg class="v" viewBox="0 0 12 12"><path d="M2 3l4 6 4-6"/></svg><svg class="v" viewBox="0 0 12 12"><path d="M2 3l4 6 4-6"/></svg></i><em>선물 4</em></div>
+      <div class="box"><span class="note" aria-hidden="true">𝅘𝅥</span><i aria-label="1번"><svg class="v" viewBox="0 0 12 12"><path d="M2 3l4 6 4-6"/></svg></i><em>선물 1만</em></div>
+      <div class="box"><span class="note" aria-hidden="true">𝅗𝅥</span><i aria-label="2번"><svg class="v" viewBox="0 0 12 12"><path d="M2 3l4 6 4-6"/></svg><svg class="v" viewBox="0 0 12 12"><path d="M2 3l4 6 4-6"/></svg></i><em>선물 2만</em></div>
+      <div class="box"><span class="note" aria-hidden="true">𝅗𝅥·</span><i aria-label="3번"><svg class="v" viewBox="0 0 12 12"><path d="M2 3l4 6 4-6"/></svg><svg class="v" viewBox="0 0 12 12"><path d="M2 3l4 6 4-6"/></svg><svg class="v" viewBox="0 0 12 12"><path d="M2 3l4 6 4-6"/></svg></i><em>선물 3만</em></div>
+      <div class="box"><span class="note" aria-hidden="true">𝅝</span><i aria-label="4번"><svg class="v" viewBox="0 0 12 12"><path d="M2 3l4 6 4-6"/></svg><svg class="v" viewBox="0 0 12 12"><path d="M2 3l4 6 4-6"/></svg><svg class="v" viewBox="0 0 12 12"><path d="M2 3l4 6 4-6"/></svg><svg class="v" viewBox="0 0 12 12"><path d="M2 3l4 6 4-6"/></svg></i><em>선물 4만</em></div>
     </div>
     <div class="boxes rests">
       <h2>쉼표 상자 · 가끔 무작위로 떠요</h2>
@@ -538,6 +539,7 @@
         const [hot, text] = nextMove(summary, Math.min(...Object.values(SONG_LIMITS)) * 10_000);
         note.textContent = text;
         note.classList.remove('error');
+        note.dataset.target = hot;
         for (const tile of document.querySelectorAll('.tile')) {
           tile.classList.toggle('hot', tile.id === hot);
           tile.querySelector('.flag')?.remove();
@@ -548,8 +550,14 @@
         for (const id of ['wallet-owned', 'wallet-ready', 'wallet-sent']) document.getElementById(id).textContent = '–';
         note.textContent = '이 브라우저에서는 선물 기록을 저장할 수 없어요. 게임은 할 수 있어요.';
         note.classList.add('error');
+        delete note.dataset.target;
       }
     }
+    // The hint looks like a call to action, so a tap on it opens the tile it points to (the tile stays the keyboard path).
+    document.getElementById('wallet-note').addEventListener('click', event => {
+      const tile = document.getElementById(event.currentTarget.dataset.target || '');
+      if (tile) location.assign(tile.getAttribute('href'));
+    });
 
     // Light snowfall behind the lobby. Skipped for reduced motion and while a game runs.
     function startSnow() {
@@ -713,15 +721,16 @@
     const pct = place => place.sent >= place.target ? '100%' : (Math.floor(place.sent * 10000 / place.target) / 100).toFixed(2).replace(/\.?0+$/, '') + '%';
 
     // Four suggestions: keep going, nearly done, a new country, and the most children waiting.
-    function suggest(places) {
+    // `luck` is drawn once per visit so the cards don't reshuffle when the player taps one.
+    function suggest(places, luck) {
       const open = places.filter(place => place.sent < place.target);
       const picks = [];
       const add = (place, tag) => { if (place && !picks.some(item => item.place.id === place.id)) picks.push({ place, tag }); };
       const started = open.filter(place => place.sent > 0);
       add(started.sort((a, b) => b.sent / b.target - a.sent / a.target)[0], '이어 가기');
-      add([...open].sort((a, b) => (a.target - a.sent) - (b.target - b.sent))[0], '곧 완료');
+      add([...open].sort((a, b) => (a.target - a.sent) - (b.target - b.sent))[0], '금방 완료');
       const fresh = open.filter(place => place.sent === 0);
-      add(fresh[Math.floor(Math.random() * fresh.length)], '새 나라');
+      add(fresh[Math.floor(luck * fresh.length)], '새 나라');
       add([...open].sort((a, b) => (b.target - b.sent) - (a.target - a.sent))[0], '어린이 최다');
       for (const place of open) { if (picks.length >= 4) break; add(place, ''); }
       return picks.slice(0, 4);
@@ -735,7 +744,9 @@
       const go = document.getElementById('trip-go');
       const search = document.getElementById('trip-search');
       let places = [];
-      let chosen = localStorage.getItem('santa-destination') || '';
+      const luck = Math.random();
+      const lastTrip = localStorage.getItem('santa-destination') || '';
+      let chosen = lastTrip;
       const fmt = window.walletFormat?.shortGifts ?? (await walletModule).shortGifts;
       const render = items => {
         list.replaceChildren(...items.map(({ place, tag }) => {
@@ -760,9 +771,10 @@
       const current = () => {
         const query = search.value.trim().toLowerCase();
         if (!query) {
-          const items = suggest(places);
+          const items = suggest(places, luck);
           const kept = places.find(place => place.id === chosen);
-          if (kept && !items.some(item => item.place.id === kept.id)) items.splice(0, 1, { place: kept, tag: '지난 목적지' });
+          // A destination picked from search stays on screen: it takes the last card, not a suggestion above it.
+          if (kept && !items.some(item => item.place.id === kept.id)) items.splice(Math.min(3, items.length), 1, { place: kept, tag: kept.id === lastTrip ? '지난 목적지' : '고른 나라' });
           return items.slice(0, 4);
         }
         return places.filter(place => place.name.toLowerCase().includes(query) || place.aliases.includes(query))
@@ -826,6 +838,9 @@
             },
           }).startGame();
           loadingPanel.remove();
+          // Godot titles the tab with its project name, which also names the save folder, so it
+          // stays "산타의 선물 박자" there; the shell shows the current game names instead.
+          document.title = title + ' · 리듬 산타';
           if (selected === 'delivery' && window.xmasDestination) {
             import('./world/map/delivery-arrival.mjs')
               .then(module => module.prepareDeliveryArrival())

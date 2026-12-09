@@ -619,11 +619,13 @@ func set_home_practice(practice: bool) -> Button:
 	home_hint.visible = practice
 	destination_button.visible = OS.has_feature("web") and not practice
 	# Featured: the practice song for a newcomer, then the easiest song not yet cleared once.
+	# Cleared means a best of at least "괜찮아요" (60%), so a run where nothing landed doesn't skip a song.
+	var cleared := func(song: String) -> bool: return float(records.best_for(song).get("accuracy", 0.0)) >= 60.0
 	var featured := "practice"
 	if not records.best_for("practice").is_empty() or HOME_SONGS.any(func(song): return not records.best_for(song).is_empty()):
 		featured = HOME_SONGS[HOME_SONGS.size() - 1]
 		for song in HOME_SONGS:
-			if records.best_for(song).is_empty():
+			if not cleared.call(song):
 				featured = song
 				break
 	for song in home_songs:
@@ -839,6 +841,8 @@ func pause_game() -> void:
 	intermission.show()
 	pause_button.hide()
 	count_label.hide()
+	# Pausing mid count-in must not leave an empty count ring (which also hides the notes) behind the menu.
+	track.count_visible = false
 	score.hide()
 	intermission_title.text = "잠시 쉬어요"
 	intermission_title.add_theme_color_override("font_color", CREAM)
@@ -1030,6 +1034,10 @@ func fit_intermission(top: float) -> void:
 	intermission.position.y = maxf(28.0, minf(top, VIEW.y - intermission.size.y - 28.0))
 
 func record_full_round(accuracy: float, measure_scores: Dictionary) -> String:
+	# A run with no note played is not a finished performance: keep "첫 도전!" and the old best.
+	if accuracy <= 0.0:
+		var best: Dictionary = records.best_for(round_id)
+		return (record_line(best) + "\n" if not best.is_empty() else "") + "한 음도 못 쳐서 기록은 남기지 않았어요."
 	var report := records.record(round_id, {"accuracy": accuracy, "score": song_progress.score,
 		"delivered": delivered, "combo": song_progress.best_combo}, measure_scores)
 	var line := record_line(report["best"])
@@ -1678,7 +1686,8 @@ func on_round_settled(result: Dictionary, count: int, token: int) -> void:
 		elif amount > 0:
 			result_wallet.text = "%s에 선물 %s개 도착!  ·  %s 채움" % [place, GiftWallet.short(amount), percent_text(sent, target)]
 		elif sent < target:
-			result_wallet.text = "%s에 도착한 선물이 없어요." % place
+			# Missed notes cost nothing: only gifts that made it onto the sleigh leave the stock.
+			result_wallet.text = "%s에 도착한 선물이 없어요.\n보유 선물은 그대로예요." % place
 		else:
 			result_wallet.text = "%s 이미 모두 받았어요. 선물은 보낼 선물로 모아 두었어요." % with_josa(place, "은", "는")
 		if amount > 0 and amount < loaded:
@@ -1701,9 +1710,10 @@ func on_round_settled(result: Dictionary, count: int, token: int) -> void:
 		haptics.play("miss")
 	else:
 		haptics.play("reward")
-	result_world_button.visible = wallet.can_open_world() and (ready > 0 or not arrival.is_empty())
+	# A run that loaded nothing has nothing to watch on the map; replay is the next move then.
+	result_world_button.visible = wallet.can_open_world() and (ready > 0 or loaded > 0)
 	fit_intermission(525.0)
-	if (intermission.visible or waiting_for_arrival) and not arrival.is_empty() and not result["receipt"].get("replayed", false) \
+	if (intermission.visible or waiting_for_arrival) and not arrival.is_empty() and loaded > 0 and not result["receipt"].get("replayed", false) \
 			and token != last_arrival_token and arrival.get("areaId") == destination.get("areaId"):
 		last_arrival_token = token
 		delivery_arrived.emit(arrival.merged({"name": destination["name"], "reducedMotion": reduced_effects,

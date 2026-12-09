@@ -81,6 +81,9 @@ func destination() -> Dictionary:
 		return {}
 	return parsed
 
+func can_choose_destination() -> bool:
+	return web_window != null and str(JavaScriptBridge.eval("typeof window.xmasChooseDestination")) == "function"
+
 func choose_destination() -> void:
 	if web_window != null and str(JavaScriptBridge.eval("typeof window.xmasChooseDestination")) == "function":
 		web_window.xmasChooseDestination()

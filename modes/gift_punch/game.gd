@@ -375,7 +375,7 @@ func show_results() -> void:
 	var previous_best := records.best_gifts
 	var saved := records.submit(data.gifts) == OK
 	var headline := "새 최고기록!" if improved and saved else "시간 종료!"
-	var best := "최고기록 선물 %d개" % records.best_gifts if saved else "기록을 저장하지 못했어요."
+	var best := "최고기록 선물 %s개" % gift_amount(records.best_gifts) if saved else "기록을 저장하지 못했어요."
 	show_panel(headline, "선물 0개", "", best, "다시 도전")
 	set_stats([[str(data.opened_boxes), "연 상자"], [str(data.missed_boxes), "놓친 상자"],
 		[str(data.best_combo), "최대 콤보"], ["+%d초" % (data.bonus_ms / 1000), "쉼표 %d개" % data.rests_opened]])
@@ -393,12 +393,12 @@ func show_results() -> void:
 	wallet_label.text = "선물을 주머니에 담는 중…"
 	wallet_label.add_theme_color_override("font_color", MUTED)
 	wallet_label.show()
-	world_button.visible = wallet.can_open_world()
+	world_button.visible = wallet.can_choose_destination()
 	# The total rolls up like a slot counter, then the goal bar fills toward the next target.
 	var reveal := create_tween()
 	var roll_time := 0.0 if board.reduced_effects else clampf(data.gifts / 220.0, 0.35, 1.1)
 	summary.pivot_offset = Vector2(summary.size.x * 0.5, 44)
-	reveal.tween_method(func(value: float): summary.text = "선물 %d개" % roundi(value), 0.0, float(data.gifts), roll_time)
+	reveal.tween_method(func(value: float): summary.text = "선물 %s개" % gift_amount(roundi(value)), 0.0, float(data.gifts), roll_time)
 	reveal.tween_property(summary, "scale", Vector2.ONE * (1.0 if board.reduced_effects else 1.18), 0.08)
 	reveal.tween_property(summary, "scale", Vector2.ONE, 0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	if target > 0:
@@ -431,8 +431,15 @@ func show_wallet_result(result: Dictionary) -> void:
 		return
 	var balances: Dictionary = result["receipt"].get("balances", wallet.summary)
 	var owned := int(balances.get("owned", 0))
-	wallet_label.text = "+%s개 적립  →  보유 선물 %s개" % [GiftWallet.short(data.gifts * GiftWallet.BUNDLE), GiftWallet.short(owned)]
+	if data.gifts > 0:
+		wallet_label.text = "+%s개 적립  →  보유 선물 %s개" % [GiftWallet.short(data.gifts * GiftWallet.BUNDLE), GiftWallet.short(owned)]
+	else:
+		wallet_label.text = "이번엔 담은 선물이 없어요  ·  보유 선물 %s개" % GiftWallet.short(owned)
 	wallet_label.add_theme_color_override("font_color", GOLD)
+
+# One punch gift is a bundle of 10,000 in the shared wallet, so results read in the same 만 units.
+static func gift_amount(bundles: int) -> String:
+	return "0" if bundles <= 0 else "%d만" % bundles
 
 static func medal_for(gifts: int) -> int:
 	var earned := -1
@@ -453,10 +460,10 @@ static func goal_target(gifts: int, previous_best: int, improved: bool) -> int:
 # One concrete next target keeps the "one more round" pull.
 static func next_goal(gifts: int, previous_best: int, improved: bool) -> String:
 	if not improved and previous_best > gifts and previous_best - gifts <= 15:
-		return "최고기록까지 선물 %d개!" % (previous_best - gifts + 1)
+		return "최고기록까지 선물 %s개!" % gift_amount(previous_best - gifts + 1)
 	for medal in MEDALS:
 		if gifts < medal[1]:
-			return "%s까지 %d개 남았어요!" % [medal[0], medal[1] - gifts]
+			return "%s까지 %s개 남았어요!" % [medal[0], gift_amount(medal[1] - gifts)]
 	return "금메달! 쉼표 상자를 먼저 열면 판이 길어져요"
 
 func show_panel(title: String, result: String, body: String, best: String, action: String) -> void:
@@ -693,9 +700,10 @@ func build_ui() -> void:
 	var back := menu_button("게임 선택", false)
 	back.pressed.connect(leave_to_picker)
 	actions.add_child(back)
-	world_button = menu_button("세계지도로 보내기", false)
+	# Punch gifts go to 보유 선물, which songs deliver; the map only sends 보낼 선물.
+	world_button = menu_button("선물배달 가기", false)
 	world_button.add_theme_stylebox_override("normal", style(Color("#1d5a6b"), TIME_BLUE, 15))
-	world_button.pressed.connect(wallet.open_world)
+	world_button.pressed.connect(wallet.choose_destination)
 	actions.add_child(world_button)
 	vibration_controls = HBoxContainer.new()
 	vibration_controls.add_theme_constant_override("separation", 12)

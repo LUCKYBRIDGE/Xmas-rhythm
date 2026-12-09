@@ -18,9 +18,9 @@ static func run(game, check: Callable) -> void:
 	var empty := arrival.merged({"amount": 0, "sent": 0, "completed": false}, true)
 	check.call(shown.is_empty(), "No arrival for failed, undirected, replayed, stale or hidden receipts")
 	game.on_round_settled({"ok": true, "receipt": {"arrival": empty, "gifts": 0}}, 0, token)
-	check.call(shown.size() == 1 and shown[0].get("amount") == 0 and not game.result_wallet.text.contains("모두 받았어요"),
-		"A song with no gifts still shows its selected country and gives no completion credit")
-	shown.clear()
+	check.call(shown.is_empty() and game.result_wallet.text.contains("그대로") and not game.result_wallet.text.contains("모두 받았어요"),
+		"A song that loaded no gifts goes straight to its result, says the stock is untouched and gives no completion credit")
+	check.call(not game.result_world_button.visible, "Nothing to watch on the map after an empty run")
 	game.run_token += 1
 	token = game.run_token
 	game.on_round_settled({"ok": true, "receipt": receipt}, 1, token)
