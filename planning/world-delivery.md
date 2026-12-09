@@ -2,6 +2,16 @@
 
 기준은 공개 게임이 배포된 커밋 [`7a7dee8`](https://github.com/LUCKYBRIDGE/Xmas-rhythm/commit/7a7dee8e863b726a452d51ae3a718cf5339b3f53)입니다. 선물펀치와 선물 배달은 각각 실행되며, 웹에서는 고른 게임의 파일을 불러옵니다. 아래 기록은 두 게임을 선물과 세계지도로 연결하는 작업의 출발점입니다.
 
+## 이어 개발할 때 먼저 볼 문서
+
+| 필요한 작업 | 규격 |
+| --- | --- |
+| 화면과 조작 만들기 | [모바일 화면·문구·모션](world/experience.md) · [수량 선택 시안](world/dispatch-preview.html) · [시안 이미지](world/dispatch-preview.png) |
+| 데이터와 두 게임 연결 | [정산·저장·자료 계약 v1](world/contract.md) · [검증용 예시 값](world/examples.json) |
+| 구현 순서 정하고 검수하기 | [단계별 인수 조건과 재현 명령](world/acceptance.md) |
+
+기획과 검증용 시안을 기록한 상태입니다. 공용 지갑과 세계지도는 공개 게임에 아직 연결하지 않았습니다. 첫 개발 단위는 공용 지갑의 최초 지급과 같은 판의 중복 정산 방지입니다.
+
 ## 지금까지 정한 내용
 
 | 항목 | 정한 내용 |

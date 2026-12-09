@@ -63,7 +63,7 @@
 
 ## 개발과 확인
 
-세계지도와 공용 선물 시스템의 설계, 진행 상태, 검증 기준은 [세계 배달 개발 기록](planning/world-delivery.md)에서 확인합니다.
+세계지도와 공용 선물 시스템의 설계, 진행 상태, 검증 기준은 [세계 배달 개발 기록](planning/world-delivery.md)에서 확인합니다. 이어 개발할 때는 [화면 규격](planning/world/experience.md), [저장·정산 계약](planning/world/contract.md), [단계별 검수표](planning/world/acceptance.md)를 사용합니다.
 
 - 입력 오차를 보여주는 [osu! 정확도 표시](https://osu.ppy.sh/wiki/en/Gameplay/Accuracy)와 어려운 구간을 연습하는 [태고의 달인 Improvement Support](https://www.bandainamcoent.com/es_mx/news/taiko-no-tatsujin-rhythm-festival-free-dondon-update)를 참고했습니다. 결과 화면의 안내와 다음 행동은 방금 끝난 연주의 판정과 추천 마디에 맞춰 Godot에서 표시합니다.
 - 웹 첫 화면과 선물펀치 안내는 HTML로 바로 열립니다. 게임을 시작하면 공유 Godot 런타임과 선택한 모드의 패키지를 불러옵니다.
