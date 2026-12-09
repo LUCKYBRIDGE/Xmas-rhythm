@@ -22,6 +22,7 @@ const TIME_BLUE := Color("#9fe8ff")
 const READY_STEP_MS := 520
 const READY_LEAD_MS := 300
 # Medal goals for one round, in gifts. Tuned so a first round reaches bronze.
+const MedalBadge = preload("res://modes/gift_punch/medal_badge.gd")
 const MEDALS := [["동메달", 20, Color("#e0a27a")], ["은메달", 45, Color("#dfe7f3")], ["금메달", 75, Color("#ffd76a")]]
 
 enum State { READY, PLAYING, PAUSED, CLEARING, RESULTS }
@@ -60,7 +61,7 @@ var hint: Label
 var veil: ColorRect
 var panel: PanelContainer
 var popup_title: Label
-var medal_label: Label
+var medal_label: MedalBadge
 var summary: Label
 var detail: Label
 var goal_label: Label
@@ -390,9 +391,11 @@ func show_results() -> void:
 	var medal := medal_for(data.gifts)
 	medal_label.visible = medal >= 0
 	if medal >= 0:
-		medal_label.text = "★ %s ★" % MEDALS[medal][0]
-		medal_label.add_theme_color_override("font_color", Color("#201530"))
-		medal_label.add_theme_stylebox_override("normal", pill(MEDALS[medal][2]))
+		medal_label.show_medal(medal, MEDALS[medal][0], board.reduced_effects)
+		if not board.reduced_effects:
+			medal_label.pivot_offset = MedalBadge.SIZE * 0.5
+			medal_label.scale = Vector2.ONE * 1.35
+			create_tween().tween_property(medal_label, "scale", Vector2.ONE, 0.4).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	goal_label.text = next_goal(data.gifts, previous_best, improved)
 	goal_box.visible = not goal_label.text.is_empty()
 	var target := goal_target(data.gifts, previous_best, improved)
@@ -643,9 +646,7 @@ func build_ui() -> void:
 	panel.add_child(content)
 	popup_title = text_label("", 48, CREAM, true)
 	content.add_child(popup_title)
-	medal_label = text_label("", 34, CREAM, true)
-	medal_label.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	medal_label.custom_minimum_size = Vector2(190, 0)
+	medal_label = MedalBadge.new()
 	content.add_child(medal_label)
 	summary = text_label("", 80, GOLD, true)
 	summary.add_theme_color_override("font_outline_color", Color("#2a1631"))
