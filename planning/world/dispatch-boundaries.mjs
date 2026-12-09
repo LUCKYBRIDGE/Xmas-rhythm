@@ -119,6 +119,50 @@ export function paintBoundaries(ctx, layers, view, viewport, { ordinary = true, 
   ctx.restore();
 }
 
+function star(ctx, x, y, size) {
+  ctx.beginPath();
+  for (let index = 0; index < 8; index += 1) {
+    const angle = index * Math.PI / 4;
+    const length = index % 2 ? size * .3 : size;
+    ctx.lineTo(x + Math.cos(angle) * length, y + Math.sin(angle) * length);
+  }
+  ctx.closePath();
+  ctx.fill();
+}
+
+// Twinkling highlight for disputed areas and the regions that claim them.
+// shapes: [{ path, bounds, sparkles: [{ x, y, phase }] }] in projected world units.
+export function paintTwinkle(ctx, shapes, view, viewport, time, { strength = 1, animate = true, tint = '#fff1b8' } = {}) {
+  if (strength <= 0) return;
+  const box = visibleBox(view, viewport);
+  const pulse = animate ? .5 + .5 * Math.sin(time * .0085) : .75;
+  ctx.save();
+  transform(ctx, view);
+  for (const shape of shapes) {
+    if (!intersects(shape.bounds, box)) continue;
+    ctx.save();
+    ctx.globalAlpha = strength * (.12 + .2 * pulse);
+    ctx.fillStyle = tint;
+    ctx.fill(shape.path, 'evenodd');
+    ctx.globalAlpha = strength * (.5 + .5 * pulse);
+    ctx.shadowColor = tint;
+    ctx.shadowBlur = 12;
+    ctx.strokeStyle = tint;
+    ctx.lineWidth = 2 / view.scale;
+    ctx.stroke(shape.path);
+    ctx.restore();
+    ctx.fillStyle = '#fffbe8';
+    for (const { x, y, phase } of shape.sparkles ?? []) {
+      const glint = animate ? Math.max(0, Math.sin(time * .0062 + phase)) ** 2 : .55;
+      if (glint < .05) continue;
+      ctx.globalAlpha = strength * glint;
+      star(ctx, x, y, (2.2 + 4.2 * glint) / view.scale);
+    }
+    ctx.globalAlpha = 1;
+  }
+  ctx.restore();
+}
+
 export function pointInNeutralArea(context, regions, { x, y }) {
   return regions.some(({ path, bounds }) => x >= bounds.minX && x <= bounds.maxX
     && y >= bounds.minY && y <= bounds.maxY && context.isPointInPath(path, x, y, 'evenodd'));

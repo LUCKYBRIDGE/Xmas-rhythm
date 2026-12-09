@@ -4,12 +4,18 @@ import { readFileSync } from "node:fs";
 import { deliveryStyle, earnedMilestone, formatPercent, nextMilestone, quoteDelivery, territoryMedal } from "../planning/world/dispatch-rules.mjs";
 import { deliveryShower } from "../planning/world/dispatch-map-effects.mjs";
 
-test("quantity boundaries choose up to 12, 24, and 48 visible gifts", () => {
-  for (const [amount, tier, particles] of [[1, "small", 1], [2, "small", 2], [3, "small", 3], [9999, "small", 12],
-    [10000, "medium", 24], [99999, "medium", 24], [100000, "large", 48], [520000, "large", 48]]) {
-    assert.deepEqual([deliveryStyle(amount).id, deliveryStyle(amount).particles], [tier, particles]);
-    assert.equal(deliveryShower(amount).drops.length, particles);
+test("tiers keep their titles while visible gifts grow with the amount into a barrage", () => {
+  for (const [amount, tier] of [[1, "small"], [9999, "small"], [10000, "medium"], [99999, "medium"], [100000, "large"], [520000, "large"]]) {
+    assert.equal(deliveryStyle(amount).id, tier);
   }
+  for (const amount of [1, 2, 3, 6]) assert.equal(deliveryShower(amount).drops.length, amount);
+  const counts = [1, 10, 100, 1000, 10000, 100000, 520000, 5000000].map(amount => deliveryShower(amount).drops.length);
+  for (let index = 1; index < counts.length; index += 1) assert.ok(counts[index] > counts[index - 1], counts.join());
+  assert.ok(counts[6] >= 150, "half a million gifts should read as a barrage");
+  assert.ok(counts.at(-1) <= 220);
+  assert.ok(deliveryShower(520000).tier.intensity > deliveryShower(10000).tier.intensity);
+  assert.equal(deliveryShower(9).drops.some(({ sky }) => sky), false);
+  assert.ok(deliveryShower(520000).drops.some(({ sky }) => sky));
 });
 
 test("only the highest newly reached milestone celebrates, and each exact threshold counts", () => {

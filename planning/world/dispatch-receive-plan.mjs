@@ -6,7 +6,8 @@ const sparksByTier = { small: 6, medium: 12, large: 22 };
 
 export function receptionPlan(amount, milestone = null) {
   const { id: tier } = deliveryStyle(amount);
-  const count = tier === "small" ? Math.min(amount, 8) : tier === "medium" ? 15 : amount >= 500000 ? 34 : 30;
+  // A few large receivers read better on the map than a crowd of tiny figures.
+  const count = tier === "small" ? Math.min(amount, 4) : tier === "medium" ? 6 : amount >= 500000 ? 9 : 8;
   return {
     children: Array.from({ length: count }, (_, index) => ({
       slot: (index + 1) % 3,

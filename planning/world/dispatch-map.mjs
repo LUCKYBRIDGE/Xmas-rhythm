@@ -1,10 +1,10 @@
 import { countries } from './data/world-countries.mjs';
 import { detailedCountries } from './data/receiver-country-boundaries.mjs';
 import { disputedAreas, landRings, neutralRings, ordinaryLines, specialLines } from './data/boundary-lines.mjs';
-import { paintBoundaries, paintCoast, pointInNeutralArea, projectedPaths } from './dispatch-boundaries.mjs';
+import { paintBoundaries, paintCoast, paintTwinkle, pointInNeutralArea, projectedPaths } from './dispatch-boundaries.mjs';
 import { receptionPlan } from './dispatch-receive-plan.mjs';
 import {
-  COLORS, TIMING, cap, circle, deliveryShower, dispatchPhase, drawGlow, drawHouse, drawSpark, paintDeliveryFlight,
+  COLORS, TIMING, cap, circle, deliveryShower, dispatchPhase, drawGlow, drawHouse, drawSpark, impactShake, paintDeliveryFlight,
 } from './dispatch-map-effects.mjs';
 
 const PI_OVER_180 = Math.PI / 180;
@@ -40,9 +40,43 @@ function project(lon, lat) {
   return { x, y: -t * (a + b * t2 + t6 * (c + d * t2)) };
 }
 
+// The part of a territory the camera should frame: its largest landmass plus the islands near it.
+// Far-away parts (Alaska and Hawaii for the United States, overseas departments for France) are left out.
+export function focusBounds(rings, projectPoint = project) {
+  const boxes = rings.map(ring => {
+    const box = { minX: Infinity, maxX: -Infinity, minY: Infinity, maxY: -Infinity, area: 0 };
+    let previous;
+    for (let index = 0; index < ring.length; index += 2) {
+      const point = projectPoint(ring[index], ring[index + 1]);
+      box.minX = Math.min(box.minX, point.x);
+      box.maxX = Math.max(box.maxX, point.x);
+      box.minY = Math.min(box.minY, point.y);
+      box.maxY = Math.max(box.maxY, point.y);
+      if (previous) box.area += previous.x * point.y - point.x * previous.y;
+      previous = point;
+    }
+    box.area = Math.abs(box.area) / 2;
+    return box;
+  }).filter(box => Number.isFinite(box.minX));
+  if (!boxes.length) return undefined;
+  const main = boxes.reduce((best, box) => (box.area > best.area ? box : best));
+  const reach = Math.max(main.maxX - main.minX, main.maxY - main.minY, .004) * 1.25;
+  const focus = { minX: main.minX, maxX: main.maxX, minY: main.minY, maxY: main.maxY };
+  for (const box of boxes) {
+    const gapX = Math.max(0, box.minX - main.maxX, main.minX - box.maxX);
+    const gapY = Math.max(0, box.minY - main.maxY, main.minY - box.maxY);
+    if (Math.hypot(gapX, gapY) > reach) continue;
+    focus.minX = Math.min(focus.minX, box.minX);
+    focus.maxX = Math.max(focus.maxX, box.maxX);
+    focus.minY = Math.min(focus.minY, box.minY);
+    focus.maxY = Math.max(focus.maxY, box.maxY);
+  }
+  return focus;
+}
+
 function countryPaths(dataset) {
   const paths = projectedPaths(dataset.map(([, rings]) => rings), project, true);
-  return new Map(dataset.map(([code], index) => [code, paths[index]]));
+  return new Map(dataset.map(([code, rings], index) => [code, { ...paths[index], focus: focusBounds(rings) }]));
 }
 
 export function destinationCamera({ width, height }, world, bounds, baseScale) {
@@ -53,7 +87,7 @@ export function destinationCamera({ width, height }, world, bounds, baseScale) {
     ? { x: (bounds.maxX + bounds.minX) / 2, y: (bounds.maxY + bounds.minY) / 2 }
     : world;
   const fitted = bounds
-    ? cap(Math.min(width * .60 / Math.max(extent.x, Number.EPSILON), height * .54 / Math.max(extent.y, Number.EPSILON)),
+    ? cap(Math.min(width * .64 / Math.max(extent.x, Number.EPSILON), height * .56 / Math.max(extent.y, Number.EPSILON)),
       baseScale * 6, baseScale * 200000)
     : baseScale * 15;
   return { x: width * .5 - center.x * fitted, y: height * .56 - center.y * fitted, scale: fitted };
@@ -283,7 +317,9 @@ function drawNorthStar(context, base, width) {
   context.restore();
 }
 
-export function createDeliveryMap(canvas, { places, onSelect, onCamera }) {
+const FLASH_TIME = 3600;
+
+export function createDeliveryMap(canvas, { places, onSelect, onCamera, onDispute }) {
   const context = canvas.getContext('2d');
   const backdrop = document.createElement('canvas');
   const background = backdrop.getContext('2d');
@@ -326,6 +362,78 @@ export function createDeliveryMap(canvas, { places, onSelect, onCamera }) {
   let frame = 0;
   let pointers = new Map();
   let gesture;
+  let showPins = false;
+  let disputeMode = 'medal'; // 'medal' follows the claimants' medals, 'red' keeps red, 'sparkle' always twinkles.
+  let calm = false; // Reduced motion: highlights stay still.
+  let flash; // { start, shapes, area } while a clicked disputed area and its claimants twinkle.
+  let ticker = 0;
+  const sparkleCache = new WeakMap();
+
+  function withSparkles(shape, count = 14) {
+    if (!sparkleCache.has(shape)) {
+      const { minX, maxX, minY, maxY } = shape.bounds;
+      const random = seededRandom(Math.round((minX + maxY) * 9973));
+      const sparkles = [];
+      context.save();
+      context.setTransform(1, 0, 0, 1, 0, 0);
+      for (let tries = 0; tries < count * 12 && sparkles.length < count; tries += 1) {
+        const x = minX + (maxX - minX) * random();
+        const y = minY + (maxY - minY) * random();
+        if (context.isPointInPath(shape.path, x, y, 'evenodd')) sparkles.push({ x, y, phase: random() * Math.PI * 2 });
+      }
+      context.restore();
+      if (!sparkles.length) sparkles.push({ x: (minX + maxX) / 2, y: (minY + maxY) / 2, phase: 0 });
+      sparkleCache.set(shape, { ...shape, sparkles });
+    }
+    return sparkleCache.get(shape);
+  }
+
+  function paintHighlights(area, time) {
+    if (disputeMode === 'sparkle') {
+      paintTwinkle(context, borders.disputed.map(shape => withSparkles(shape, 6)), area, viewport, time,
+        { strength: .85, animate: !calm, tint: '#ffe6a6' });
+    }
+    if (!flash) return;
+    const age = time - flash.start;
+    if (age > FLASH_TIME) {
+      flash = undefined;
+      return;
+    }
+    const strength = cap(age / 220, 0, 1) * cap((FLASH_TIME - age) / 700, 0, 1);
+    paintTwinkle(context, flash.shapes, area, viewport, time, { strength, animate: !calm });
+    paintTwinkle(context, [flash.area], area, viewport, time + 600, { strength, animate: !calm, tint: '#ff9d9d' });
+  }
+
+  function needsTicker(time) {
+    return (flash && time - flash.start <= FLASH_TIME) || (disputeMode === 'sparkle' && !calm);
+  }
+
+  function tick(time) {
+    ticker = 0;
+    if (!running) paint(time);
+    if (needsTicker(time)) ticker = requestAnimationFrame(tick);
+    else if (!running) paint(time);
+  }
+
+  function wake() {
+    if (!ticker) ticker = requestAnimationFrame(tick);
+  }
+
+  function disputeAt(point) {
+    context.save();
+    context.setTransform(1, 0, 0, 1, 0, 0);
+    const area = borders.disputed.find(({ path, bounds }) => point.x >= bounds.minX && point.x <= bounds.maxX
+      && point.y >= bounds.minY && point.y <= bounds.maxY && context.isPointInPath(path, point.x, point.y, 'evenodd'));
+    context.restore();
+    return area;
+  }
+
+  function flashDispute(area) {
+    const shapes = area.claimants.map(code => paths.get(code)).filter(Boolean).map(shape => withSparkles(shape));
+    flash = { start: performance.now(), area: withSparkles(area, 6), shapes };
+    onDispute?.({ claimants: area.claimants });
+    wake();
+  }
 
   function fitScale({ width, height } = viewport) {
     return Math.max(1, Math.min((width - 30) / WORLD_WIDTH, (height - 54) / WORLD_HEIGHT));
@@ -346,7 +454,8 @@ export function createDeliveryMap(canvas, { places, onSelect, onCamera }) {
     const initial = view();
     const margin = Math.min(width * .32, 88 * cap(width / 680, .62, 1.2) + 4);
     const scale = Math.min(initial.scale, (width / 2 - margin) / Math.max(.001, Math.abs(selected.world.x)));
-    const close = destinationCamera(viewport, selected.world, localOutline()?.bounds, initial.scale);
+    const outline = localOutline();
+    const close = destinationCamera(viewport, selected.world, outline?.focus ?? outline?.bounds, initial.scale);
     const time = cap((elapsed - TIMING.approach) / (TIMING.drop - TIMING.approach), 0, 1);
     const focus = time * time * (3 - 2 * time);
     const zoom = scale * (close.scale / scale) ** focus;
@@ -373,34 +482,76 @@ export function createDeliveryMap(canvas, { places, onSelect, onCamera }) {
     drawCompass(background, width, height);
   }
 
-  function paintTerritory(outline, area, state, drawCoast, time) {
-    if (outline) {
+  function paintTerritory(outline, area, state, drawCoast, time, growth) {
+    if (!outline) return;
+    context.save();
+    context.translate(area.x, area.y);
+    context.scale(area.scale, area.scale);
+    const colors = TERRITORY[state?.medal ?? 'neutral'];
+    const { minX, maxX, minY, maxY } = outline.bounds;
+    const enamel = medal => {
+      const tone = TERRITORY[medal ?? 'neutral'];
+      const fill = context.createLinearGradient(0, minY, 0, maxY);
+      fill.addColorStop(0, tone.light);
+      fill.addColorStop(1, tone.dark);
+      return fill;
+    };
+    context.fillStyle = enamel(state?.medal);
+    context.fill(outline.path, 'evenodd');
+    if (growth) {
+      // The next medal colour spreads outward from each place a gift has landed.
       context.save();
-      context.translate(area.x, area.y);
-      context.scale(area.scale, area.scale);
-      const colors = TERRITORY[state?.medal ?? 'neutral'];
-      const { minY, maxY } = outline.bounds;
-      const enamel = context.createLinearGradient(0, minY, 0, maxY);
-      enamel.addColorStop(0, colors.light);
-      enamel.addColorStop(1, colors.dark);
-      const reveal = state?.changedAt == null ? 1 : cap((time - state.changedAt) / 650, 0, 1);
-      context.fillStyle = reveal === 1 ? enamel : TERRITORY[state.previous ?? 'neutral'].dark;
-      context.fill(outline.path, 'evenodd');
-      if (reveal < 1) {
-        const { minX, maxX } = outline.bounds;
-        context.save();
-        context.clip(outline.path, 'evenodd');
-        context.fillStyle = enamel;
-        context.fillRect(minX, minY, maxX - minX, (maxY - minY) * reveal);
-        context.restore();
-      }
-      if (drawCoast) {
-        context.strokeStyle = colors.rim;
-        context.lineWidth = (1.05 + area.focus * 1.05) / area.scale;
-        context.stroke(outline.path);
+      context.clip(outline.path, 'evenodd');
+      context.fillStyle = enamel(growth.medal);
+      if (growth.full >= 1) {
+        context.fillRect(minX, minY, maxX - minX, maxY - minY);
+      } else {
+        const reach = Math.max(maxX - minX, maxY - minY) * .42;
+        context.beginPath();
+        for (const { point, age } of growth.spots) {
+          const radius = reach * (1 - (1 - cap(age / 1100, 0, 1)) ** 3);
+          if (radius <= 0) continue;
+          context.moveTo(point.x + radius, point.y);
+          context.arc(point.x, point.y, radius, 0, Math.PI * 2);
+        }
+        context.fill();
+        if (growth.full > 0) {
+          context.globalAlpha = growth.full;
+          context.fillRect(minX, minY, maxX - minX, maxY - minY);
+        }
       }
       context.restore();
     }
+    const shine = state?.changedAt == null ? 1 : cap((time - state.changedAt) / 1150, 0, 1);
+    if (shine < 1 && (state.medal === 'silver' || state.medal === 'gold')) {
+      // A metallic glint crosses the territory once when it earns a new medal.
+      const width = maxX - minX;
+      const x = minX - width * .35 + width * 1.7 * shine;
+      const glint = context.createLinearGradient(x - width * .22, minY, x + width * .22, maxY);
+      glint.addColorStop(0, '#ffffff00');
+      glint.addColorStop(.5, state.medal === 'gold' ? '#fff8dcd0' : '#ffffffc0');
+      glint.addColorStop(1, '#ffffff00');
+      context.save();
+      context.clip(outline.path, 'evenodd');
+      context.fillStyle = glint;
+      context.fillRect(minX, minY, width, maxY - minY);
+      context.restore();
+    }
+    if (drawCoast) {
+      context.strokeStyle = colors.rim;
+      context.lineWidth = (1.05 + area.focus * 1.05) / area.scale;
+      context.stroke(outline.path);
+    }
+    context.restore();
+  }
+
+  function medalGrowth(status, elapsed) {
+    if (!running?.medal || running.medal === status?.medal || elapsed < TIMING.drop) return undefined;
+    const spots = running.drops.map(drop => ({
+      point: drop.landing, age: elapsed - TIMING.drop - drop.delay - drop.duration,
+    })).filter(({ age }) => age > 0);
+    const full = cap((elapsed - TIMING.receive) / (TIMING.arrival - TIMING.receive), 0, 1);
+    return { medal: running.medal, spots, full };
   }
 
   function paint(time = performance.now()) {
@@ -417,15 +568,17 @@ export function createDeliveryMap(canvas, { places, onSelect, onCamera }) {
       const status = deliveries.get(place.id);
       if (place === selected) {
         const island = place.code === 'TUV';
-        paintTerritory(area.focus > .52 ? localOutline() : detail.get(place.code) ?? paths.get(place.code), area, status, island, time);
+        paintTerritory(area.focus > .52 ? localOutline() : detail.get(place.code) ?? paths.get(place.code), area, status, island, time,
+          flying ? medalGrowth(status, elapsed) : undefined);
       } else if (status?.medal && area.focus <= .52) {
         paintTerritory(detail.get(place.code) ?? paths.get(place.code), area, status, false, time);
       }
     }
-    paintBoundaries(context, borders, area, viewport, { medalOf });
+    paintBoundaries(context, borders, area, viewport, { medalOf: disputeMode === 'red' ? () => undefined : medalOf });
+    paintHighlights(area, time);
     if (area.focus < .72) drawNorthStar(context, base, width);
     for (const place of destinations) {
-      if (place === selected || area.focus > .5 || !(pinned.has(place.id) || deliveries.has(place.id))) continue;
+      if (!showPins || place === selected || area.focus > .5 || !(pinned.has(place.id) || deliveries.has(place.id))) continue;
       drawMarker(context, screen(place.world, area), { delivery: deliveries.get(place.id) });
     }
     if (!target) return;
@@ -437,10 +590,23 @@ export function createDeliveryMap(canvas, { places, onSelect, onCamera }) {
         x: worldBase.x * (1 - area.focus) + localBase.x * area.focus,
         y: worldBase.y * (1 - area.focus) + localBase.y * area.focus,
       };
+      const outline = localOutline();
+      const focus = outline?.focus ?? outline?.bounds;
+      let span;
+      if (focus) {
+        const corner = screen({ x: focus.minX, y: focus.minY }, area);
+        const far = screen({ x: focus.maxX, y: focus.maxY }, area);
+        const left = cap(corner.x, 0, width);
+        const right = cap(far.x, 0, width);
+        span = { left, top: cap(corner.y, 0, height), width: Math.max(right - left, 40), height: far.y - corner.y };
+      }
       paintDeliveryFlight(context, {
-        base: departure, target, viewport, flight: running, elapsed, sprite,
+        base: departure, target, viewport, flight: running, elapsed, sprite, span,
         projectLanding: point => screen(point, area),
       });
+      const shake = impactShake(running, elapsed);
+      canvas.style.transform = shake
+        ? `translate(${(Math.sin(time * .09) * shake).toFixed(1)}px, ${(Math.cos(time * .11) * shake).toFixed(1)}px)` : '';
     }
     const label = selected.code === 'TUV' && area.focus > .7 ? '투발루 · 푸나푸티' : selected.name;
     if (running?.phase !== 'receive' && running?.phase !== 'arrival') {
@@ -513,9 +679,15 @@ export function createDeliveryMap(canvas, { places, onSelect, onCamera }) {
     const destination = destinations.find(place => place.id === id);
     if (!destination) return;
     selected = destination;
-    const projected = destination.world;
-    const scale = fitScale() * FOCUS_ZOOM;
-    setCamera(clampCamera(-projected.x * scale, -projected.y * scale, FOCUS_ZOOM));
+    // Fit the main territory on screen; regions without an outline zoom in around their point.
+    const focus = (detail.get(destination.code) ?? paths.get(destination.code))?.focus;
+    const base = fitScale();
+    const center = focus ? { x: (focus.minX + focus.maxX) / 2, y: (focus.minY + focus.maxY) / 2 } : destination.world;
+    const zoom = focus
+      ? cap(Math.min(viewport.width * .55 / Math.max(focus.maxX - focus.minX, 1e-6),
+        viewport.height * .55 / Math.max(focus.maxY - focus.minY, 1e-6)) / base, 1.6, MAX_ZOOM)
+      : FOCUS_ZOOM;
+    setCamera(clampCamera(-center.x * base * zoom, -center.y * base * zoom, zoom));
     paint();
   }
 
@@ -538,6 +710,7 @@ export function createDeliveryMap(canvas, { places, onSelect, onCamera }) {
     cancelAnimationFrame(frame);
     frame = 0;
     running = undefined;
+    canvas.style.transform = '';
     return delivery;
   }
 
@@ -557,7 +730,7 @@ export function createDeliveryMap(canvas, { places, onSelect, onCamera }) {
     const outline = localOutline();
     context.save();
     context.setTransform(1, 0, 0, 1, 0, 0);
-    const points = sampleLandings(selected.world, outline?.bounds, count,
+    const points = sampleLandings(selected.world, outline?.focus ?? outline?.bounds, count,
       point => context.isPointInPath(outline.path, point.x, point.y, 'evenodd')
         && !pointInNeutralArea(context, noLanding, point));
     context.restore();
@@ -590,7 +763,7 @@ export function createDeliveryMap(canvas, { places, onSelect, onCamera }) {
     if (running) frame = requestAnimationFrame(animate);
   }
 
-  function play({ id, amount, reducedMotion, milestone, onFinish, onPhase, onReceiveLayout, inTransit = false }) {
+  function play({ id, amount, reducedMotion, milestone, medal, onFinish, onPhase, onReceiveLayout, inTransit = false }) {
     if (running) return;
     select(id);
     if (!selected) return;
@@ -602,7 +775,7 @@ export function createDeliveryMap(canvas, { places, onSelect, onCamera }) {
     const points = reducedMotion ? [] : localPoints(Math.max(drops.length, receiveCount * 8, 48));
     const mapDrops = reducedMotion || !points.length ? [] : drops.slice(0, drops.length - receiveCount);
     running = {
-      start: performance.now() - (inTransit ? TIMING.approach : 0), tier, milestone, reducedMotion, onFinish, onPhase, onReceiveLayout,
+      start: performance.now() - (inTransit ? TIMING.approach : 0), tier, milestone, medal, reducedMotion, onFinish, onPhase, onReceiveLayout,
       points, receiveCount, landmark: points[0] ?? selected.world,
       drops: mapDrops.map((drop, index) => ({ ...drop, landing: points[index] })), phase: 'flight',
     };
@@ -635,6 +808,11 @@ export function createDeliveryMap(canvas, { places, onSelect, onCamera }) {
       return;
     }
     const area = view();
+    const disputed = disputeAt({ x: (x - area.x) / area.scale, y: (y - area.y) / area.scale });
+    if (disputed) {
+      flashDispute(disputed);
+      return;
+    }
     context.save();
     context.setTransform(1, 0, 0, 1, 0, 0);
     const country = destinations.find(place => {
@@ -724,5 +902,21 @@ export function createDeliveryMap(canvas, { places, onSelect, onCamera }) {
 
   new ResizeObserver(resize).observe(canvas);
   resize();
-  return { select, focusOn, play, skip: finish, cancel, resetView, zoomBy, markDelivered };
+  function setPins(visible) {
+    showPins = Boolean(visible);
+    paint();
+  }
+
+  function setDisputeMode(mode) {
+    disputeMode = ['medal', 'red', 'sparkle'].includes(mode) ? mode : 'medal';
+    paint();
+    wake();
+  }
+
+  function setCalm(value) {
+    calm = Boolean(value);
+    wake();
+  }
+
+  return { select, focusOn, play, skip: finish, cancel, resetView, zoomBy, markDelivered, setPins, setDisputeMode, setCalm };
 }

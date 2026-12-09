@@ -4,6 +4,7 @@ import { createReception } from "./dispatch-receive.mjs";
 
 import { regions, REGION_FIELDS } from "./data/regions.mjs";
 import { compareRegions, regionMetric, SORTS } from "./dispatch-regions.mjs";
+import { readLayout, saveLayout } from "./dispatch-layout.mjs";
 
 const rows = regions.map(values => Object.fromEntries(REGION_FIELDS.map((field, index) => [field, values[index]])));
 const get = id => document.getElementById(id);
@@ -12,6 +13,8 @@ const systemMotion = matchMedia("(prefers-reduced-motion: reduce)");
 const normalize = value => value.normalize("NFKC").replace(/\s+/g, "").toLowerCase();
 const arrivalSound = { first: "good", ten: "great", half: "great", complete: "perfect" };
 const medalLabel = { bronze: "동색 영토", silver: "은색 영토", gold: "금색 영토" };
+const rankPattern = /^#?(\d{1,3})\s*위?$/;
+const storage = (() => { try { return localStorage; } catch { return undefined; } })();
 
 function playSound(sound, volume) {
   if (!get("sound").checked) return;
@@ -46,6 +49,11 @@ function setup(fixture, createDeliveryMap) {
   let route;
   let routeSummary;
   let currentFlight;
+  let ranking = [];
+  let layout = readLayout(storage);
+  // On a phone the enlarged map opens with its panel folded, so the map is seen first.
+  if (layout.view === "map" && matchMedia("(max-width: 820px)").matches) layout = { ...layout, drawer: false };
+  let flightFold = false;
   const reception = createReception(get("world-receive"));
 
   const motion = get("motion");
@@ -64,7 +72,7 @@ function setup(fixture, createDeliveryMap) {
   systemMotion.addEventListener("change", syncSystemMotion);
 
   const map = createDeliveryMap(get("world-map"), {
-    places, onSelect: id => select(id),
+    places, onSelect: id => select(id), onDispute: showDispute,
     onCamera: ({ zoom }) => { get("zoom-value").textContent = Math.round(zoom * 100) + "%"; },
   });
   const placeButtons = new Map(places.map(place => {
@@ -99,6 +107,8 @@ function setup(fixture, createDeliveryMap) {
     const option = SORTS[sort.key];
     const ordered = [...places].sort((first, second) => compareRegions(first, second, sort));
     let rank = 0;
+    ranking = ordered.filter(place => sort.key === "name" || place[sort.key] !== null);
+    get("rank-input").max = String(ranking.length);
     for (const place of ordered) {
       const { button, rank: rankLabel, metric } = placeButtons.get(place.id);
       const value = place[sort.key];
@@ -116,10 +126,50 @@ function setup(fixture, createDeliveryMap) {
     get("sort-order").setAttribute("aria-label", "정렬 방향: " + (sort.descending ? "내림차순" : "오름차순"));
     get("sort-note").textContent = option.source + " · 자료가 없는 곳은 맨 아래";
     renderPlaces();
+    renderRank();
+  }
+
+  function rankOf(place) {
+    return ranking.indexOf(place) + 1;
+  }
+
+  function renderRank(message, error = false) {
+    const note = get("rank-note");
+    note.dataset.error = String(error);
+    if (message) {
+      note.textContent = message;
+      return;
+    }
+    const rank = rankOf(state.place);
+    note.textContent = rank
+      ? state.place.name + " · " + SORTS[sort.key].label + " " + rank + "위 / " + ranking.length + "곳"
+      : state.place.name + " · " + SORTS[sort.key].label + " 자료 없음";
+    get("rank-prev").disabled = rank <= 1 || state.stage === "flying";
+    get("rank-next").disabled = (rank && rank >= ranking.length) || state.stage === "flying";
+  }
+
+  function jumpToRank(rank) {
+    if (state.stage === "flying") return;
+    const place = ranking[rank - 1];
+    if (!Number.isInteger(rank) || !place) {
+      renderRank("1위부터 " + ranking.length + "위까지 입력해 주세요.", true);
+      return;
+    }
+    get("search").value = "";
+    setLayout({ list: true });
+    select(place.id, true);
+    scrollToSelected();
+  }
+
+  function stepRank(offset) {
+    const rank = rankOf(state.place);
+    jumpToRank(rank ? rank + offset : offset > 0 ? 1 : ranking.length);
   }
 
   function renderPlaces() {
-    const query = normalize(get("search").value);
+    const raw = get("search").value.trim();
+    const rankQuery = raw.match(rankPattern);
+    const query = rankQuery ? "" : normalize(raw);
     let visible = 0;
     for (const place of places) {
       const { button, stat } = placeButtons.get(place.id);
@@ -132,7 +182,7 @@ function setup(fixture, createDeliveryMap) {
       stat.textContent = sent === place.target ? "✓ 완료" : formatPercent(sent, place.target);
     }
     get("empty").hidden = visible > 0;
-    get("place-count").textContent = query ? visible + "곳 찾음" : places.length + "곳";
+    get("place-count").textContent = rankQuery ? "Enter로 " + rankQuery[1] + "위 이동" : query ? visible + "곳 찾음" : places.length + "곳";
   }
 
   function scrollToSelected() {
@@ -211,7 +261,14 @@ function setup(fixture, createDeliveryMap) {
     get("more").hidden = order.limit === 0;
     for (const id of ["zoom-in", "zoom-out", "zoom-reset"]) get(id).disabled = busy;
     renderPlaces();
+    renderRank();
     renderRoute();
+    get("panel-summary").innerHTML = "";
+    const title = document.createElement("b");
+    title.textContent = state.place.name + " " + get("percent").textContent;
+    const detail = document.createElement("span");
+    detail.textContent = busy ? get("map-phase").textContent : "보낼 선물 " + format(state.ready) + "개";
+    get("panel-summary").append(title, detail);
   }
 
   function select(id, center = false) {
@@ -232,8 +289,14 @@ function setup(fixture, createDeliveryMap) {
     render();
   }
 
-  function showArrival(place, amount, award, instant) {
+  function showArrival(place, amount, award, instant, medal) {
     const banner = get("arrival-banner");
+    const coin = get("arrival-medal");
+    const percent = MILESTONES.find(({ id }) => id === award?.id)?.percent;
+    banner.dataset.award = String(Boolean(percent));
+    coin.hidden = !percent;
+    coin.dataset.medal = medal || "bronze";
+    coin.textContent = percent ? percent + "%" : "";
     banner.dataset.milestone = award?.id || "";
     banner.dataset.instant = String(instant);
     get("arrival-symbol").textContent = award?.symbol || "✓";
@@ -314,10 +377,16 @@ function setup(fixture, createDeliveryMap) {
       get("rain-caption").hidden = true;
       delete get("map-frame").dataset.rain;
       delete get("map-frame").dataset.cinematic;
+      flightFold = false;
+      applyLayout();
     };
     currentFlight = { cancel() { map.cancel(); clearScene(); } };
     get("arrival-banner").hidden = true;
     state = { ...state, stage: "flying" };
+    if (!reducedMotion && layout.view === "map") {
+      flightFold = true;
+      applyLayout();
+    }
     get("flight-tier").textContent = tier.title;
     get("flight-detail").textContent = place.name + " · " + format(amount) + "개 배달 중";
     get("map-phase").textContent = "출발 · " + place.name;
@@ -341,13 +410,14 @@ function setup(fixture, createDeliveryMap) {
         milestone: earnedMilestone(0, nextSent, place.target)?.id, instant: reducedMotion || skipped });
       get("rain-caption").hidden = true;
       delete get("map-frame").dataset.rain;
-      showArrival(place, amount, award, reducedMotion || skipped);
+      showArrival(place, amount, award, reducedMotion || skipped, territoryMedal(nextSent, place.target));
       get("flight-detail").textContent = place.name + " · " + format(amount) + "개 도착";
       playSound(arrivalSound[award?.id] || "good", 0.4);
       render();
     }
     map.play({
       id: place.id, amount, reducedMotion, milestone: award?.id ?? null, inTransit,
+      medal: territoryMedal(nextSent, place.target),
       onReceiveLayout: layout => { anchors = layout.anchors; reception.position(anchors); },
       onPhase: phase => {
         get("map-phase").textContent = phases[phase];
@@ -404,6 +474,12 @@ function setup(fixture, createDeliveryMap) {
   get("search").addEventListener("input", renderPlaces);
   get("search").addEventListener("keydown", event => {
     if (event.isComposing || event.keyCode === 229) return;
+    const rankQuery = get("search").value.trim().match(rankPattern);
+    if (rankQuery && event.key === "Enter") {
+      event.preventDefault();
+      jumpToRank(Number(rankQuery[1]));
+      return;
+    }
     const first = get("places").querySelector("button:not([hidden])");
     if (!first) return;
     if (event.key === "ArrowDown") {
@@ -457,6 +533,83 @@ function setup(fixture, createDeliveryMap) {
     if (boundaryGuide.open) boundaryGuide.scrollIntoView({ block: "nearest" });
   });
   boundaryGuide.addEventListener("toggle", () => guideButton.setAttribute("aria-expanded", String(boundaryGuide.open)));
+  function setLayout(change) {
+    layout = { ...layout, ...change };
+    saveLayout(storage, layout);
+    applyLayout();
+  }
+
+  function applyLayout() {
+    const enlarged = layout.view === "map";
+    document.body.dataset.view = layout.view;
+    const expand = get("map-expand");
+    expand.setAttribute("aria-pressed", String(enlarged));
+    expand.textContent = enlarged ? "원래 크기" : "크게 보기";
+    const open = !enlarged || (layout.drawer && !flightFold);
+    get("dispatch-panel").dataset.collapsed = String(!open);
+    get("panel-toggle").setAttribute("aria-expanded", String(open));
+    get("panel-toggle").textContent = open ? "패널 접기" : "패널 펴기";
+    get("place-browser").hidden = !layout.list;
+    get("places-toggle").setAttribute("aria-expanded", String(layout.list));
+    get("places-toggle").textContent = layout.list ? "목록 접기" : "목록 펴기";
+    get("route-body").hidden = !layout.route;
+    get("route-toggle").setAttribute("aria-expanded", String(layout.route));
+    get("route-toggle").textContent = layout.route ? "접기" : "펴기";
+    get("map-frame").dataset.overlays = layout.overlays ? "shown" : "hidden";
+    get("map-overlays").setAttribute("aria-pressed", String(layout.overlays));
+    get("map-pins").setAttribute("aria-pressed", String(layout.pins));
+    get("dispute-mode").value = layout.disputes;
+    map.setPins(layout.pins);
+    map.setDisputeMode(layout.disputes);
+  }
+
+  let disputeTimer;
+  function showDispute({ claimants }) {
+    const names = claimants.map(code => places.find(place => place.code === code)?.name ?? code);
+    const note = get("dispute-note");
+    note.innerHTML = "";
+    const label = document.createElement("b");
+    label.textContent = "분쟁지역";
+    note.append(label, " · " + names.join(" · ") + " 반짝반짝");
+    note.hidden = false;
+    clearTimeout(disputeTimer);
+    disputeTimer = setTimeout(() => { note.hidden = true; }, 3600);
+  }
+
+  get("map-expand").addEventListener("click", () => {
+    const enlarged = layout.view !== "map";
+    setLayout({ view: enlarged ? "map" : "page", ...(enlarged && matchMedia("(max-width: 820px)").matches ? { drawer: false } : {}) });
+    if (!enlarged) get("map-frame").scrollIntoView({ block: "nearest" });
+    get("world-map").focus({ preventScroll: true });
+  });
+  get("panel-toggle").addEventListener("click", () => {
+    flightFold = false;
+    setLayout({ drawer: get("dispatch-panel").dataset.collapsed === "true" });
+  });
+  get("places-toggle").addEventListener("click", () => setLayout({ list: !layout.list }));
+  get("route-toggle").addEventListener("click", () => setLayout({ route: !layout.route }));
+  get("map-overlays").addEventListener("click", () => setLayout({ overlays: !layout.overlays }));
+  get("map-pins").addEventListener("click", () => setLayout({ pins: !layout.pins }));
+  get("dispute-mode").addEventListener("change", event => setLayout({ disputes: event.target.value }));
+  get("search").addEventListener("input", () => {
+    if (!layout.list && get("search").value.trim()) setLayout({ list: true });
+  });
+  get("rank-jump").addEventListener("submit", event => {
+    event.preventDefault();
+    jumpToRank(Number(get("rank-input").value));
+  });
+  get("rank-prev").addEventListener("click", () => stepRank(-1));
+  get("rank-next").addEventListener("click", () => stepRank(1));
+  document.addEventListener("keydown", event => {
+    if (event.key !== "Escape" || layout.view !== "map" || document.querySelector("dialog[open]")) return;
+    setLayout({ view: "page" });
+  });
+  applyLayout();
+  const syncCalm = () => map.setCalm(reduceMotion());
+  syncCalm();
+  motion.addEventListener("change", syncCalm);
+  systemMotion.addEventListener("change", syncCalm);
+
   const preview = new URLSearchParams(location.search).get("show");
   const rainPreview = preview === "gift-rain";
   if (preview === "world-route") {

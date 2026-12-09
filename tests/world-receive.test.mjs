@@ -2,14 +2,14 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { receptionPlan, receivingPose } from "../planning/world/dispatch-receive-plan.mjs";
 
-test("small gifts are exact and larger deliveries animate many tiny receivers", () => {
+test("small gifts are exact and larger deliveries show a few large receivers", () => {
   assert.equal(receptionPlan(1).children.length, 1);
   assert.equal(receptionPlan(2).children.length, 2);
-  assert.equal(receptionPlan(3632).children.length, 8);
-  assert.equal(receptionPlan(10000).children.length, 15);
-  assert.equal(receptionPlan(100000).children.length, 30);
-  assert.equal(receptionPlan(520000).children.length, 34);
-  assert.ok(new Set(receptionPlan(100000).children.map(({ delay }) => delay)).size > 10);
+  assert.equal(receptionPlan(3632).children.length, 4);
+  assert.equal(receptionPlan(10000).children.length, 6);
+  assert.equal(receptionPlan(100000).children.length, 8);
+  assert.equal(receptionPlan(520000).children.length, 9);
+  assert.ok(new Set(receptionPlan(100000).children.map(({ delay }) => delay)).size > 6);
   assert.ok(receptionPlan(100000).sparks > receptionPlan(10000).sparks);
 });
 

@@ -62,6 +62,61 @@ function glow(ctx, x, y, width, height, color) {
   ctx.restore();
 }
 
+function heart(ctx, x, y, size, color) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(size / 16, size / 16);
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.moveTo(0, 5);
+  ctx.bezierCurveTo(-9, -1, -6, -9, 0, -4);
+  ctx.bezierCurveTo(6, -9, 9, -1, 0, 5);
+  ctx.fill();
+  ctx.restore();
+}
+
+// Light beam that marks where a gift comes down, before the child appears.
+function beam(ctx, x, floor, size, strength) {
+  if (strength <= 0) return;
+  const light = ctx.createLinearGradient(0, floor - size * 1.9, 0, floor);
+  light.addColorStop(0, "#fff3c400");
+  light.addColorStop(1, "#fff3c488");
+  ctx.save();
+  ctx.globalAlpha *= strength;
+  ctx.fillStyle = light;
+  ctx.beginPath();
+  ctx.moveTo(x - size * .12, floor - size * 1.9);
+  ctx.lineTo(x + size * .12, floor - size * 1.9);
+  ctx.lineTo(x + size * .42, floor);
+  ctx.lineTo(x - size * .42, floor);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+}
+
+// The box opens in the child's hands: the lid flips off, light spills out and hearts float up.
+function openGift(ctx, x, y, size, color, age) {
+  const open = clamp(age / 620, 0, 1);
+  if (open <= 0 || open >= 1) return;
+  ctx.save();
+  glow(ctx, x, y - size * .05, size * (.25 + open * .5), size * (.25 + open * .5), "#fff1c4aa");
+  ctx.globalAlpha = 1 - open;
+  ctx.translate(x + open * size * .32, y - size * .08 - Math.sin(open * Math.PI) * size * .42);
+  ctx.rotate(open * 2.4);
+  ctx.fillStyle = color;
+  ctx.fillRect(-size * .08, -size * .025, size * .16, size * .05);
+  ctx.restore();
+  ctx.save();
+  for (let index = 0; index < 3; index++) {
+    const rise = clamp(open * 1.3 - index * .15, 0, 1);
+    if (rise <= 0) continue;
+    ctx.globalAlpha = (1 - rise) * .95;
+    heart(ctx, x + (index - 1) * size * .16 + Math.sin(rise * 6 + index) * size * .04,
+      y - size * .15 - rise * size * .75, size * (.11 + index % 2 * .03), index === 1 ? "#ff8fa3" : "#ffd27a");
+  }
+  ctx.restore();
+}
+
 function drawChild(ctx, { slot, age, x, floor, size, color }) {
   const pose = receivingPose(age);
   const scale = size / 512;
@@ -73,7 +128,13 @@ function drawChild(ctx, { slot, age, x, floor, size, color }) {
   const baseline = floor - (pose === 4 ? 0 : jump);
   const top = baseline - 490 * scale;
   ctx.save();
-  glow(ctx, x, floor, size * .34, size * .10, "#ffe6a159");
+  beam(ctx, x, floor, size, clamp(1 - Math.abs(age - 60) / 420, 0, 1));
+  glow(ctx, x, floor, size * .42, size * .13, "#ffe6a170");
+  const pop = clamp((age + 120) / 260, 0, 1);
+  ctx.translate(x, floor);
+  ctx.scale(.7 + .3 * pop + Math.sin(pop * Math.PI) * .06, .7 + .3 * pop + Math.sin(pop * Math.PI) * .06);
+  ctx.translate(-x, -floor);
+  ctx.globalAlpha *= pop;
   if (atlas.complete && atlas.naturalWidth) {
     ctx.drawImage(atlas, (pose % 3) * 512 + from, Math.floor(pose / 3) * 512, to - from, 512,
       x - (middle - from) * scale + sway, top, (to - from) * scale, size);
@@ -85,6 +146,7 @@ function drawChild(ctx, { slot, age, x, floor, size, color }) {
   if (age >= 100) {
     const depth = mix(-size * .67, 0, fall ** 1.9);
     gift(ctx, px + (1 - fall) * size * .11, py + depth, size * mix(.105, .145, fall), color, Math.PI * .95 * (1 - fall));
+    openGift(ctx, px, py, size, color, age - 1000);
   }
   ctx.restore();
 }
@@ -104,7 +166,7 @@ function drawBurst(ctx, x, y, elapsed, color, count, radius) {
 }
 
 function paintReception(ctx, width, height, plan, anchors, elapsed) {
-  const spriteSize = clamp(Math.min(width, height) * .066, 16, 35);
+  const spriteSize = clamp(Math.min(width, height) * .12, 30, 66);
   const finaleColor = awardColor[plan.milestone] || "#f4cf9b";
   const performers = plan.children.map((child, index) => ({ ...child, point: anchors[index], index }));
   performers.sort((a, b) => (a.point?.y ?? 1) - (b.point?.y ?? 1));

@@ -43,6 +43,11 @@
               <span id="map-phase" class="map-phase"></span>
               <button id="map-search" class="compact-button" type="button" aria-label="목적지 검색으로 이동">찾기</button>
               <button id="skip" class="compact-button" type="button" hidden>건너뛰기</button>
+              <div class="view-toggles" role="group" aria-label="지도 보기 설정">
+                <button id="map-pins" class="compact-button toggle-button" type="button" aria-pressed="false" title="작은 지역과 배달한 곳에 집 핀 표시">집 핀</button>
+                <button id="map-overlays" class="compact-button toggle-button" type="button" aria-pressed="true" title="영토색 안내와 조작 도움말 표시">안내</button>
+                <button id="map-expand" class="compact-button toggle-button" type="button" aria-pressed="false" aria-keyshortcuts="Escape">크게 보기</button>
+              </div>
             </div>
           </div>
           <div id="camera-strip" class="camera-strip" aria-label="배달 시점 변경" hidden></div>
@@ -59,13 +64,22 @@
             <div id="rain-caption" class="rain-caption" aria-hidden="true" hidden>
               <span id="rain-title"></span><strong id="rain-amount"></strong>
             </div>
+            <p id="dispute-note" class="dispute-note" role="status" hidden></p>
             <div id="arrival-banner" class="arrival-banner" aria-hidden="true" hidden>
               <span id="arrival-symbol"></span>
+              <b id="arrival-medal" class="arrival-medal" hidden></b>
               <div><strong id="arrival-title"></strong><span id="arrival-count"></span></div>
             </div>
           </div>
           <div class="map-footer">
             <p id="map-instructions"><span class="mouse-hint">드래그·방향키로 이동 · Ctrl/⌘ + 휠로 확대</span><span class="touch-hint">손가락으로 이동 · 두 손가락으로 확대</span></p>
+            <label class="dispute-mode" for="dispute-mode">분쟁지역
+              <select id="dispute-mode">
+                <option value="medal">메달색 따라 바뀜</option>
+                <option value="red">항상 빨간색</option>
+                <option value="sparkle">항상 반짝임</option>
+              </select>
+            </label>
             <button type="button" id="open-boundary-guide" class="map-guide-link" aria-expanded="false" aria-controls="map-boundary-guide">지도 경계 안내</button>
           </div>
           <details class="boundary-guide" id="map-boundary-guide">
@@ -79,14 +93,21 @@
             <p>대한민국 정부와 유엔(UN)의 공식 자료를 기준으로 표시합니다. 국가로 승인되지 않았더라도 고유한 문화와 제도를 갖춘 지역은 배달 목적지로 따로 보여 줍니다. 이 지도는 국가 영역을 확정하는 지도가 아닙니다.</p>
             <p>독도는 대한민국 영토로 표시하고, 한반도에는 군사분계선을 점선으로 그립니다. 국가로 승인받지 않은 분리 지역은 해당 국가 안에 표시합니다. 귀속 미정 구역에는 배달 메달색을 입히지 않습니다.</p>
             <p><a href="https://www.naturalearthdata.com/about/disputed-boundaries-policy/">Natural Earth 대한민국 관점 경계 자료</a> · <a href="https://www.un.org/geospatial/en/content/map-world-1">유엔 공식 세계지도</a> · <a href="../../web/info.html#sources">전체 출처</a></p>
-            <p>분쟁지역은 빨간 사선으로 표시합니다. 관련된 모든 나라·지역이 은색이 되면 은색, 모두 금색이 되면 금색으로 바뀝니다. 독도는 분쟁지역으로 표시하지 않습니다.</p>
+            <p>분쟁지역은 빨간 사선으로 표시합니다. 관련된 모든 나라·지역이 은색이 되면 은색, 모두 금색이 되면 금색으로 바뀝니다. 분쟁지역을 누르면 관련된 나라·지역이 반짝이고, 아래 ‘분쟁지역’ 설정으로 항상 빨간색이나 항상 반짝임을 고를 수 있습니다. 독도는 분쟁지역으로 표시하지 않습니다.</p>
           </details>
         </section>
-        <aside class="dispatch-panel" aria-label="목적지와 선물 보내기">
+        <aside class="dispatch-panel" id="dispatch-panel" aria-label="목적지와 선물 보내기">
+          <div class="panel-handle">
+            <p id="panel-summary" class="panel-summary"></p>
+            <button id="panel-toggle" class="compact-button" type="button" aria-expanded="true" aria-controls="panel-body">패널 접기</button>
+          </div>
+          <div id="panel-body" class="panel-body">
           <section class="destinations" aria-labelledby="destination-title">
-            <div class="destination-title"><h2 id="destination-title">목적지 찾기</h2><span id="place-count" class="muted" aria-live="polite"></span></div>
+            <div class="destination-title"><h2 id="destination-title">목적지 찾기</h2><span id="place-count" class="muted" aria-live="polite"></span>
+              <button id="places-toggle" class="compact-button fold-button" type="button" aria-expanded="true" aria-controls="place-browser">목록 접기</button></div>
             <label for="search" class="sr-only">나라 또는 지역 검색</label>
-            <div class="search"><i class="search-icon" aria-hidden="true"></i><input id="search" type="search" placeholder="예: 대한민국, 대만, 아시아" autocomplete="off"></div>
+            <div class="search"><i class="search-icon" aria-hidden="true"></i><input id="search" type="search" placeholder="예: 대한민국, 대만, 아시아, 37위" autocomplete="off"></div>
+            <div id="place-browser" class="place-browser">
             <div class="sort-bar">
               <label for="sort-key">정렬</label>
               <select id="sort-key">
@@ -100,8 +121,17 @@
               <button id="sort-order" class="compact-button" type="button"></button>
             </div>
             <p id="sort-note" class="sort-note"></p>
+            <form id="rank-jump" class="rank-jump" novalidate>
+              <label for="rank-input">순위로 이동</label>
+              <span class="rank-field"><input id="rank-input" type="number" inputmode="numeric" min="1" step="1" placeholder="예: 10" aria-describedby="rank-note"><span>위</span></span>
+              <button type="submit" class="compact-button">이동</button>
+              <button type="button" id="rank-prev" class="compact-button" aria-label="한 순위 위 지역으로">▲</button>
+              <button type="button" id="rank-next" class="compact-button" aria-label="한 순위 아래 지역으로">▼</button>
+            </form>
+            <p id="rank-note" class="sort-note rank-note" aria-live="polite"></p>
             <div id="places" class="places" role="group" aria-label="배달할 수 있는 지역"></div>
             <p id="empty" class="muted" aria-live="polite" hidden>검색한 목적지가 없어요.</p>
+            </div>
           </section>
           <section class="destination-detail" aria-labelledby="place-name">
             <div class="destination-heading">
@@ -149,13 +179,17 @@
               <button id="again" type="button">다른 목적지 찾기</button>
             </section>
           </section>
+          </div>
         </aside>
       </div>
       <section class="route-panel" aria-labelledby="route-title">
         <div class="route-head"><div><h2 id="route-title">여러 나라에 보내기</h2><p id="route-status">나라별 수량을 정한 뒤 경로에 담으세요.</p></div>
-          <label for="route-priority">자동 카메라 <select id="route-priority"><option value="progress">도착률 달성 우선</option><option value="amount">보낸 수량 우선</option></select></label></div>
-        <div id="route-list" class="route-list"></div>
-        <button type="button" id="route-launch" class="send" disabled>경로 출발</button>
+          <button id="route-toggle" class="compact-button fold-button" type="button" aria-expanded="true" aria-controls="route-body">접기</button></div>
+        <div id="route-body">
+          <label for="route-priority" class="route-priority">자동 카메라 <select id="route-priority"><option value="progress">도착률 달성 우선</option><option value="amount">보낸 수량 우선</option></select></label>
+          <div id="route-list" class="route-list"></div>
+          <button type="button" id="route-launch" class="send" disabled>경로 출발</button>
+        </div>
       </section>
       <p class="preview-note">플레이 시안 · 4개 지역을 체험할 수 있어요. 새로고침하면 연습 기록이 초기화됩니다.</p>
     </main>
