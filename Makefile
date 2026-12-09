@@ -22,11 +22,14 @@ doctor:
 editor:
 	"$(GODOT)" --path . --editor
 
+# Godot exits 0 even when a test script fails to parse, so each Godot suite must also print its PASS line.
+REQUIRE_PASS := awk '{ print } /^PASS:/ { ok = 1 } END { exit !ok }'
+
 check:
 	"$(GODOT)" --headless --path . --editor --import --quit
-	"$(GODOT)" --headless --path . --script res://tests/rhythm_smoke.gd
-	"$(GODOT)" --headless --path . --script res://tests/gift_punch_smoke.gd
-	"$(GODOT)" --headless --path . --script res://tests/font_coverage.gd
+	"$(GODOT)" --headless --path . --script res://tests/rhythm_smoke.gd 2>&1 | $(REQUIRE_PASS)
+	"$(GODOT)" --headless --path . --script res://tests/gift_punch_smoke.gd 2>&1 | $(REQUIRE_PASS)
+	"$(GODOT)" --headless --path . --script res://tests/font_coverage.gd 2>&1 | $(REQUIRE_PASS)
 	node --test tests/gift-wallet.test.mjs
 	$(PYTHON) planning/world/check_design.py
 

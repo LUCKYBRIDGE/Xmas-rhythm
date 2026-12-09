@@ -500,7 +500,7 @@
       const note = document.getElementById('wallet-note');
       try {
         const [module, wallet] = await Promise.all([walletModule, walletReady]);
-        const { shortGifts } = module;
+        const { shortGifts, SONG_LIMITS } = module;
         window.walletFormat = module;
         const summary = await wallet.summary();
         document.getElementById('backup-open').hidden = false;
@@ -510,7 +510,7 @@
         const badge = document.getElementById('world-badge');
         badge.hidden = summary.ready === 0;
         badge.textContent = shortGifts(summary.ready) + '개 대기';
-        const [hot, text] = nextMove(summary, 69 * 10_000);
+        const [hot, text] = nextMove(summary, Math.min(...Object.values(SONG_LIMITS)) * 10_000);
         note.textContent = text;
         note.classList.remove('error');
         for (const tile of document.querySelectorAll('.tile')) {

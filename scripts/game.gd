@@ -91,6 +91,7 @@ var wallet_line: Label
 var destination: Dictionary = {}
 var destination_button: Button
 var briefing_cost: Label
+var briefing_harmony := false
 var result_wallet: Label
 var result_world_button: Button
 var last_haptic_beat := 0
@@ -403,7 +404,7 @@ func build_interface() -> void:
 	resume_button.pressed.connect(resume_game)
 	dialog.add_child(resume_button)
 	next_button = button("징글벨 연주",true)
-	next_button.pressed.connect(func(): show_briefing("jingle"))
+	next_button.pressed.connect(func(): show_briefing("silent"))
 	dialog.add_child(next_button)
 	var actions := HBoxContainer.new()
 	actions.add_theme_constant_override("separation", 12)
@@ -509,16 +510,28 @@ func build_home() -> void:
 		var tab := choice_button(caption, set_home_practice.bind(practice))
 		tabs.add_child(tab)
 		home_tabs.append(tab)
-	add_home_song(home, "practice", "첫 배달 연습", "8박자")
-	add_home_song(home, "jingle", "징글벨", "1분 26초")
-	add_home_song(home, "carol", "아름답게 장식하세", "38초")
+	# Six formal songs in a two-column grid, easiest first, so the whole list fits one screen.
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 12)
+	grid.add_theme_constant_override("v_separation", 12)
+	home.add_child(grid)
+	for which in HOME_SONGS:
+		add_home_song(grid, which)
+	var footer := HBoxContainer.new()
+	footer.add_theme_constant_override("separation", 12)
+	home.add_child(footer)
+	var practice_button := button("연습곡", false)
+	practice_button.custom_minimum_size.y = 89.0
+	practice_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	practice_button.pressed.connect(open_home_song.bind("practice"))
+	footer.add_child(practice_button)
+	home_songs["practice"] = {"card": practice_button, "compact": true,
+		"bars": Chart.load_song("res://assets/audio/practice.json").measure_count()}
 	guide_button = button("연주하는 법", false)
 	guide_button.custom_minimum_size.y = 89.0
 	guide_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	guide_button.pressed.connect(show_guide)
-	var footer := HBoxContainer.new()
-	footer.add_theme_constant_override("separation", 12)
-	home.add_child(footer)
 	footer.add_child(guide_button)
 	var mode_select_button := button("게임 선택", false)
 	mode_select_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -536,7 +549,8 @@ func build_home() -> void:
 	]:
 		instructions.add_child(label(step[0], 28, GOLD))
 		instructions.add_child(label(step[1], 25, CREAM))
-	instructions.add_child(label("악보로 연주할 땐 어느 쪽 버튼이든 눌러요.", 25, MUTED))
+	instructions.add_child(label("두 음표가 나란히 오면 양손을 함께 눌러요.", 25, CREAM))
+	instructions.add_child(label("악보로 연주할 땐 어느 쪽 버튼이든 눌러요. 음표 색은 손이에요: 분홍 왼쪽 · 파랑 오른쪽.", 23, MUTED))
 	instructions.add_child(label("키보드   A · S  /  ← · →  /  Ctrl · Space", 22, MUTED, true))
 	guide_close = button("곡 고르기", true)
 	guide_close.custom_minimum_size.y = TOUCH_BUTTON_HEIGHT
@@ -544,37 +558,40 @@ func build_home() -> void:
 	instructions.add_child(guide_close)
 	guide.hide()
 
-const SONG_STARS := {"practice": 1, "carol": 2, "jingle": 3}
+# Formal songs from easiest to hardest. Difficulty and multiplier live in GiftWallet.SONG_LEVELS.
+const HOME_SONGS := ["silent", "carol", "wish", "jingle", "angels", "rush"]
+const HANDS_RED := Color("#ffb59e")
 
-# A song is a stage card: name, difficulty stars and the best result so far, with time or cost on the right.
-func add_home_song(home: VBoxContainer, which: String, caption: String, duration: String) -> void:
+static func song_length(seconds: float) -> String:
+	var total := roundi(seconds)
+	return "%d초" % total if total < 60 else ("%d분 %d초" % [total / 60, total % 60] if total % 60 else "%d분" % (total / 60))
+
+static func level_stars(song: String) -> String:
+	var level := GiftWallet.level_of(song)
+	return "★".repeat(level) + "☆".repeat(5 - level)
+
+# A song is a stage card: name, five-star difficulty with its gift multiplier, then length and best result.
+func add_home_song(grid: GridContainer, which: String) -> void:
+	var song: Chart = Chart.load_song("res://assets/audio/%s.json" % which)
 	var card := button("", false)
-	card.custom_minimum_size.y = 104.0
+	card.custom_minimum_size.y = 118.0
+	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	card.clip_contents = true
 	card.pressed.connect(open_home_song.bind(which))
-	home.add_child(card)
-	var name_label := label(caption, 36, CREAM)
-	name_label.position = Vector2(24, 8)
+	grid.add_child(card)
+	var name_label := label(song.title, 28, CREAM)
+	name_label.position = Vector2(18, 8)
 	name_label.add_theme_color_override("font_outline_color", Color("#0d1226"))
 	name_label.add_theme_constant_override("outline_size", 6)
 	card.add_child(name_label)
-	var sub := label("", 22, GOLD)
-	sub.position = Vector2(26, 60)
+	var sub := label("%s  %s%s" % [level_stars(which), GiftWallet.multiplier_text(which), "  양손" if song.has_harmony else ""], 20, GOLD)
+	sub.position = Vector2(19, 48)
 	card.add_child(sub)
-	var badge := PanelContainer.new()
-	badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	card.add_child(badge)
-	badge.set_anchors_and_offsets_preset(Control.PRESET_CENTER_RIGHT)
-	badge.offset_left = -168.0
-	badge.offset_right = -19.0
-	badge.offset_top = -26.0
-	badge.offset_bottom = 26.0
-	var detail := label(duration, 24, CREAM)
-	detail.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	detail.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	badge.add_child(detail)
-	var song: Chart = Chart.load_song("res://assets/audio/%s.json" % which)
-	home_songs[which] = {"card": card, "badge": badge, "detail": detail, "duration": duration,
-		"bars": song.measure_count(), "sub": sub}
+	var detail := label("", 19, CREAM)
+	detail.position = Vector2(19, 78)
+	card.add_child(detail)
+	home_songs[which] = {"card": card, "detail": detail, "duration": song_length(song.duration_seconds),
+		"bars": song.measure_count(), "compact": false}
 
 func open_home_song(which: String) -> void:
 	if home_practice:
@@ -587,30 +604,31 @@ func set_home_practice(practice: bool) -> Button:
 	home_tabs[0].set_pressed_no_signal(not practice)
 	home_tabs[1].set_pressed_no_signal(practice)
 	home_hint.text = "연습할 곡 → 마디를 골라요" if practice else "곡을 골라 연주하면 썰매에 선물이 실려요"
-	# With a destination the teal button already says where the song goes; drop the hint to keep one screen.
-	home_hint.visible = practice or destination.is_empty()
+	# One screen: songs show the destination button, practice (which delivers nothing) shows the hint instead.
+	home_hint.visible = practice
+	destination_button.visible = OS.has_feature("web") and not practice
+	# Featured: the practice song for a newcomer, then the easiest song not yet cleared once.
 	var featured := "practice"
+	if not records.best_for("practice").is_empty() or HOME_SONGS.any(func(song): return not records.best_for(song).is_empty()):
+		featured = HOME_SONGS[HOME_SONGS.size() - 1]
+		for song in HOME_SONGS:
+			if records.best_for(song).is_empty():
+				featured = song
+				break
 	for song in home_songs:
-		if not records.best_for(song).is_empty():
-			featured = "jingle"
-			break
-	for song in home_songs:
-		var card: Button = home_songs[song]["card"]
-		var badge: PanelContainer = home_songs[song]["badge"]
-		var detail: Label = home_songs[song]["detail"]
-		var primary: bool = song == featured
-		style_button(card, primary, 23.0)
-		badge.add_theme_stylebox_override("panel", panel_style(
-			Color("#772239") if primary else Color("#202a45"), RIBBON if primary else Color("#697b9e"), 16))
-		detail.text = "%d마디" % home_songs[song]["bars"] if practice else home_songs[song]["duration"]
-		var stars := "★".repeat(SONG_STARS.get(song, 1)) + "☆".repeat(3 - SONG_STARS.get(song, 1))
+		var entry: Dictionary = home_songs[song]
+		style_button(entry["card"], song == featured, 18.0)
+		if entry["compact"]:
+			continue
+		var detail: Label = entry["detail"]
 		var best := records.best_for(song)
-		var sub: Label = home_songs[song]["sub"]
-		sub.text = stars + ("   최고 %.1f%%" % best["accuracy"] if not best.is_empty() else "   첫 도전!")
+		var record := ("최고 %.1f%%" % best["accuracy"]) if not best.is_empty() else "첫 도전!"
+		detail.text = "%s · %s" % ["%d마디" % entry["bars"] if practice else entry["duration"], record]
+		detail.add_theme_color_override("font_color", CREAM)
 		var missing := missing_gifts(song)
 		if not practice and missing > 0:
-			detail.text = "%s 부족" % GiftWallet.short(missing)
-			badge.add_theme_stylebox_override("panel", panel_style(Color("#3a2433"), Color("#ff9e9e"), 16))
+			detail.text = "선물 %s개 부족" % GiftWallet.short(missing)
+			detail.add_theme_color_override("font_color", HANDS_RED)
 	return home_songs[featured]["card"]
 
 func show_guide() -> void:
@@ -652,12 +670,11 @@ func show_briefing(which: String) -> void:
 	briefing_record.visible = not best.is_empty()
 	briefing_record.text = "" if best.is_empty() else record_line(best)
 	briefing_view.configure(song)
+	briefing_harmony = song.has_harmony
 	update_briefing_cost()
 	map_panel.hide()
-	briefing_panel.position.y = 243.0
-	briefing_panel.reset_size()
-	briefing_panel.size.x = 626.0
 	briefing_panel.show()
+	fit_briefing()
 	menu.hide()
 	guide.hide()
 	intermission.hide()
@@ -1519,7 +1536,17 @@ func missing_gifts(song: String) -> int:
 		return 0
 	return maxi(0, GiftWallet.need_for(song) - int(wallet.summary.get("owned", 0)))
 
+# Wrapped labels only know their height once they have a width, so the panel is measured a frame
+# later; taller briefings (more note kinds, a two-hand note) move up so the start button stays on screen.
+func fit_briefing() -> void:
+	for pass_index in range(2):
+		briefing_panel.size = Vector2(626.0, 0.0)
+		briefing_panel.position.y = clampf(1262.0 - briefing_panel.get_combined_minimum_size().y, 16.0, 243.0)
+		await get_tree().process_frame
+
 func update_briefing_cost() -> void:
+	if briefing_panel.visible:
+		fit_briefing()
 	var missing := missing_gifts(briefing_song)
 	shortage_song = briefing_song if missing > 0 else ""
 	if not GiftWallet.is_formal(briefing_song):
@@ -1530,8 +1557,12 @@ func update_briefing_cost() -> void:
 		start_button.text = "선물펀치에서 모으기"
 	else:
 		var place := (with_josa(destination["name"], "으로", "로") + " ") if not destination.is_empty() else ""
-		briefing_cost.text = "선물 %s개를 싣고 %s출발! 성공한 음표 하나 = 선물 1만 개\n판정 보너스  최고 +30%% · 훌륭 +20%% · 좋아 +10%% · 별로 -10%%" % [
-			GiftWallet.short(GiftWallet.need_for(briefing_song)), place]
+		var percent: int = GiftWallet.SONG_LEVELS.get(briefing_song, [1, 100])[1]
+		briefing_cost.text = "선물 %s개를 싣고 %s출발!\n난이도 %s  음표 1개 = 선물 %s개\n판정 보너스 최대 +30%% · 별로면 -10%%" % [
+			GiftWallet.short(GiftWallet.need_for(briefing_song)), place, level_stars(briefing_song),
+			GiftWallet.short(GiftWallet.BUNDLE * percent / 100)]
+		if briefing_harmony:
+			briefing_cost.text += "\n양손 화음과 겹치는 음이 나와요!"
 		start_button.text = "연주 시작"
 
 func on_start_pressed() -> void:
@@ -1602,6 +1633,8 @@ func on_round_settled(result: Dictionary, count: int) -> void:
 		return
 	var ready := int(result["receipt"].get("balances", {}).get("ready", 0))
 	var arrival: Dictionary = result["receipt"].get("arrival", {})
+	# Gifts the song actually put on the sleigh: successful notes after difficulty and grade.
+	var loaded := int(result["receipt"].get("gifts", count * GiftWallet.BUNDLE))
 	if not arrival.is_empty():
 		# Straight delivery: say where the gifts landed and how far the country is now.
 		var amount := int(arrival.get("amount", 0))
@@ -1615,17 +1648,19 @@ func on_round_settled(result: Dictionary, count: int) -> void:
 			result_wallet.text = "%s에 선물 %s개 도착!  ·  %s 채움" % [place, GiftWallet.short(amount), percent_text(sent, target)]
 		else:
 			result_wallet.text = "%s 이미 모두 받았어요. 선물은 보낼 선물로 모아 두었어요." % with_josa(place, "은", "는")
-		if amount > 0 and amount < count * GiftWallet.BUNDLE:
-			result_wallet.text += "\n남은 %s개는 보낼 선물로" % GiftWallet.short(count * GiftWallet.BUNDLE - amount)
+		if amount > 0 and amount < loaded:
+			result_wallet.text += "\n남은 %s개는 보낼 선물로" % GiftWallet.short(loaded - amount)
 		result_world_button.text = "지도에서 보기"
 	else:
-		result_wallet.text = "보낼 선물 +%s개  →  모두 %s개" % [GiftWallet.short(count * GiftWallet.BUNDLE), GiftWallet.short(ready)]
+		result_wallet.text = "보낼 선물 +%s개  →  모두 %s개" % [GiftWallet.short(loaded), GiftWallet.short(ready)]
 		result_world_button.text = "세계지도에서 선물 보내기"
 	# Grade bonus first: it is the part of the result the player earned by playing well (or lost by playing badly).
 	var bonus := int(result["receipt"].get("bonusBundles", 0))
 	var grade_label: String = Grades.FEEDBACK.get(str(result["receipt"].get("grade", "")), {}).get("label", "")
+	var level_pct := int(result["receipt"].get("levelPct", 100))
+	var level_part := ("난이도 ×%d.%d · " % [level_pct / 100, level_pct % 100 / 10]) if level_pct > 100 else ""
 	if bonus > 0:
-		result_wallet.text = "%s 보너스  선물 +%s개!\n" % [grade_label, GiftWallet.short(bonus * GiftWallet.BUNDLE)] + result_wallet.text
+		result_wallet.text = "%s%s 보너스  선물 +%s개!\n" % [level_part, grade_label, GiftWallet.short(bonus * GiftWallet.BUNDLE)] + result_wallet.text
 		haptics.play("record")
 	elif bonus < 0:
 		result_wallet.text = "썰매에서 떨어진 선물  -%s개\n" % GiftWallet.short(-bonus * GiftWallet.BUNDLE) + result_wallet.text

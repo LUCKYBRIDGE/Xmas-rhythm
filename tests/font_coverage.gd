@@ -10,9 +10,10 @@ func check() -> void:
 	Fonts.install()
 	var missing := {}
 	var files := PackedStringArray()
-	for folder in ["res://scripts", "res://modes", "res://modes/gift_punch", "res://modes/shared"]:
+	# Song titles live in the chart files, so they are checked with the scripts.
+	for folder in ["res://scripts", "res://modes", "res://modes/gift_punch", "res://modes/shared", "res://assets/audio"]:
 		for name in DirAccess.get_files_at(folder):
-			if name.ends_with(".gd"):
+			if name.ends_with(".gd") or name.ends_with(".json"):
 				files.append(folder.path_join(name))
 	var literal := RegEx.create_from_string("\"([^\"\\n]*)\"")
 	for path in files:

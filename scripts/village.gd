@@ -107,13 +107,16 @@ func update_time(seconds: float, target_id: int) -> void:
 
 	if chart == null:
 		return
-	var first := first_house_after(seconds + (DELIVERY_DEPTH - NEAR_LIMIT) / TRAVEL_PER_BEAT * chart.beat_seconds)
+	var nearest := seconds + (DELIVERY_DEPTH - NEAR_LIMIT) / TRAVEL_PER_BEAT * chart.beat_seconds
+	var first := first_house_after(nearest)
 	var farthest := seconds + (DELIVERY_DEPTH - FAR_LIMIT) / TRAVEL_PER_BEAT * chart.beat_seconds
 	var visible_houses: Dictionary = {}
 	for index in range(first, chart.notes.size()):
 		var note := chart.notes[index]
-		if note.finish >= farthest:
+		if note.start >= farthest:
 			break
+		if note.finish >= farthest or note.finish <= nearest:
+			continue
 		if not houses.has(note.id):
 			houses[note.id] = make_house(note)
 			refresh_house(note.id)
@@ -139,7 +142,8 @@ func first_house_after(time: float) -> int:
 	while low < high:
 		@warning_ignore("integer_division")
 		var middle := (low + high) / 2
-		if chart.notes[middle].finish <= time:
+		# Notes are ordered by start; a note can only be gone once even the longest one would be.
+		if chart.notes[middle].start + chart.longest_note <= time:
 			low = middle + 1
 		else:
 			high = middle

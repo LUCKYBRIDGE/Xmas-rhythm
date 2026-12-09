@@ -13,6 +13,8 @@ class Entry:
 	var late_press_window: float
 	var silence_at := INF
 	var next_press_at := INF
+	# Added on top of the melody line (a chord tone or a hold under it), not part of the span sequence.
+	var extra := false
 
 	func duration() -> float:
 		return finish - start
@@ -38,6 +40,9 @@ var first_measure := 0
 var title: String
 var song_audio: String
 var melody_sample: String
+var longest_note := 0.0
+# True when two notes ever sound together (both hands at once or one hand holding under the other).
+var has_harmony := false
 
 static func load_song(path: String):
 	var source := FileAccess.get_file_as_string(path)
@@ -59,27 +64,35 @@ static func load_data(data: Dictionary):
 	var tick := 0
 	var lane := int(data.get("first_lane", 0))
 
+	# Spans are the melody line: [ticks, pitch] alternates hands, [ticks, pitch, lane] pins one.
 	for span in data["spans"]:
-		var entry := Entry.new()
-		entry.id = chart.entries.size()
-		entry.tick = tick
-		entry.ticks = int(span[0])
-		entry.pitch = int(span[1])
-		entry.lane = -1 if entry.pitch < 0 else lane
-		assert(entry.ticks > 0)
+		var pitch := int(span[1])
+		var hand := lane if span.size() < 3 or pitch < 0 else int(span[2])
+		var entry := chart.make_entry(tick, int(span[0]), pitch, -1 if pitch < 0 else hand)
 		tick += entry.ticks
-		entry.start = chart.seconds_at_tick(entry.tick)
-		entry.finish = chart.seconds_at_tick(tick)
-		entry.delivery_window = minf(0.100, entry.duration() * 0.4)
-		entry.press_window = minf(0.150, entry.duration() * 0.6)
-		entry.late_press_window = clampf(entry.duration() * 0.64, 0.360, 0.460)
-		chart.entries.append(entry)
+		if entry.lane >= 0:
+			lane = 1 - entry.lane
+	chart.duration_seconds = chart.seconds_at_tick(tick)
+	# Extra notes [tick, ticks, pitch, lane] sound with the melody: chords and holds under it.
+	for added in data.get("extra", []):
+		var entry := chart.make_entry(int(added[0]), int(added[1]), int(added[2]), int(added[3]))
+		entry.extra = true
+		assert(entry.tick + entry.ticks <= tick, "An extra note must end inside the song")
+		chart.has_harmony = true
+	chart.entries.sort_custom(func(a: Entry, b: Entry): return a.tick < b.tick or (a.tick == b.tick and a.lane < b.lane))
+	for entry in chart.entries:
+		entry.id = chart.notes.size() + chart.rests.size()
 		if entry.lane == -1:
 			chart.rests.append(entry)
 		else:
 			chart.notes.append(entry)
-			chart.lanes[lane].append(entry)
-			lane = 1 - lane
+			chart.lanes[entry.lane].append(entry)
+			chart.longest_note = maxf(chart.longest_note, entry.duration())
+	for entry in chart.notes:
+		assert(not chart.rest_at(entry.start) and chart.rest_entry_at(entry.finish - 0.0001) == null, "Notes cannot sound inside a rest")
+	for track in chart.lanes:
+		for i in range(track.size() - 1):
+			assert(track[i + 1].tick >= track[i].tick + track[i].ticks, "One hand cannot hold two notes at once")
 
 	for track in chart.lanes:
 		for i in range(track.size() - 1):
@@ -107,8 +120,22 @@ static func load_data(data: Dictionary):
 			var rest_room := maxf(0.0, next_rest - entry.start - minf(0.040, entry.rescue_hold()))
 			entry.late_press_window = minf(entry.late_press_window, rest_room)
 
-	chart.duration_seconds = chart.seconds_at_tick(tick)
 	return chart
+
+func make_entry(at_tick: int, ticks: int, pitch: int, hand: int) -> Entry:
+	var entry := Entry.new()
+	entry.tick = at_tick
+	entry.ticks = ticks
+	entry.pitch = pitch
+	entry.lane = hand
+	assert(ticks > 0 and hand >= -1 and hand <= 1)
+	entry.start = seconds_at_tick(at_tick)
+	entry.finish = seconds_at_tick(at_tick + ticks)
+	entry.delivery_window = minf(0.100, entry.duration() * 0.4)
+	entry.press_window = minf(0.150, entry.duration() * 0.6)
+	entry.late_press_window = clampf(entry.duration() * 0.64, 0.360, 0.460)
+	entries.append(entry)
+	return entry
 
 func seconds_at_tick(tick: int) -> float:
 	return tick * beat_seconds * 0.5
@@ -132,18 +159,19 @@ func excerpt(from_bar: int, until_bar: int):
 	var from_tick := from_bar * beats_per_measure * 2
 	var until_tick := until_bar * beats_per_measure * 2
 	var spans: Array = []
-	var first_lane := -1
+	var added: Array = []
 	for entry in entries:
 		var start := maxi(from_tick, entry.tick)
 		var end := mini(until_tick, entry.tick + entry.ticks)
 		if end <= start:
 			continue
-		spans.append([end - start, entry.pitch])
-		if first_lane < 0 and entry.lane >= 0:
-			first_lane = entry.lane
+		if entry.extra:
+			added.append([start - from_tick, end - start, entry.pitch, entry.lane])
+		else:
+			spans.append([end - start, entry.pitch, entry.lane])
 	var clip = load_data({"title": title, "audio": song_audio, "melody_sample": melody_sample,
 		"meter": [beats_per_measure, beat_unit], "bpm": 60.0 / beat_seconds, "intro_beats": beats_per_measure,
-		"spans": spans, "first_lane": maxi(0, first_lane)})
+		"spans": spans, "extra": added})
 	clip.backing_at = backing_at + seconds_at_tick(from_tick)
 	clip.first_measure = first_measure + from_bar
 	return clip

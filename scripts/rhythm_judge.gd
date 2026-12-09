@@ -71,7 +71,8 @@ func press_candidate(pad: int, time: float, score_mode: bool, preview := false) 
 				break
 			if results.has(note.id) or offset > note.late_press_window + EPSILON:
 				continue
-			if score_mode and last_pressed != null and note.id <= last_pressed.id:
+			# Score mode plays in order; notes sharing the last start (a chord) stay open for the other hand.
+			if score_mode and last_pressed != null and note.start < last_pressed.start - EPSILON:
 				continue
 			if absf(offset) < distance - EPSILON:
 				chosen = note

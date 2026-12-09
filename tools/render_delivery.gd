@@ -18,6 +18,8 @@ func run() -> void:
 	await snap("delivery-home")
 	game.show_briefing("jingle")
 	await snap("delivery-briefing")
+	game.show_briefing("rush")
+	await snap("delivery-briefing-rush")
 	game.wallet.summary = {"owned": 300000, "ready": 0, "dispatched": 0}
 	game.show_briefing("carol")
 	await snap("delivery-shortage")

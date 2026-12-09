@@ -2,7 +2,7 @@
 // One readwrite transaction reads the records a command needs, applies the pure rules and writes the result.
 import { buildBackup, checkBackup, newId, newProfile, plan, PROFILE_KEY, readsFor, restoredProfile, summarize, CODES } from "./gift-wallet-core.mjs";
 
-export { BACKUP_MAX_BYTES, checkBackup } from "./gift-wallet-core.mjs";
+export { BACKUP_MAX_BYTES, checkBackup, SONG_LIMITS } from "./gift-wallet-core.mjs";
 
 export const DB_NAME = "santa-gift-wallet";
 const STORES = ["profile", "runs", "operations", "deliveries"];

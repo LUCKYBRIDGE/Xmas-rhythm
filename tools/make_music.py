@@ -2,6 +2,7 @@
 from pathlib import Path
 import json
 import subprocess
+import sys
 import tempfile
 import wave
 
@@ -74,6 +75,103 @@ JINGLE_CHORDS = (
     JINGLE_CLOSING_CHORDS + [0, 0, 0, 5, 2, 7, 7, 0, 0, 0, 0, 5, 2, 0, 7, 0]
     + [0, 0, 0, 0, 5, 0, 7, 7] + JINGLE_CLOSING_CHORDS
 )
+
+# Franz Gruber's 'Stille Nacht' (1818). Written in C, played in F so its long high notes stay
+# inside the 4.5 s instrument sample. Eighth note = 1 tick, three beats a bar.
+SILENT_IN_C = [
+    [(3, 67), (1, 69), (2, 67)], [(6, 64)], [(3, 67), (1, 69), (2, 67)], [(6, 64)],
+    [(4, 74), (2, 74)], [(6, 71)], [(4, 72), (2, 72)], [(4, 67), (2, REST)],
+    [(4, 69), (2, 69)], [(3, 72), (1, 71), (2, 69)], [(3, 67), (1, 69), (2, 67)], [(6, 64)],
+    [(4, 69), (2, 69)], [(3, 72), (1, 71), (2, 69)], [(3, 67), (1, 69), (2, 67)], [(4, 64), (2, REST)],
+    [(4, 74), (2, 74)], [(3, 77), (1, 74), (2, 71)], [(6, 72)], [(6, 76)],
+    [(3, 72), (1, 67), (2, 64)], [(3, 67), (1, 65), (2, 62)], [(6, 60)], [(6, 60)],
+]
+SILENT = [[(length, pitch if pitch == REST else pitch - 7) for length, pitch in bar] for bar in SILENT_IN_C]
+SILENT_CHORDS = [(root + 5) % 12 for root in [0, 0, 0, 0, 7, 7, 0, 0, 5, 5, 0, 0, 5, 5, 0, 0, 7, 7, 0, 0, 0, 7, 0, 0]]
+
+# The traditional English 'We Wish You a Merry Christmas', in C, three beats a bar.
+WISH_VERSE = [
+    [(2, 60), (1, 60), (1, 62), (1, 60), (1, 59)], [(2, 57), (2, 57), (2, 57)],
+    [(2, 62), (1, 62), (1, 64), (1, 62), (1, 60)], [(2, 59), (2, 55), (2, 55)],
+    [(2, 64), (1, 64), (1, 65), (1, 64), (1, 62)], [(2, 60), (2, 57), (1, 55), (1, 55)],
+    [(2, 57), (2, 62), (2, 59)],
+]
+WISH_VERSE_CHORDS = [0, 5, (2, 4), 7, (4, 4), (9, 3), 7]
+WISH_REFRAIN = [
+    [(2, 60), (2, 60), (2, 60)], [(4, 59), (2, 59)], [(2, 60), (2, 59), (2, 57)], [(4, 55), (2, 62)],
+    [(2, 64), (2, 62), (2, 60)], [(2, 67), (2, 55), (1, 55), (1, 55)], [(2, 57), (2, 62), (2, 59)],
+    [(4, 60), (2, 55)],
+]
+WISH_REFRAIN_CHORDS = [0, 7, (9, 3), 7, 0, 7, 7, 0]
+WISH = [[(4, REST), (2, 55)]] + WISH_VERSE + [[(4, 60), (2, 55)]] + WISH_REFRAIN + WISH_VERSE + [[(6, 60)]]
+WISH_CHORDS = [0] + WISH_VERSE_CHORDS + [0] + WISH_REFRAIN_CHORDS + WISH_VERSE_CHORDS + [0]
+
+# The traditional French carol 'Les Anges dans nos campagnes' with its Gloria, in C.
+ANGELS_VERSE = [
+    [(2, 64), (2, 64), (2, 64), (2, 67)], [(3, 67), (1, 65), (4, 64)],
+    [(2, 64), (2, 62), (2, 64), (2, 67)], [(3, 64), (1, 62), (4, 60)],
+] * 2
+ANGELS_GLORIA = [
+    [(3, 67), (1, 65), (1, 64), (1, 65), (1, 67), (1, 64)],
+    [(3, 65), (1, 64), (1, 62), (1, 64), (1, 65), (1, 62)],
+    [(3, 64), (1, 62), (1, 60), (1, 62), (1, 64), (1, 60)],
+    [(3, 62), (1, 55), (2, 60), (2, 62)],
+    [(2, 64), (2, 65), (2, 64), (2, 62)],
+]
+ANGELS = ANGELS_VERSE + ANGELS_GLORIA + [[(6, 60), (2, REST)]] + ANGELS_VERSE + ANGELS_GLORIA + [[(8, 60)]]
+ANGELS_VERSE_CHORDS = [0, 0, 7, 0] * 2
+ANGELS_GLORIA_CHORDS = [0, (2, 3), (9, 3), 7, 5]
+ANGELS_CHORDS = ANGELS_VERSE_CHORDS + ANGELS_GLORIA_CHORDS + [0] + ANGELS_VERSE_CHORDS + ANGELS_GLORIA_CHORDS + [0]
+
+
+def chord_of(chord):
+    """A bar's chord as (root, third): plain roots are major, except D which was always minor here."""
+    if isinstance(chord, tuple):
+        return chord
+    return chord, 3 if chord == 2 else 4
+
+
+def harmonize(measures, chords, *, holds):
+    """Lay a two-hand chart over a melody.
+
+    Bars where the melody has at most `holds` notes and no rest keep the melody on the right hand while
+    the left holds the chord root for three beats. Other bars add a chord tone for the other hand on
+    the downbeat and the middle of the bar. An added note ends an eighth before that hand's next note;
+    it may start the moment the same hand lets go of the melody, like two notes in a row on one side.
+    """
+    spans, extra = [], []
+    tick, lane = 0, 0
+    free = [0, 0]  # tick each hand is free from
+    bar_ticks = sum(length for length, _ in measures[0])
+    for bar, chord in zip(measures, chords):
+        root, third = chord_of(chord)
+        tones = sorted({(root + step) % 12 for step in (0, third, 7)})
+        start = tick
+        hold = len([p for _, p in bar if p != REST]) <= holds and all(p != REST for _, p in bar) \
+            and free[0] <= start and bar_ticks >= 6
+        if hold:
+            extra.append([start, bar_ticks * 3 // 4, 48 + root, 0])
+            free[0] = start + bar_ticks * 3 // 4 + 1
+        for length, pitch in bar:
+            if pitch == REST:
+                spans.append([length, pitch])
+                tick += length
+                continue
+            hand = 1 if hold else lane
+            spans.append([length, pitch, hand])
+            other = 1 - hand
+            offset = tick - start
+            if not hold and offset in (0, bar_ticks // 2) and length >= 2 and free[other] <= tick:
+                below = [p for p in range(pitch - 9, pitch - 2) if p % 12 in tones]
+                if below:
+                    # The longest plain note value that still ends before that hand's next note.
+                    ring = max(value for value in (1, 2, 3, 4, 6) if value <= length - 1)
+                    extra.append([tick, ring, below[-1], other])
+                    free[other] = tick + ring
+            free[hand] = tick + length
+            lane = 1 - hand
+            tick += length
+    return spans, extra
 
 
 def synth(out, onset, length, midi, level, color, pan=0.0):
@@ -150,35 +248,41 @@ def write_audio(name, audio):
         subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(wav), "-c:a", "libvorbis",
                         "-q:a", "5", str(OUT / f"{name}.ogg")], check=True)
 
-def build(name, title, bpm, measures, chords, *, melody_sample):
-    assert all(sum(length for length, _ in m) == 8 for m in measures)
+def build(name, title, bpm, measures, chords, *, melody_sample, beats=4, hands=None, audio_of=None):
+    """Write the backing recording and chart. `hands` = (spans, extra) for a two-hand chart;
+    `audio_of` reuses another song's recording instead of rendering one."""
+    assert all(sum(length for length, _ in m) == beats * 2 for m in measures)
     assert len(measures) == len(chords)
     beat = 60.0 / bpm
     intro = 4
-    audio = np.zeros((round((intro + 4*len(measures) + 2.5) * beat * RATE), 2))
-    clap = clap_sample()
-    for j in range(intro):
-        place_clap(audio, j * beat, clap, .28 if j == 0 else .21)
-    accompanied = name != "practice"
-    for bar, root in enumerate(chords):
-        start = (intro + bar*4) * beat
-        sleigh_level = .054 if bar >= len(JINGLE_OPENING) + len(JINGLE_VERSE) else .036
-        for j in range(4):
-            onset = start + j*beat
-            place_clap(audio, onset, clap, .22 if j == 0 else .16)
-            if accompanied:
-                synth(audio, onset, beat*.91, 43 + root if j % 2 else 36 + root, .19, "bass", -.24)
-                third = 3 if root == 2 else 4
-                arpeggio = [0, third, 7, third][j]
-                synth(audio, onset + beat*.20, beat*.65, 60 + root + arpeggio, .084, "bell", .42)
-            if name == "jingle":
-                synth(audio, onset + beat*.50, .14, 84, sleigh_level, "jingle", -.16 if j % 2 else .16)
-    # A quiet stereo tail, kept out of the attack.
-    delay = round(.105 * RATE)
-    audio[delay:, :] += audio[:-delay, ::-1] * .10
-    write_audio(name, audio * (.78 / max(.78, np.max(np.abs(audio)))))
-    chart = {"title": title, "audio": f"res://assets/audio/{name}.ogg", "bpm": bpm,
-             "intro_beats": intro, "meter": [4, 4], "spans": [event for bar in measures for event in bar]}
+    if audio_of is None:
+        audio = np.zeros((round((intro + beats*len(measures) + 2.5) * beat * RATE), 2))
+        clap = clap_sample()
+        for j in range(intro):
+            place_clap(audio, j * beat, clap, .28 if j == 0 else .21)
+        accompanied = name != "practice"
+        for bar, chord in enumerate(chords):
+            root, third = chord_of(chord)
+            start = (intro + bar*beats) * beat
+            sleigh_level = .054 if bar >= len(JINGLE_OPENING) + len(JINGLE_VERSE) else .036
+            for j in range(beats):
+                onset = start + j*beat
+                place_clap(audio, onset, clap, .22 if j == 0 else .16)
+                if accompanied:
+                    synth(audio, onset, beat*.91, 43 + root if j % 2 else 36 + root, .19, "bass", -.24)
+                    arpeggio = [0, third, 7, third][j % 4]
+                    synth(audio, onset + beat*.20, beat*.65, 60 + root + arpeggio, .084, "bell", .42)
+                if name == "jingle":
+                    synth(audio, onset + beat*.50, .14, 84, sleigh_level, "jingle", -.16 if j % 2 else .16)
+        # A quiet stereo tail, kept out of the attack.
+        delay = round(.105 * RATE)
+        audio[delay:, :] += audio[:-delay, ::-1] * .10
+        write_audio(name, audio * (.78 / max(.78, np.max(np.abs(audio)))))
+    spans = [list(event) for bar in measures for event in bar] if hands is None else hands[0]
+    chart = {"title": title, "audio": f"res://assets/audio/{audio_of or name}.ogg", "bpm": bpm,
+             "intro_beats": intro, "meter": [beats, 4], "spans": spans}
+    if hands is not None and hands[1]:
+        chart["extra"] = hands[1]
     chart["melody_sample"] = f"res://assets/audio/{melody_sample}.ogg"
     (OUT / f"{name}.json").write_text(json.dumps(chart, ensure_ascii=False, indent=2) + "\n")
 
@@ -188,12 +292,26 @@ def build_voice(name, color):
     write_audio(name, voice)
 
 
-def build_songs():
+SONGS = {
+    "practice": lambda: build("practice", "첫 배달 연습", 92, PRACTICE, [0, 0], melody_sample=JINGLE_VOICE),
+    "jingle": lambda: build("jingle", "징글벨", 112, JINGLE, JINGLE_CHORDS, melody_sample=JINGLE_VOICE),
+    "carol": lambda: build("carol", "아름답게 장식하세", 108, CAROL, CAROL_CHORDS, melody_sample=CAROL_VOICE),
+    "silent": lambda: build("silent", "고요한 밤", 80, SILENT, SILENT_CHORDS, melody_sample=CAROL_VOICE, beats=3),
+    "wish": lambda: build("wish", "즐거운 크리스마스", 132, WISH, WISH_CHORDS, melody_sample=JINGLE_VOICE, beats=3),
+    # Gloria runs with chord tones on strong beats: both hands start to work together.
+    "angels": lambda: build("angels", "천사들의 노래", 108, ANGELS, ANGELS_CHORDS, melody_sample=CAROL_VOICE,
+                            hands=harmonize(ANGELS, ANGELS_CHORDS, holds=0)),
+    # Jingle Bells for two hands: left holds under the right hand's melody, chords everywhere else.
+    "rush": lambda: build("rush", "징글벨 썰매 질주", 112, JINGLE, JINGLE_CHORDS, melody_sample=JINGLE_VOICE,
+                          hands=harmonize(JINGLE, JINGLE_CHORDS, holds=3), audio_of="jingle"),
+}
+
+
+def build_songs(names=None):
     build_voice(JINGLE_VOICE, "lead")
     build_voice(CAROL_VOICE, "chime")
-    build("practice", "첫 배달 연습", 92, PRACTICE, [0, 0], melody_sample=JINGLE_VOICE)
-    build("jingle", "징글벨", 112, JINGLE, JINGLE_CHORDS, melody_sample=JINGLE_VOICE)
-    build("carol", "아름답게 장식하세", 108, CAROL, CAROL_CHORDS, melody_sample=CAROL_VOICE)
+    for name in names or SONGS:
+        SONGS[name]()
     write_audio("count", clap_sample() * .26)
 
 def effects():
@@ -244,6 +362,11 @@ def punch_effects():
     write_audio("punch-land", landing)
 
 if __name__ == "__main__":
-    build_songs()
-    effects()
-    punch_effects()
+    # `make_music.py silent wish` rebuilds only those songs; no arguments rebuilds everything.
+    if len(sys.argv) > 1:
+        for song in sys.argv[1:]:
+            SONGS[song]()
+    else:
+        build_songs()
+        effects()
+        punch_effects()

@@ -5,7 +5,11 @@ extends RefCounted
 
 const BUNDLE := 10_000
 const START_GIFTS := 5_000_000
-const SONG_LIMITS := {"carol": 69, "jingle": 125}
+# Mirrors web/gift-wallet-core.mjs (a wallet test checks both tables against the charts).
+const SONG_LIMITS := {"silent": 47, "carol": 69, "wish": 82, "jingle": 125, "angels": 158, "rush": 186}
+# Song → [difficulty 1–5, percent its successful notes deliver].
+const SONG_LEVELS := {"silent": [1, 100], "carol": [2, 120], "wish": [3, 150], "jingle": [3, 150], "angels": [4, 180], "rush": [5, 220]}
+const GRADE_BONUS := {"perfect": 30, "great": 20, "good": 10, "okay": 0, "bad": -10}
 const LOCAL_PATH := "user://gift_wallet.cfg"
 
 var web_wallet: JavaScriptObject
@@ -35,6 +39,14 @@ func open_world() -> void:
 
 static func is_formal(song_id: String) -> bool:
 	return SONG_LIMITS.has(song_id)
+
+static func level_of(song_id: String) -> int:
+	return SONG_LEVELS.get(song_id, [1, 100])[0]
+
+## "×1.5" for a level-3 song.
+static func multiplier_text(song_id: String) -> String:
+	var percent: int = SONG_LEVELS.get(song_id, [1, 100])[1]
+	return "×%d.%d" % [percent / 100, percent % 100 / 10]
 
 static func need_for(song_id: String) -> int:
 	return SONG_LIMITS.get(song_id, 0) * BUNDLE

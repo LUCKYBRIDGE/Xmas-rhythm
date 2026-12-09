@@ -38,6 +38,7 @@ func run() -> void:
 	test_measure_records()
 	test_rest_and_rewind()
 	test_chart()
+	test_two_hands()
 	await test_scene()
 	if failures == 0:
 		print("PASS: rhythm windows, handover, replay, chart excerpts, local records, and scene.")
@@ -448,21 +449,27 @@ func test_rest_and_rewind() -> void:
 	check(j.press(1, 3, 2.0), "Replay can reuse the finger id")
 
 func test_chart() -> void:
-	for name in ["jingle", "carol", "practice"]:
+	for name in ["jingle", "carol", "practice", "silent", "wish", "angels", "rush"]:
 		var song: Chart = Chart.load_song("res://assets/audio/%s.json" % name)
+		var data: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://assets/audio/%s.json" % name))
 		if name == "jingle":
 			check(song.duration_seconds > 60.0, "Jingle Bells should have more than a minute of playable notes and rests")
 		elif name == "carol":
 			check(song.duration_seconds >= 30.0 and song.duration_seconds <= 45.0, "Deck the Halls should retain its planned length")
-		check(song.beats_per_measure == 4 and song.beat_unit == 4, "The meter shown in the briefing must match the chart")
+		check(song.beats_per_measure == int(data.get("meter", [4, 4])[0]) and song.beat_unit == 4, "The meter shown in the briefing must match the chart")
+		check((name in ["angels", "rush"]) == song.has_harmony, "Only the two hardest songs ask for both hands at once")
 		var tone := load(song.melody_sample) as AudioStream
 		check(tone != null, "Every song must have a player-controlled lead instrument")
 		var recording := load(song.song_audio) as AudioStream
 		check(recording != null and recording.get_length() > song.intro_seconds + song.duration_seconds, "Recording should cover intro and chart")
-		for i in range(1,song.entries.size()):
-			check(is_equal_approx(song.entries[i - 1].finish, song.entries[i].start), "Every adjacent entry must share its beat boundary")
-		for i in range(1, song.notes.size()):
-			check(song.notes[i - 1].lane != song.notes[i].lane,"Notes should alternate left and right")
+		var line := song.entries.filter(func(entry): return not entry.extra)
+		for i in range(1, line.size()):
+			check(is_equal_approx(line[i - 1].finish, line[i].start), "Every adjacent melody entry must share its beat boundary")
+		for i in range(1, song.entries.size()):
+			check(song.entries[i].id == i and song.entries[i - 1].start <= song.entries[i].start, "Entries are numbered in time order")
+		if not song.has_harmony:
+			for i in range(1, song.notes.size()):
+				check(song.notes[i - 1].lane != song.notes[i].lane,"Notes should alternate left and right")
 		if tone != null:
 			for note in song.notes:
 				var ratio := pow(2.0, (note.pitch - 60) / 12.0)
@@ -470,6 +477,37 @@ func test_chart() -> void:
 		check(song.rests.size() >= 1, "The carol should include a rest")
 	var jingle: Chart = Chart.load_song("res://assets/audio/jingle.json")
 	check(jingle.title == "징글벨" and jingle.notes.back().ticks == 8, "Jingle Bells should end with a four-beat hold")
+
+# Chords (both hands at once) and holds under the other hand's notes.
+func test_two_hands() -> void:
+	var song: Chart = Chart.load_data({"bpm":120, "intro_beats":4, "title":"fixture", "audio":"",
+		"spans":[[4,64,1],[4,62,1],[8,60]], "extra":[[0,6,48,0]]})
+	check(song.has_harmony and song.notes.size() == 4 and song.notes[0].extra and song.notes[0].lane == 0
+		and song.notes[1].lane == 1 and song.notes[3].lane == 0, "Pinned hands and extra notes keep their sides, ordered by time")
+	var j := Judge.new(song)
+	check(j.press(0, 1, 0.0) and j.press(1, 2, 0.01), "Both hands can start a chord together")
+	j.release(2, 1.0)
+	check(j.press(1, 3, 1.0), "The right hand plays on while the left still holds")
+	j.release(1, 1.5)
+	j.release(3, 2.0)
+	check(j.results.size() == 3 and j.results.values().all(func(result): return result["grade"] == "perfect"),
+		"A hold under the other hand's notes is judged on its own")
+	var score := Judge.new(song)
+	check(score.press(1, 4, 0.0, true) and score.press(0, 5, 0.0, true) and score.contacts[4] != score.contacts[5],
+		"In score mode the second hand takes the other chord tone")
+	var clip = song.excerpt(0, 1)
+	check(clip.has_harmony and clip.notes.size() == 3 and clip.notes[0].lane == 0 and clip.notes[0].ticks == 6,
+		"A practice section keeps its chord tones and holds")
+	check(not song.excerpt(1, 2).has_harmony, "A section without added notes plays as a plain line")
+	var rush: Chart = Chart.load_song("res://assets/audio/rush.json")
+	var chords := 0
+	var holds := 0
+	for note in rush.notes:
+		if note.extra and note.ticks >= 6:
+			holds += 1
+		elif note.extra:
+			chords += 1
+	check(chords >= 20 and holds >= 5, "The hardest song mixes chords with holds under the melody")
 
 func test_player_melody(game) -> void:
 	game.music.stop()
@@ -836,8 +874,11 @@ func test_scene() -> void:
 	game.resume_game()
 	check(game.judge.contacts.is_empty(),"Resuming must clear canceled touches")
 	game.next_button.pressed.emit()
-	check(game.state == game.Run.BRIEFING and game.briefing_view.notes == [1, 2, 3, 4, 6, 8] and
-		game.briefing_view.rests == [1, 2, 4] and not game.music.playing, "The briefing must show the chart's actual notes, rests and meter before any audio")
+	check(game.state == game.Run.BRIEFING and game.briefing_song == "silent" and game.briefing_view.notes == [1, 2, 3, 4, 6]
+		and game.briefing_view.rests == [2] and not game.music.playing, "After the practice song the easiest song is next, briefed before any audio")
+	game.show_briefing("jingle")
+	check(game.briefing_view.notes == [1, 2, 3, 4, 6, 8] and game.briefing_view.rests == [1, 2, 4],
+		"The briefing must show the chart's actual notes, rests and meter")
 	game.start_button.pressed.emit()
 	check(game.round_id == "jingle" and game.chart.title == "징글벨" and is_equal_approx(game.elapsed, -game.chart.measure_seconds()),
 		"Starting Jingle Bells should begin one measure before the first playable note")
