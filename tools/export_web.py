@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
-"""Rebuild the GitHub Pages menu and the individual Godot game packages."""
+"""Rebuild the menu and Godot game packs for Pages or a local preview."""
 
+import argparse
 import json
 from pathlib import Path
+import re
 import shutil
 import subprocess
 from tempfile import TemporaryDirectory
@@ -10,45 +12,85 @@ from tempfile import TemporaryDirectory
 
 ROOT = Path(__file__).resolve().parent.parent
 DOCS = ROOT / "docs"
+PREVIEW = ROOT / "build" / "web-preview"
 PRESETS = {"delivery": "Web Delivery", "punch": "Web Punch"}
+SHARED_FILES = (
+    "index.wasm",
+    "index.js",
+    "index.audio.position.worklet.js",
+    "index.audio.worklet.js",
+    "index.apple-touch-icon.png",
+    "index.icon.png",
+    "index.png",
+)
 
 
-def godot(*args):
-    subprocess.run(["godot", "--headless", *map(str, args)], cwd=ROOT, check=True)
+def verify_version(executable, engine):
+    runtime = re.search(rb"Godot Engine v([\w.]+)\x00", engine.read_bytes())
+    if runtime is None:
+        raise SystemExit(f"Could not identify the Godot Web runtime in {engine}.")
+    expected = runtime[1].decode("ascii")
+    version = subprocess.check_output([executable, "--version"], cwd=ROOT, text=True).strip()
+    if version != expected and not version.startswith(f"{expected}."):
+        raise SystemExit(f"Godot Web runtime requires {expected}. The selected editor reports {version}.")
+
+
+def build_packs(executable, stage):
+    command = [executable, "--headless"]
+    sizes = {}
+    for mode, preset in PRESETS.items():
+        pack = stage / f"{mode}.pck"
+        subprocess.run([*command, "--export-pack", preset, str(pack)], cwd=ROOT, check=True)
+        check = subprocess.run(
+            [*command, "--path", str(stage), "--main-pack", str(pack), "--quit-after", "3"],
+            capture_output=True,
+            text=True,
+        )
+        if check.returncode != 0 or "ERROR:" in check.stderr:
+            raise SystemExit(f"{preset} did not start from its exported files:\n{check.stdout}{check.stderr}")
+        sizes[pack.name] = pack.stat().st_size
+    return sizes
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--preview", action="store_true", help="write to build/web-preview instead of docs")
+    parser.add_argument("--godot", default="godot", help="Godot executable path or command name")
+    args = parser.parse_args()
+
+    executable = shutil.which(args.godot)
+    if executable is None:
+        raise SystemExit(f"Godot executable not found: {args.godot}. Pass --godot with the executable path.")
+    executable = str(Path(executable).resolve())
     engine = DOCS / "index.wasm"
-    if not engine.is_file() or not (DOCS / "index.js").is_file():
-        raise SystemExit("Restore the shared Godot Web runtime in docs/ before packaging.")
-    godot("--editor", "--import", "--quit")
+    for name in SHARED_FILES:
+        if not (DOCS / name).is_file():
+            raise SystemExit(f"Restore docs/{name} from the shared Godot Web runtime before packaging.")
+    verify_version(executable, engine)
+    subprocess.run([executable, "--headless", "--editor", "--import", "--quit"], cwd=ROOT, check=True)
+
+    destination = PREVIEW if args.preview else DOCS
     with TemporaryDirectory() as temp:
         stage = Path(temp)
         sizes = {engine.name: engine.stat().st_size}
-        for mode, preset in PRESETS.items():
-            pack = stage / f"{mode}.pck"
-            godot("--export-pack", preset, pack)
-            check = subprocess.run(
-                ["godot", "--headless", "--path", str(stage), "--main-pack", str(pack), "--quit-after", "3"],
-                check=True,
-                capture_output=True,
-                text=True,
-            )
-            if "ERROR:" in check.stderr:
-                raise SystemExit(f"{preset} did not start from its exported files:\n{check.stderr}")
-            sizes[pack.name] = pack.stat().st_size
-
+        sizes.update(build_packs(executable, stage))
         shell = (ROOT / "web/shell.html").read_text(encoding="utf-8")
         (stage / "index.html").write_text(
             shell.replace("$MODE_FILE_SIZES", json.dumps(sizes, separators=(",", ":"))),
             encoding="utf-8",
         )
-        for path in stage.iterdir():
-            shutil.copyfile(path, DOCS / path.name)
-    shutil.copyfile(ROOT / "assets/art/winter-sky.webp", DOCS / "menu-sky.webp")
-    shutil.copyfile(ROOT / "assets/fonts/music.ttf", DOCS / "music.ttf")
-    shutil.copyfile(ROOT / "assets/fonts/OFL.txt", DOCS / "OFL.txt")
-    (DOCS / "index.pck").unlink(missing_ok=True)
+        shutil.copyfile(ROOT / "assets/art/winter-sky.webp", stage / "menu-sky.webp")
+        shutil.copyfile(ROOT / "assets/fonts/music.ttf", stage / "music.ttf")
+        shutil.copyfile(ROOT / "assets/fonts/OFL.txt", stage / "OFL.txt")
+        for name in ("info.html", "site-footer.js", "site-footer.css"):
+            shutil.copyfile(ROOT / "web" / name, stage / name)
+        if args.preview:
+            for name in SHARED_FILES:
+                shutil.copyfile(DOCS / name, stage / name)
+            (stage / ".gdignore").touch()
+        shutil.copytree(stage, destination, dirs_exist_ok=True)
+    (destination / "index.pck").unlink(missing_ok=True)
+    print(f"Built {destination.relative_to(ROOT)}/")
 
 
 if __name__ == "__main__":

@@ -1,0 +1,50 @@
+/* Shared footer. Hosts may override the custom properties. */
+.site-footer {
+  --footer-ink: #fff1d2;
+  --footer-muted: #c9d2e6;
+  --footer-line: #798bad;
+  --footer-panel: #141b35;
+  --footer-accent: #ffd299;
+  --footer-primary: #a12d45;
+  box-sizing: border-box;
+  width: min(960px, calc(100% - 32px));
+  margin: 0 auto;
+  padding: 14px 0 calc(18px + env(safe-area-inset-bottom));
+  color: var(--footer-muted);
+  font: 13px/1.5 system-ui, "Noto Sans CJK KR", sans-serif;
+  text-align: center;
+}
+.site-footer__links { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 14px; }
+.site-footer a, .site-footer__button {
+  display: inline-flex; align-items: center; min-height: 44px; padding: 0 6px;
+  border: 0; background: none; color: var(--footer-ink); font: inherit; text-decoration: underline;
+  text-underline-offset: 3px; cursor: pointer;
+}
+.site-footer a:focus-visible, .site-footer__button:focus-visible, .site-footer__primary:focus-visible,
+.site-footer__dialog select:focus-visible, .site-footer__dialog textarea:focus-visible {
+  outline: 3px solid var(--footer-accent); outline-offset: 2px;
+}
+.site-footer__copyright { margin: 2px 0 0; }
+.site-footer__dialog {
+  box-sizing: border-box; width: min(440px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); overflow: auto;
+  padding: 20px; border: 1px solid var(--footer-line); border-radius: 18px;
+  color: var(--footer-ink); background: var(--footer-panel); text-align: left;
+}
+.site-footer__dialog::backdrop { background: #070615a8; }
+.site-footer__dialog h2 { margin: 0 0 6px; color: var(--footer-accent); font-size: 19px; }
+.site-footer__dialog p { margin: 0 0 12px; color: var(--footer-muted); }
+.site-footer__dialog label { display: block; margin: 10px 0 4px; font-weight: 700; }
+.site-footer__dialog select, .site-footer__dialog textarea {
+  box-sizing: border-box; width: 100%; padding: 9px 10px; border: 1px solid var(--footer-line); border-radius: 10px;
+  color: var(--footer-ink); background: #0f1429; font: inherit;
+}
+.site-footer__dialog select { min-height: 44px; }
+.site-footer__dialog textarea { resize: vertical; }
+.site-footer__address { margin-top: 12px !important; }
+.site-footer__address strong { color: var(--footer-ink); word-break: break-all; }
+.site-footer__status:empty { display: none; }
+.site-footer__actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.site-footer__dialog .site-footer__primary {
+  flex: 1 1 100%; justify-content: center; min-height: 48px; border-radius: 12px;
+  background: var(--footer-primary); text-decoration: none; font-weight: 700;
+}

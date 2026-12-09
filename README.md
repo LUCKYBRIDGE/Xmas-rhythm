@@ -65,9 +65,39 @@
 
 세계지도와 공용 선물 시스템의 설계, 진행 상태, 검증 기준은 [세계 배달 개발 기록](planning/world-delivery.md)에서 확인합니다. 이어 개발할 때는 [화면 규격](planning/world/experience.md), [저장·정산 계약](planning/world/contract.md), [단계별 검수표](planning/world/acceptance.md)를 사용합니다.
 
+### 로컬 개발 환경
+
+저장소 루트에서 **Godot 4.7.2 stable 일반판**과 **Python 3.9 이상**을 사용합니다. 기존 `docs/index.wasm`과 두 웹 패키지는 Godot 4.7.2로 만들어졌습니다. [Godot 4.7.2 공식 다운로드](https://godotengine.org/download/archive/4.7.2-stable/)
+
+```sh
+make doctor       # Python과 Godot 버전 확인
+make editor       # 프로젝트 열기. Godot에서 F5로 실행
+make check        # 에셋 가져오기, 두 게임 스모크, 세계 배달 설계 예시 검사
+make web-build    # build/web-preview/에 현재 소스의 웹 빌드 생성
+make web-serve    # http://127.0.0.1:8080/ (PORT=8081 등으로 변경 가능)
+```
+
+macOS에서는 공식 앱을 `.local/toolchain/Godot.app`에 두면 `make`가 자동으로 찾습니다. `PATH`에 있는 `godot` 또는 `make check GODOT="/path/to/godot"`의 실행 파일도 사용할 수 있습니다. `make web-build`는 기존 웹 런타임을 복사하고 게임 팩을 새로 내보냅니다. 이 절차에는 별도 Godot 내보내기 템플릿이 필요하지 않습니다.
+
+음원이나 채보를 재생성할 때는 NumPy와 `libvorbis` 인코더가 포함된 FFmpeg가 필요합니다. 아래 명령은 FFmpeg를 이 프로젝트의 가상 환경에서 사용합니다. 재생성 도구는 `assets/audio/`에 직접 씁니다.
+
+```sh
+python3.12 -m venv .local/audio-venv
+.local/audio-venv/bin/python -m pip install numpy==2.5.5 imageio-ffmpeg==0.8.2
+ffmpeg_bin=$(.local/audio-venv/bin/python -c 'import imageio_ffmpeg; print(imageio_ffmpeg.get_ffmpeg_exe())')
+ln -sfn "$ffmpeg_bin" .local/audio-venv/bin/ffmpeg
+PATH="$PWD/.local/audio-venv/bin:$PATH" .local/audio-venv/bin/python tools/make_music.py
+```
+
+웹앱과 세계지도 하단의 문의하기·개인정보처리방침·출처·저작권은 [web/site-footer.js](web/site-footer.js)와 [web/info.html](web/info.html)이 공유합니다. 세계지도의 영토·분쟁지역 표기와 지역 통계 기준은 [지도 자료 안내](planning/world/data/README.md)에 있습니다.
+
+프로젝트 지침은 [AGENTS.md](AGENTS.md), 반복 검수 절차는 [플레이 검수](skills/santa-rhythm-playtest/SKILL.md)와 [세계 배달](skills/santa-rhythm-world-delivery/SKILL.md) 스킬에 있습니다.
+
+### 웹 패키지와 검증 범위
+
 - 입력 오차를 보여주는 [osu! 정확도 표시](https://osu.ppy.sh/wiki/en/Gameplay/Accuracy)와 어려운 구간을 연습하는 [태고의 달인 Improvement Support](https://www.bandainamcoent.com/es_mx/news/taiko-no-tatsujin-rhythm-festival-free-dondon-update)를 참고했습니다. 결과 화면의 안내와 다음 행동은 방금 끝난 연주의 판정과 추천 마디에 맞춰 Godot에서 표시합니다.
 - 웹 첫 화면과 선물펀치 안내는 HTML로 바로 열립니다. 게임을 시작하면 공유 Godot 런타임과 선택한 모드의 패키지를 불러옵니다.
-- `python tools/export_web.py`로 GitHub Pages의 `docs/`를 갱신합니다. **Web Delivery** 프리셋은 캐럴과 채보를, **Web Punch** 프리셋은 선물펀치에 필요한 파일을 묶습니다. 이 명령은 `docs/`에 있는 Godot **Compatibility** 런타임을 재사용하므로 같은 Godot 버전으로 실행합니다.
+- GitHub Pages 산출물을 준비할 때 `python3 tools/export_web.py`로 `docs/`를 갱신합니다. `godot`이 `PATH`에 없다면 `--godot /path/to/godot`을 덧붙입니다. **Web Delivery** 프리셋은 캐럴과 채보를, **Web Punch** 프리셋은 선물펀치에 필요한 파일을 묶습니다.
 - 특정 출력 장치와 휴대폰의 체감 지연은 실기기에서 확인합니다. 판정에서 작은 오차를 허용하며, 짧은 음에서는 오차 허용 범위를 줄입니다.
 - 재생 시계와 입력 판정은 한 기준을 씁니다. 박자선·음표·쉼표는 같은 원근 계산으로 그리고, 배달할 집과 굴뚝은 3D 공간의 배달 대상에 고정합니다.
 
@@ -75,6 +105,7 @@
 godot --headless --editor --import --quit
 godot --headless --script res://tests/rhythm_smoke.gd
 godot --headless --script res://tests/gift_punch_smoke.gd
+python3 planning/world/check_design.py
 ```
 
 [Godot 오디오 동기화](https://docs.godotengine.org/en/stable/tutorials/audio/sync_with_audio.html) · [Godot 웹 내보내기](https://docs.godotengine.org/en/stable/tutorials/export/exporting_for_web.html)
@@ -82,6 +113,6 @@ godot --headless --script res://tests/gift_punch_smoke.gd
 ## 에셋
 
 - **음악** — 〈징글벨〉의 전통 멜로디를 바탕으로 게임용 반주와 연주용 종소리를 합성했습니다. [미국 의회도서관의 악보 기록](https://www.loc.gov/collections/american-sheet-music-1820-to-1860/articles-and-essays/greatest-hits-1820-60-variety-music-cavalcade/1850-to-1860/)
-- **음악** — 전통 웨일스 곡 *Nos Galan*의 멜로디를 바탕으로 이 게임의 〈아름답게 장식하세〉 음원과 음표 길이를 만들었습니다. [전통 멜로디 참고](https://abcnotation.com/tunePage?a=trillian.mit.edu/~jc/music/abc/mirror/granis.net/rlwalker/abc/deckthehalls/0000) · 프로젝트 음원은 도구로 직접 합성했습니다. 재생성은 Python, NumPy, FFmpeg가 설치된 환경에서 `python tools/make_music.py`를 실행합니다.
+- **음악** — 전통 웨일스 곡 *Nos Galan*의 멜로디를 바탕으로 이 게임의 〈아름답게 장식하세〉 음원과 음표 길이를 만들었습니다. 프로젝트 음원은 도구로 직접 합성했습니다. [전통 멜로디 참고](https://abcnotation.com/tunePage?a=trillian.mit.edu/~jc/music/abc/mirror/granis.net/rlwalker/abc/deckthehalls/0000)
 - **그림** — 프로젝트의 도안을 참고해 제작한 눈 덮인 밤 배경과 산타 썰매 스프라이트, 배달을 마친 산타의 결과 화면 일러스트를 사용했습니다.
 - **글꼴** — Noto Sans CJK KR을 서브셋으로 만든 Snowfield UI와 Noto Music을 사용합니다. [OFL 1.1](assets/fonts/OFL.txt)
