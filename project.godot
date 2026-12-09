@@ -4,6 +4,8 @@ config_version=5
 config/name="산타의 선물 박자"
 config/icon="res://assets/art/rhythm-santa-icon.png"
 run/main_scene="res://modes/mode_select.tscn"
+run/main_scene.web_delivery="res://main.tscn"
+run/main_scene.web_punch="res://modes/gift_punch/game.tscn"
 config/features=PackedStringArray("4.3", "GL Compatibility")
 config/description="캐럴의 박자를 연주하고 선물을 배달하는 크리스마스 리듬게임"
 

@@ -37,7 +37,7 @@ func _ready() -> void:
 		hits.custom_minimum_size.x = 186
 		row.add_child(hits)
 		add_child(row)
-	add_child(caption("시간 안에 다 치면 상자가 열려요.", 26, MUTED))
+	add_child(caption("빈 곳을 누르면 콤보가 끊겨요.", 26, MUTED))
 
 func caption(value: String, size_px: int, ink: Color) -> Label:
 	var result := Label.new()

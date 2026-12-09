@@ -46,6 +46,10 @@ func test_deadlines_and_rewards() -> void:
 	round.advance(28000)
 	check(round.active.size() == 2 and round.active[0].slot != round.active[1].slot,
 		"After the introduction two targets should appear on distinct slots")
+	var peak := round.combo
+	check(peak > 0 and round.miss(28000) and round.combo == 0 and round.best_combo == peak,
+		"A miss resets the current combo without losing the best combo")
+	check(round.gifts == 8, "A combo break does not subtract collected gifts")
 	var last := round.active[0]
 	round.advance(30000)
 	check(not round.finished and last.deadline_ms == 30000 and round.next_id == 6,
@@ -55,6 +59,17 @@ func test_deadlines_and_rewards() -> void:
 	round.advance(30001)
 	check(round.finished and round.active.is_empty() and round.gifts == 10,
 		"Only completed gifts count when the round ends")
+	var busy := Round.new()
+	for step in range(10):
+		var gift := busy.active[0]
+		for hit in range(gift.required_hits):
+			busy.tap(gift, busy.time_ms)
+		busy.advance((step + 1) * 80)
+	check(busy.active.size() == 3, "The later round keeps three boxes available")
+	var slots := {}
+	for gift in busy.active:
+		slots[gift.slot] = true
+	check(slots.size() == 3, "Three boxes must use distinct slots")
 
 func test_game() -> void:
 	change_scene_to_file(PICKER)
@@ -97,6 +112,10 @@ func test_game() -> void:
 	touch(31, Board.CENTERS[a.slot], true)
 	touch(32, Board.CENTERS[b.slot], true)
 	check(a.hits == 1 and b.hits == 1, "Simultaneous fingers must target distinct boxes")
+	touch(33, Vector2(360, 748), true)
+	touch(33, Vector2(360, 748), false)
+	check(game.data.combo == 0 and game.combo_label.text == "0 콤보" and game.data.gifts == 11,
+		"An empty touch breaks the visible combo and keeps the earned gifts")
 	game.pause_button.pressed.emit()
 	var paused_frame: int = game.board.now
 	game._process(0.0)

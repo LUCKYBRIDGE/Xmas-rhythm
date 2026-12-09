@@ -64,7 +64,8 @@
 ## 개발과 확인
 
 - 입력 오차를 보여주는 [osu! 정확도 표시](https://osu.ppy.sh/wiki/en/Gameplay/Accuracy)와 어려운 구간을 연습하는 [태고의 달인 Improvement Support](https://www.bandainamcoent.com/es_mx/news/taiko-no-tatsujin-rhythm-festival-free-dondon-update)를 참고했습니다. 결과 화면의 안내와 다음 행동은 방금 끝난 연주의 판정과 추천 마디에 맞춰 Godot에서 표시합니다.
-- Godot **Compatibility** 렌더러를 사용합니다. Web 내보내기에는 설치한 Godot 버전과 일치하는 내보내기 템플릿이 필요합니다. **Web** 프리셋은 음표 JSON을 함께 포함합니다. 모바일 웹에서는 시작 버튼을 누른 뒤 오디오를 시작합니다.
+- 웹 첫 화면과 선물펀치 안내는 HTML로 바로 열립니다. 게임을 시작하면 공유 Godot 런타임과 선택한 모드의 패키지를 불러옵니다.
+- `python tools/export_web.py`로 GitHub Pages의 `docs/`를 갱신합니다. **Web Delivery** 프리셋은 캐럴과 채보를, **Web Punch** 프리셋은 선물펀치에 필요한 파일을 묶습니다. 이 명령은 `docs/`에 있는 Godot **Compatibility** 런타임을 재사용하므로 같은 Godot 버전으로 실행합니다.
 - 특정 출력 장치와 휴대폰의 체감 지연은 실기기에서 확인합니다. 판정에서 작은 오차를 허용하며, 짧은 음에서는 오차 허용 범위를 줄입니다.
 - 재생 시계와 입력 판정은 한 기준을 씁니다. 박자선·음표·쉼표는 같은 원근 계산으로 그리고, 배달할 집과 굴뚝은 3D 공간의 배달 대상에 고정합니다.
 

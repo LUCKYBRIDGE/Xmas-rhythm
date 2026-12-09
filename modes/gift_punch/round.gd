@@ -22,6 +22,8 @@ class Gift:
 var active: Array[Gift] = []
 var gifts := 0
 var opened_boxes := 0
+var combo := 0
+var best_combo := 0
 var finished := false
 var time_ms := 0
 
@@ -48,7 +50,7 @@ func advance(at_ms: int) -> void:
 	if time_ms > DURATION_MS:
 		finished = true
 		return
-	while time_ms < DURATION_MS and active.size() < (1 if next_id < 4 else 2):
+	while time_ms < DURATION_MS and active.size() < simultaneous_limit():
 		# Finish the fourth introductory box before a pair can appear.
 		if next_id == 4 and not active.is_empty():
 			return
@@ -71,6 +73,8 @@ func tap(gift: Gift, at_ms: int) -> bool:
 		return false
 	gift.hits += 1
 	gift.last_hit_ms = at_ms
+	combo += 1
+	best_combo = maxi(best_combo, combo)
 	var opened := gift.hits == gift.required_hits
 	if opened:
 		active.erase(gift)
@@ -79,6 +83,17 @@ func tap(gift: Gift, at_ms: int) -> bool:
 		opened_boxes += 1
 	punched.emit(gift, opened)
 	return true
+
+func miss(at_ms: int) -> bool:
+	if finished or at_ms > DURATION_MS or combo == 0:
+		return false
+	combo = 0
+	return true
+
+func simultaneous_limit() -> int:
+	if next_id >= 8:
+		return 3
+	return 2 if next_id >= 4 else 1
 
 func choose_slot() -> int:
 	var candidates := PackedInt32Array()

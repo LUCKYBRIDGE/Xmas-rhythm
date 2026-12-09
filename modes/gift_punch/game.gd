@@ -7,7 +7,7 @@ const UI_FONT = preload("res://assets/fonts/village-ui.otf")
 const TAP_SOUND = preload("res://assets/audio/tap.ogg")
 const OPEN_SOUND = preload("res://assets/audio/perfect.ogg")
 const FROST_SOUND = preload("res://assets/audio/snow.ogg")
-const MENU := "res://modes/mode_select.tscn"
+const MenuNavigation = preload("res://modes/menu_navigation.gd")
 const SETTINGS := "user://settings.cfg"
 const CREAM := Color("#fff1d2")
 const GOLD := Color("#ffd299")
@@ -34,6 +34,7 @@ var web_visibility_callback: JavaScriptObject
 var pause_button: Button
 var timer: Label
 var tally: Label
+var combo_label: Label
 var clock_fill: ColorRect
 var hint: Label
 var veil: ColorRect
@@ -136,11 +137,20 @@ func punch_at(where: Vector2, contact: Variant) -> void:
 	if contacts.has(contact):
 		return
 	contacts[contact] = true
-	var target := board.target_at(board.get_global_transform_with_canvas().affine_inverse() * where)
-	if data.tap(target, elapsed()):
+	var point := board.get_global_transform_with_canvas().affine_inverse() * where
+	var at := elapsed()
+	if point.y < 182 or at > Round.DURATION_MS:
+		return
+	if data.tap(board.target_at(point), at):
 		hint.hide()
-		board.queue_redraw()
-		get_viewport().set_input_as_handled()
+	else:
+		var broken := data.miss(at)
+		board.mark_miss(point, at, broken)
+		if broken:
+			play_sound(TAP_SOUND, -23.0, 0.62)
+	update_combo()
+	board.queue_redraw()
+	get_viewport().set_input_as_handled()
 
 func on_punched(gift: Round.Gift, opened: bool) -> void:
 	if opened:
@@ -199,7 +209,8 @@ func show_results() -> void:
 	var improved := data.gifts > records.best_gifts
 	var saved := records.submit(data.gifts) == OK
 	var headline := "새 최고기록!" if improved and saved else "시간 종료!"
-	var points := "%d점 · 연 상자 %d개" % [data.gifts * Round.POINTS_PER_GIFT, data.opened_boxes]
+	var points := "%d점 · 연 상자 %d개 · 최대 %d콤보" % [
+		data.gifts * Round.POINTS_PER_GIFT, data.opened_boxes, data.best_combo]
 	var best := "최고기록  선물 %d개" % records.best_gifts if saved else "기록을 저장하지 못했어요."
 	show_panel(headline, "선물 %d개" % data.gifts, points, best, "다시 도전")
 
@@ -228,6 +239,11 @@ func update_hud(at: int) -> void:
 	tally.text = "선물 %d개 · %d점" % [board.displayed_gifts, board.displayed_gifts * Round.POINTS_PER_GIFT]
 	clock_fill.size.x = CLOCK_WIDTH * remaining / Round.DURATION_MS
 	clock_fill.color = GOLD if remaining > 5000 else RED
+	update_combo()
+
+func update_combo() -> void:
+	combo_label.text = "%d 콤보" % data.combo
+	combo_label.add_theme_color_override("font_color", GOLD if data.combo > 0 else MUTED)
 
 func play_sound(stream: AudioStream, db: float, pitch: float) -> void:
 	var player := audio[sound_cursor]
@@ -266,6 +282,10 @@ func build_ui() -> void:
 	tally = text_label("", 27, MUTED)
 	tally.position = Vector2(25, 66)
 	hud.add_child(tally)
+	combo_label = text_label("", 31, MUTED, true)
+	combo_label.position = Vector2(339, 65)
+	combo_label.size.x = 176
+	hud.add_child(combo_label)
 	pause_button = menu_button("쉬기", false)
 	pause_button.position = Vector2(523, 17)
 	pause_button.size = Vector2(122, 75)
@@ -318,7 +338,7 @@ func build_ui() -> void:
 	actions.add_theme_constant_override("separation", 12)
 	content.add_child(actions)
 	var back := menu_button("게임 선택", false)
-	back.pressed.connect(func(): get_tree().change_scene_to_file(MENU))
+	back.pressed.connect(func(): MenuNavigation.show_picker(get_tree()))
 	actions.add_child(back)
 	primary = menu_button("", true)
 	primary.pressed.connect(select_primary)

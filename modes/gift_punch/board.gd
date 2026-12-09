@@ -5,7 +5,7 @@ const Notes = preload("res://modes/gift_punch/notes.gd")
 const FONT = preload("res://assets/fonts/village-ui.otf")
 const CENTERS := [Vector2(144, 535), Vector2(360, 535), Vector2(576, 535),
 	Vector2(144, 885), Vector2(360, 885), Vector2(576, 885)]
-const HIT_SIZE := Vector2(180, 190)
+const HIT_SIZE := Vector2(196, 204)
 const BAG := Vector2(360, 346)
 const GOLD := Color("#ffe29e")
 const CREAM := Color("#fff1d2")
@@ -20,6 +20,9 @@ var flights: Array[Dictionary] = []
 var frost: Array[Dictionary] = []
 var arrival_at := -1000
 var arrival_count := 0
+var miss_at := -1000
+var miss_point := Vector2.ZERO
+var combo_break_at := -1000
 var box_styles: Array[StyleBoxFlat] = []
 var lid_styles: Array[StyleBoxFlat] = []
 var paper: StyleBoxFlat
@@ -40,6 +43,8 @@ func reset(data: Round) -> void:
 	displayed_gifts = 0
 	arrival_count = 0
 	arrival_at = -1000
+	miss_at = -1000
+	combo_break_at = -1000
 	advance(0)
 
 func target_at(where: Vector2) -> Round.Gift:
@@ -53,6 +58,12 @@ func seal_open(gift: Round.Gift) -> void:
 
 func freeze(gift: Round.Gift, at_ms: int) -> void:
 	frost.append({"gift": gift, "start": at_ms})
+
+func mark_miss(point: Vector2, at_ms: int, broken: bool) -> void:
+	miss_point = point
+	miss_at = at_ms
+	if broken:
+		combo_break_at = at_ms
 
 func advance(at_ms: int) -> void:
 	now = at_ms
@@ -92,15 +103,29 @@ func _draw() -> void:
 		draw_flight(flight)
 	for box in round_data.active:
 		draw_box(box)
+	var miss_age := now - miss_at
+	if not reduced_effects and miss_age >= 0 and miss_age < 180:
+		draw_arc(miss_point, 13.0 + miss_age * 0.14, 0.0, TAU, 22,
+			Color(1.0, 0.65, 0.63, 0.7 * (1.0 - miss_age / 180.0)), 3.0, true)
+	var break_age := now - combo_break_at
+	if break_age >= 0 and break_age < 760:
+		centered("콤보 끊김", Vector2(360, 1070), 32, Color("#ffbea8"))
 
 func draw_bag() -> void:
 	var since := now - arrival_at
 	var pop := maxf(0.0, 1.0 - since / 210.0)
-	var anchor := BAG + Vector2(0, -pop * 8.0)
-	draw_set_transform(anchor, 0.0, Vector2(1.0 + pop * 0.10, 1.0 + pop * 0.13))
+	var fullness := float(displayed_gifts) / (displayed_gifts + 14.0)
+	var anchor := BAG + Vector2(0, -pop * 8.0 + fullness * 7.0)
+	draw_set_transform(anchor, 0.0, Vector2(1.0 + pop * 0.13 + fullness * 0.86,
+		1.0 + pop * 0.15 + fullness * 0.44))
 	draw_circle(Vector2(0, 7), 41, Color("#08122bb4"), true, -1.0, true)
 	draw_colored_polygon(PackedVector2Array([Vector2(-24, -31), Vector2(24, -31),
 		Vector2(17, -9), Vector2(-17, -9)]), Color("#896636"))
+	var visible_gifts := mini(5, ceili(displayed_gifts / 4.0))
+	for i in range(visible_gifts):
+		var x := (i - (visible_gifts - 1) * 0.5) * 12.0
+		var y := -26.0 - fullness * 10.0 - (i % 2) * 8.0
+		draw_parcel(Vector2(x, y), COLORS[i % 4], RIBBONS[i % 4], 0.46)
 	var sack := PackedVector2Array([Vector2(-15, -15), Vector2(-29, 0), Vector2(-36, 19),
 		Vector2(-31, 32), Vector2(-21, 40), Vector2(21, 40), Vector2(31, 32),
 		Vector2(36, 19), Vector2(29, 0), Vector2(15, -15)])
@@ -127,9 +152,9 @@ func draw_box(box: Round.Gift, frozen := false, opacity := 1.0) -> void:
 	var scale_at := (0.82 + 0.18 * spawn) if not reduced_effects else 1.0
 	draw_set_transform(center + Vector2(0, bounce * 5), 0.0,
 		Vector2(scale_at * (1.0 + bounce * 0.07), scale_at * (1.0 - bounce * 0.08)))
-	draw_style_box(box_styles[index], Rect2(-83, -56, 166, 137))
+	draw_style_box(box_styles[index], Rect2(-91, -57, 182, 143))
 	draw_rect(Rect2(-11, -59, 22, 137), Color(ribbon, 0.35))
-	draw_style_box(lid_styles[index], Rect2(-88, -75, 176, 34))
+	draw_style_box(lid_styles[index], Rect2(-96, -76, 192, 35))
 	draw_arc(Vector2(-15, -79), 16, 0.1, TAU - 0.3, 17, ribbon, 5, true)
 	draw_arc(Vector2(15, -79), 16, -2.9, 3.0, 17, ribbon, 5, true)
 	if impact > 0.0:
@@ -148,12 +173,12 @@ func draw_box(box: Round.Gift, frozen := false, opacity := 1.0) -> void:
 		draw_polyline(PackedVector2Array([Vector2(x - 8, 48), Vector2(x, 58), Vector2(x + 8, 47)]),
 			tick_color, 4.0, true)
 	var remaining := clampf(float(box.deadline_ms - now) / (box.deadline_ms - box.spawned_ms), 0.0, 1.0)
-	draw_line(Vector2(-71, 71), Vector2(71, 71), Color("#10172e"), 5.0, true)
+	draw_line(Vector2(-79, 74), Vector2(79, 74), Color("#10172e"), 6.0, true)
 	if not frozen and remaining > 0:
-		draw_line(Vector2(-71, 71), Vector2(-71 + 142.0 * remaining, 71),
-			GOLD if remaining < 0.25 else ribbon, 5.0, true)
+		draw_line(Vector2(-79, 74), Vector2(-79 + 158.0 * remaining, 74),
+			GOLD if remaining < 0.25 else ribbon, 6.0, true)
 	if opacity < 1.0:
-		draw_rect(Rect2(-89, -96, 178, 181), Color(0.20, 0.30, 0.42, (1.0 - opacity) * 0.94))
+		draw_rect(Rect2(-96, -96, 192, 182), Color(0.20, 0.30, 0.42, (1.0 - opacity) * 0.94))
 	draw_set_transform(Vector2.ZERO)
 
 func draw_flight(flight: Dictionary) -> void:
@@ -172,16 +197,20 @@ func draw_flight(flight: Dictionary) -> void:
 		var phase := clampf((since - i * 38.0) / 420.0, 0.0, 1.0)
 		if phase >= 1.0:
 			continue
-		var sway := (float(i) - (box.required_hits - 1) * 0.5) * 52.0 * sin(phase * PI)
+		var sway := (float(i) - (box.required_hits - 1) * 0.5) * 67.0 * sin(phase * PI)
 		var point := from.lerp(BAG, phase) + Vector2(sway, -93.0 * sin(phase * PI))
-		var scale_at := 0.75 + 0.52 * sin(phase * PI)
+		var scale_at := 0.72 + 0.83 * sin(phase * PI)
 		draw_set_transform(point, sin(phase * PI) * 0.31, Vector2.ONE * scale_at)
 		var tint: Color = RIBBONS[box.required_hits - 1]
-		draw_rect(Rect2(-15, -11, 30, 26), COLORS[box.required_hits - 1])
-		draw_rect(Rect2(-17, -15, 34, 8), tint)
-		draw_rect(Rect2(-4, -15, 8, 30), tint)
-		draw_rect(Rect2(-15, -11, 30, 26), tint, false, 2.0)
+		draw_parcel(Vector2.ZERO, COLORS[box.required_hits - 1], tint)
 	draw_set_transform(Vector2.ZERO)
+
+func draw_parcel(center: Vector2, wrap: Color, ribbon: Color, factor := 1.0) -> void:
+	var body := Rect2(center + Vector2(-21, -14) * factor, Vector2(42, 34) * factor)
+	draw_rect(body, wrap)
+	draw_rect(body, ribbon, false, 2.0 * factor)
+	draw_rect(Rect2(center + Vector2(-24, -20) * factor, Vector2(48, 10) * factor), wrap.lightened(0.24))
+	draw_rect(Rect2(center + Vector2(-5, -20) * factor, Vector2(10, 40) * factor), ribbon)
 
 func draw_burst(center: Vector2, tint: Color, progress: float, radius: float) -> void:
 	for i in range(10):

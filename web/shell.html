@@ -6,7 +6,8 @@
   <meta name="theme-color" content="#10172e">
   <meta name="description" content="리듬 산타에서 캐럴을 연주해 선물을 배달하고, 선물펀치에서 30초 동안 음표 상자를 두드려요.">
   <title>리듬 산타</title>
-  $GODOT_HEAD_INCLUDE
+  <link rel="icon" href="index.icon.png">
+  <link rel="apple-touch-icon" href="index.apple-touch-icon.png">
   <style>
     :root {
       color-scheme: dark;
@@ -18,10 +19,63 @@
     }
     html, body {
       margin: 0;
-      overflow: hidden;
       overscroll-behavior: none;
       background: #10172e;
       color: #fff1d2;
+    }
+    [hidden] { display: none !important; }
+    body.playing { overflow: hidden; }
+    body:not(.playing) {
+      min-height: 100vh;
+      min-height: 100dvh;
+      display: grid;
+      place-items: center;
+      background: linear-gradient(#10172e6c, #10172ed9), url("menu-sky.webp") center / cover;
+    }
+    .picker {
+      box-sizing: border-box;
+      width: min(520px, calc(100% - 32px));
+      padding: clamp(18px, 6vw, 34px);
+      margin: 20px 0;
+      background: #141b35f5;
+      border: 1px solid #798bad;
+      border-radius: 26px;
+      text-align: center;
+    }
+    .picker img { border-radius: 17px; }
+    .picker h1 { margin: 8px 0 4px; font-size: clamp(32px, 6vw, 48px); }
+    .picker p { margin: 0 0 20px; color: #d1dbef; }
+    .choice {
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      min-height: 54px;
+      box-sizing: border-box;
+      padding: 10px 13px;
+      border: 1px solid #85a1c9;
+      border-radius: 15px;
+      background: #263c58;
+      color: #fff1d2;
+      text-decoration: none;
+      font-weight: 700;
+    }
+    .choice + .choice { margin-top: 10px; }
+    .choice.primary { background: #a12d45; border-color: #eda4a3; }
+    .choice:focus-visible, #status-retry:focus-visible { outline: 3px solid #ffd299; outline-offset: 3px; }
+    .choice small { margin-top: 4px; color: #f0e9f0; font-weight: 400; }
+    .guide-notes { display: grid; gap: 7px; margin: 0 0 20px; padding: 0; list-style: none; }
+    .guide-notes li { display: flex; gap: 12px; align-items: center; text-align: left; }
+    .guide-notes strong { margin-left: auto; color: #ffd299; }
+    @font-face { font-family: "Santa Music"; src: url("music.ttf") format("truetype"); }
+    .note {
+      display: grid;
+      place-items: center;
+      width: 46px;
+      height: 38px;
+      border-radius: 8px;
+      color: #201b30;
+      background: #fff1d2;
+      font: 24px "Santa Music", serif;
     }
     #canvas {
       display: block;
@@ -107,20 +161,40 @@
   </style>
 </head>
 <body>
-  <canvas id="canvas" aria-label="리듬 산타">
+  <main class="picker" id="game-picker">
+    <img src="index.icon.png" width="70" height="70" alt="">
+    <h1>리듬 산타</h1>
+    <p>어떤 게임을 할까요?</p>
+    <a class="choice primary" href="?game=delivery">선물 배달<small>캐럴에 맞춰 산타의 선물을 배달해요.</small></a>
+    <a class="choice" href="?guide=punch">선물펀치<small>30초 동안 음표 상자를 두드려요.</small></a>
+  </main>
+  <main class="picker" id="punch-guide" hidden>
+    <h1>선물펀치</h1>
+    <p>상자를 두드려 선물을 모아요.<br>빈 곳을 누르면 콤보가 끊겨요.</p>
+    <ul class="guide-notes">
+      <li><span class="note" aria-hidden="true">𝅘𝅥</span>4분음표<strong>1번</strong></li>
+      <li><span class="note" aria-hidden="true">𝅗𝅥</span>2분음표<strong>2번</strong></li>
+      <li><span class="note" aria-hidden="true">𝅗𝅥·</span>점2분음표<strong>3번</strong></li>
+      <li><span class="note" aria-hidden="true">𝅝</span>온음표<strong>4번</strong></li>
+    </ul>
+    <a class="choice primary" href="?game=punch">펀치 시작</a>
+    <a class="choice" href="./">게임 선택</a>
+  </main>
+  <canvas id="canvas" aria-label="리듬 산타" hidden>
     이 브라우저에서는 게임 화면을 표시할 수 없어요.
   </canvas>
-  <div class="surround" aria-hidden="true"></div>
+  <div class="surround" aria-hidden="true" hidden></div>
   <div id="side-pads" hidden>
     <button class="side-pad" data-side="0" type="button" tabindex="-1">왼쪽</button>
     <button class="side-pad" data-side="1" type="button" tabindex="-1">오른쪽</button>
   </div>
-  <div id="status" role="status">
+  <div id="status" role="status" hidden>
     <img src="index.icon.png" width="72" height="72" alt="">
-    <h1>리듬 산타</h1>
+    <h1 id="status-title">리듬 산타</h1>
     <p id="status-message">게임을 준비하고 있어요.</p>
     <progress id="status-progress" aria-label="게임 불러오는 중"></progress>
     <button id="status-retry" type="button" hidden>다시 불러오기</button>
+    <a class="choice" href="./">게임 선택</a>
   </div>
   <noscript>게임을 열려면 브라우저에서 자바스크립트를 켜 주세요.</noscript>
   <script>
@@ -170,7 +244,6 @@
       pad.addEventListener('contextmenu', event => event.preventDefault());
     }
   </script>
-  <script src="$GODOT_URL"></script>
   <script>
     const loadingPanel = document.getElementById('status');
     const progress = document.getElementById('status-progress');
@@ -185,19 +258,44 @@
       retry.hidden = false;
     }
 
-    const config = $GODOT_CONFIG;
-    try {
-      const missing = Engine.getMissingFeatures({ threads: $GODOT_THREADS_ENABLED });
-      if (missing.length) throw new Error(missing.join(', '));
-      new Engine(config).startGame({
-        onProgress(current, total) {
-          if (total <= 0) return;
-          progress.max = total;
-          progress.value = current;
-        },
-      }).then(() => loadingPanel.remove(), showLoadError);
-    } catch (error) {
-      showLoadError(error);
+    const params = new URLSearchParams(location.search);
+    const selected = params.get('game');
+    const title = selected === 'delivery' ? '선물 배달' : selected === 'punch' ? '선물펀치' : null;
+    window.xmasBackToSelection = () => location.assign('./');
+
+    if (title) {
+      document.getElementById('game-picker').hidden = true;
+      document.getElementById('status-title').textContent = title;
+      document.body.classList.add('playing');
+      document.getElementById('canvas').hidden = false;
+      document.querySelector('.surround').hidden = false;
+      loadingPanel.hidden = false;
+      const engineScript = document.createElement('script');
+      engineScript.src = 'index.js';
+      engineScript.onerror = showLoadError;
+      engineScript.onload = async () => {
+        try {
+          const missing = Engine.getMissingFeatures({ threads: false });
+          if (missing.length) throw new Error(missing.join(', '));
+          await new Engine({
+            executable: 'index',
+            mainPack: selected + '.pck',
+            fileSizes: $MODE_FILE_SIZES,
+            onProgress(current, total) {
+              if (total <= 0) return;
+              progress.max = total;
+              progress.value = current;
+            },
+          }).startGame();
+          loadingPanel.remove();
+        } catch (error) {
+          showLoadError(error);
+        }
+      };
+      document.head.appendChild(engineScript);
+    } else if (params.get('guide') === 'punch') {
+      document.getElementById('game-picker').hidden = true;
+      document.getElementById('punch-guide').hidden = false;
     }
   </script>
 </body>

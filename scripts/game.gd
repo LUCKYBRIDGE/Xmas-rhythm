@@ -21,7 +21,7 @@ const RESULT_ART = preload("res://assets/art/santa-delivery-result.webp")
 const SLEIGH_MOTION = preload("res://scripts/sleigh.gdshader")
 const VIEW := Vector2(720.0,1280.0)
 const GAME_TITLE := "리듬 산타"
-const MODE_SELECT_SCENE := "res://modes/mode_select.tscn"
+const MenuNavigation = preload("res://modes/menu_navigation.gd")
 const CREAM := Color("#fff1d2")
 const MUTED := Color("#d1dbef")
 const GOLD := Color("#ffd299")
@@ -698,7 +698,7 @@ func show_mode_select() -> void:
 	stop_audio()
 	if web_window:
 		web_window.xmasSideTouch = null
-	get_tree().change_scene_to_file(MODE_SELECT_SCENE)
+	MenuNavigation.show_picker(get_tree())
 
 func show_play() -> void:
 	overlay.hide()
