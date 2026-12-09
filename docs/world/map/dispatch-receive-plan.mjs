@@ -1,5 +1,13 @@
 import { deliveryStyle } from "./dispatch-rules.mjs";
 
+export const RECEIVER_CUTS = [[0, 185, 333, 512], [0, 184, 338, 512], [0, 181, 333, 512],
+  [0, 188, 335, 512], [0, 181, 332, 512], [0, 185, 333, 512]];
+export const RECEIVER_HANDS = [
+  [[119, 301], [255, 299], [401, 307]], [[104, 113], [263, 103], [413, 124]],
+  [[121, 299], [265, 284], [412, 281]], [[116, 260], [263, 240], [409, 250]],
+  [[109, 227], [258, 205], [408, 226]], [[117, 265], [250, 246], [408, 257]],
+];
+
 const colors = ["#e84c69", "#49b399", "#ecab59", "#6b9be4", "#e47ea5"];
 const accoladeStars = { first: 4, ten: 8, half: 12, complete: 16 };
 const sparksByTier = { small: 6, medium: 12, large: 22 };

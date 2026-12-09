@@ -1,15 +1,8 @@
-import { receivingPose, receptionPlan, CATCH_TIME } from "./dispatch-receive-plan.mjs";
+import { receivingPose, receptionPlan, CATCH_TIME, RECEIVER_CUTS as cuts, RECEIVER_HANDS as hands } from "./dispatch-receive-plan.mjs";
 
 const atlas = new Image();
 atlas.src = new URL("./art/gift-receivers.webp", import.meta.url).href;
 atlas.decode().catch(() => {});
-const cuts = [[0, 185, 333, 512], [0, 184, 338, 512], [0, 181, 333, 512],
-  [0, 188, 335, 512], [0, 181, 332, 512], [0, 185, 333, 512]];
-const hands = [
-  [[119, 301], [255, 299], [401, 307]], [[104, 113], [263, 103], [413, 124]],
-  [[121, 299], [265, 284], [412, 281]], [[116, 260], [263, 240], [409, 250]],
-  [[109, 227], [258, 205], [408, 226]], [[117, 265], [250, 246], [408, 257]],
-];
 const awardColor = { first: "#ffd19a", ten: "#ffda78", half: "#a0f2de", complete: "#fff0b5" };
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 const mix = (from, to, t) => from + (to - from) * t;
