@@ -295,7 +295,7 @@ function polygon(context, fillStyle, points) {
 function makeGiftSprite([lid, face, side, ribbon]) {
   const stamp = document.createElement('canvas');
   stamp.width = stamp.height = 128;
-  const ctx = stamp.getContext('2d');
+  const ctx = stamp.getContext('2d', { willReadFrequently: true });
   ctx.translate(64, 64);
   ctx.scale(78, 78);
   ctx.shadowColor = lid;
@@ -342,7 +342,7 @@ function tumblingParcel(variant, frame) {
   if (tumbleFrames.has(key)) return tumbleFrames.get(key);
   const stamp = document.createElement('canvas');
   stamp.width = stamp.height = 80;
-  const ctx = stamp.getContext('2d');
+  const ctx = stamp.getContext('2d', { willReadFrequently: true });
   ctx.translate(40, 40);
   ctx.scale(39, 39);
   const [lid, front, side, ribbon] = giftPalettes[variant];

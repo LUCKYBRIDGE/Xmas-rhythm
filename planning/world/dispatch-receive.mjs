@@ -192,7 +192,7 @@ function paintReception(ctx, width, height, plan, anchors, elapsed) {
 }
 
 export function createReception(canvas) {
-  const ctx = canvas.getContext("2d");
+  const ctx = canvas.getContext("2d", { willReadFrequently: true });
   let active;
   const render = elapsed => {
     if (!active) return;

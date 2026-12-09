@@ -320,11 +320,13 @@ function drawNorthStar(context, base, width) {
 const FLASH_TIME = 3600;
 
 export function createDeliveryMap(canvas, { places, onSelect, onCamera, onDispute }) {
-  const context = canvas.getContext('2d');
+  // Keep the map, its cached layers and parcel sprites on compatible 2D surfaces.
+  // This avoids expensive readbacks on software graphics drivers during wide drops.
+  const context = canvas.getContext('2d', { willReadFrequently: true });
   const backdrop = document.createElement('canvas');
-  const background = backdrop.getContext('2d');
+  const background = backdrop.getContext('2d', { willReadFrequently: true });
   const sky = document.createElement('canvas');
-  const skyContext = sky.getContext('2d');
+  const skyContext = sky.getContext('2d', { willReadFrequently: true });
   const paths = countryPaths(countries);
   const detail = countryPaths(detailedCountries);
   const coast = projectedPaths(landRings, project, true);
