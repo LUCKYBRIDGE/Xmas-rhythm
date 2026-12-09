@@ -8,29 +8,38 @@ const Round = preload("res://modes/gift_punch/round.gd")
 const MEDALS := [20, 45, 75]
 const SONG_LIMITS := {"carol": 69, "jingle": 125}
 
-# taps per second, reaction after a box appears (ms), share of taps that land on empty space, rests first?
+# taps per second on one box, reaction after a box appears (ms), finger travel to another box (ms),
+# share of taps that land on empty space, and whether the player goes for rests first.
 const PLAYERS := [
-	{"name": "처음 하는 사람", "rate": 3.0, "reaction": 650, "slip": 0.12, "rests_first": false},
-	{"name": "보통", "rate": 4.5, "reaction": 450, "slip": 0.07, "rests_first": false},
-	{"name": "익숙한 사람", "rate": 6.0, "reaction": 320, "slip": 0.04, "rests_first": true},
-	{"name": "아주 빠름", "rate": 8.0, "reaction": 220, "slip": 0.02, "rests_first": true},
+	{"name": "처음 하는 사람", "rate": 3.5, "reaction": 650, "travel": 260, "slip": 0.12, "rests_first": false},
+	{"name": "보통", "rate": 5.0, "reaction": 450, "travel": 180, "slip": 0.07, "rests_first": false},
+	{"name": "익숙한 사람", "rate": 6.5, "reaction": 320, "travel": 120, "slip": 0.04, "rests_first": true},
+	{"name": "아주 빠름", "rate": 8.5, "reaction": 220, "travel": 80, "slip": 0.02, "rests_first": true},
 ]
 
 func _init() -> void:
 	var rounds := int(OS.get_environment("ROUNDS")) if OS.get_environment("ROUNDS") != "" else 100
 	print("선물펀치 밸런스 측정 · 플레이어별 %d판 · 1묶음 = 선물 1만 개" % rounds)
-	print("| 플레이어 | 묶음 평균 (최소~최대) | 판 길이 평균 | 쉼표 연 수 | 메달 분포 동·은·금·없음 | 캐럴 1곡(69) | 징글벨 1곡(125) |")
-	print("| --- | --- | --- | --- | --- | --- | --- |")
+	print("| 플레이어 | 묶음 평균 (최소~최대) | 놓친 상자 | 판 길이 평균 (최소~최대) | 쉼표 연 수 | 메달 동·은·금·없음 | 캐럴(69) | 징글벨(125) |")
+	print("| --- | --- | --- | --- | --- | --- | --- | --- |")
 	for player in PLAYERS:
 		var bundles := PackedInt32Array()
 		var total_ms := 0
+		var shortest := 1 << 30
+		var longest := 0
 		var rests := 0
+		var opened := 0
+		var missed := 0
 		var medal_counts := [0, 0, 0, 0]
 		for index in range(rounds):
 			var result := play(player, 9000 + index)
 			bundles.append(result.gifts)
 			total_ms += result.duration_ms
+			shortest = mini(shortest, result.duration_ms)
+			longest = maxi(longest, result.duration_ms)
 			rests += result.rests
+			opened += result.opened
+			missed += result.missed
 			medal_counts[medal_index(result.gifts)] += 1
 		var mean := 0.0
 		for value in bundles:
@@ -38,9 +47,9 @@ func _init() -> void:
 		mean /= rounds
 		var sorted := bundles.duplicate()
 		sorted.sort()
-		print("| %s | %.1f (%d~%d) | %.1f초 | %.1f | %d·%d·%d·%d | 펀치 %.1f판 | 펀치 %.1f판 |" % [
-			player.name, mean, sorted[0], sorted[sorted.size() - 1], total_ms / 1000.0 / rounds,
-			float(rests) / rounds, medal_counts[0], medal_counts[1], medal_counts[2], medal_counts[3],
+		print("| %s | %.1f (%d~%d) | %d%% | %.1f초 (%d~%d) | %.1f | %d·%d·%d·%d | 펀치 %.1f판 | 펀치 %.1f판 |" % [
+			player.name, mean, sorted[0], sorted[sorted.size() - 1], roundi(100.0 * missed / maxi(1, missed + opened)),
+			total_ms / 1000.0 / rounds, shortest / 1000, longest / 1000, float(rests) / rounds, medal_counts[0], medal_counts[1], medal_counts[2], medal_counts[3],
 			SONG_LIMITS.carol / maxf(mean, 0.1), SONG_LIMITS.jingle / maxf(mean, 0.1)])
 	print("곡 열(펀치 판 수)은 곡을 만점으로 연주해 입장 재고를 모두 실었을 때 다시 채우는 데 드는 판 수다.")
 	quit()
@@ -52,11 +61,12 @@ func medal_index(gifts: int) -> int:
 	return 3
 
 func play(player: Dictionary, seed: int) -> Dictionary:
-	var round = Round.new()
+	var round = Round.new(seed)
 	var hands := RandomNumberGenerator.new()
 	hands.seed = seed
 	var t := 0
 	var interval := 1000.0 / float(player.rate)
+	var last_target = null
 	while not round.finished:
 		round.advance(t)
 		if round.finished:
@@ -65,12 +75,19 @@ func play(player: Dictionary, seed: int) -> Dictionary:
 		if target == null:
 			t += 16
 			continue
+		if target != last_target:
+			t += roundi(float(player.travel) * hands.randf_range(0.7, 1.3))
+			last_target = target
+			round.advance(t)
+			if round.finished or not round.active.has(target):
+				continue
 		if hands.randf() < player.slip:
 			round.miss(t)
 		else:
 			round.tap(target, t)
 		t += maxi(40, roundi(interval * hands.randf_range(0.8, 1.25)))
-	return {"gifts": round.gifts, "duration_ms": round.duration_ms, "rests": round.rests_opened}
+	return {"gifts": round.gifts, "duration_ms": round.duration_ms, "rests": round.rests_opened,
+		"opened": round.opened_boxes, "missed": round.missed_boxes}
 
 # Tap the box that will vanish first among those the player has noticed; rests first for players who know the trick.
 func pick(round, t: int, player: Dictionary):

@@ -11,11 +11,18 @@ const MAX_DURATION_MS := 90_000
 const SLOT_COUNT := 6
 const LIFETIMES := [3000, 3400, 3800, 4200]
 const ORDER := [2, 1, 4, 3, 1, 2, 3, 4]
-# Rest boxes: quarter, half, dotted half and whole rests. Bigger rests are rarer.
-const REST_ORDER := [1, 2, 1, 3, 2, 1, 4]
+# Pressure rises so some boxes are always lost: more boxes at once and shorter lives as the round goes on.
+# [from ms, boxes at once, lifetime scale]. The first two rows are the introduction (by note count, see below).
+const PRESSURE := [[0, 3, 1.0], [12_000, 4, 0.95], [22_000, 4, 0.85], [34_000, 5, 0.8], [50_000, 5, 0.72]]
+# Rest boxes: quarter, half, dotted half and whole rests, drawn at random. Bigger rests are rarer.
+const REST_WEIGHTS := [48, 28, 16, 8]
 const REST_BONUS_MS := [2000, 4000, 8000, 16000]
-const FIRST_REST_MS := 7000
-const REST_GAP_MS := Vector2i(8000, 11000)
+const FIRST_REST_MS := 5000
+# Each new box has this chance to be a rest once the last rest is at least REST_MIN_GAP_MS old.
+const REST_CHANCE := 0.08
+const REST_MIN_GAP_MS := 5000
+# After this long without a rest the next box is one, so a round never goes dry.
+const REST_MAX_GAP_MS := 18_000
 const SEED := 1203
 const POINTS_PER_GIFT := 100
 
@@ -36,6 +43,7 @@ class Gift:
 var active: Array[Gift] = []
 var gifts := 0
 var opened_boxes := 0
+var missed_boxes := 0
 var rests_opened := 0
 var bonus_ms := 0
 var combo := 0
@@ -46,16 +54,20 @@ var duration_ms := BASE_DURATION_MS
 
 var next_id := 0
 var note_index := 0
-var rest_index := 0
-var next_rest_ms := FIRST_REST_MS
+var last_rest_ms := FIRST_REST_MS - REST_MIN_GAP_MS
 var last_slot := -1
 var available_at := PackedInt64Array()
 var rng := RandomNumberGenerator.new()
 var rest_rng := RandomNumberGenerator.new()
 
-func _init() -> void:
-	rng.seed = SEED
-	rest_rng.seed = SEED * 7 + 1
+# A negative seed (the game) shuffles every round; tests and tools pass a fixed seed to replay one round.
+func _init(seed := -1) -> void:
+	if seed < 0:
+		rng.randomize()
+		rest_rng.randomize()
+	else:
+		rng.seed = seed
+		rest_rng.seed = seed * 7 + 1
 	available_at.resize(SLOT_COUNT)
 	advance(0)
 
@@ -68,6 +80,8 @@ func advance(at_ms: int) -> void:
 		if time_ms > gift.deadline_ms:
 			active.remove_at(index)
 			available_at[gift.slot] = time_ms + 280
+			if not gift.rest:
+				missed_boxes += 1
 			expired.emit(gift)
 	if time_ms > duration_ms:
 		finished = true
@@ -84,26 +98,39 @@ func advance(at_ms: int) -> void:
 		gift.slot = slot
 		if rest_due():
 			gift.rest = true
-			gift.required_hits = REST_ORDER[rest_index % REST_ORDER.size()]
-			rest_index += 1
-			next_rest_ms = time_ms + rest_rng.randi_range(REST_GAP_MS.x, REST_GAP_MS.y)
+			gift.required_hits = rest_beats()
+			last_rest_ms = time_ms
 		else:
 			gift.required_hits = note_index + 1 if note_index < 4 else ORDER[(note_index - 4) % ORDER.size()]
 			note_index += 1
 		gift.spawned_ms = time_ms
-		gift.natural_deadline_ms = time_ms + LIFETIMES[gift.required_hits - 1]
+		gift.natural_deadline_ms = time_ms + roundi(LIFETIMES[gift.required_hits - 1] * lifetime_scale())
 		gift.deadline_ms = mini(gift.natural_deadline_ms, duration_ms)
 		next_id += 1
 		last_slot = slot
 		active.append(gift)
 
 func rest_due() -> bool:
-	if note_index < 4 or time_ms < next_rest_ms or duration_ms >= MAX_DURATION_MS:
+	if note_index < 4 or time_ms < FIRST_REST_MS or duration_ms >= MAX_DURATION_MS:
 		return false
 	for gift in active:
 		if gift.rest:
 			return false
-	return true
+	var since := time_ms - last_rest_ms
+	if since >= REST_MAX_GAP_MS:
+		return true
+	return since >= REST_MIN_GAP_MS and rest_rng.randf() < REST_CHANCE
+
+func rest_beats() -> int:
+	var total := 0
+	for weight in REST_WEIGHTS:
+		total += weight
+	var roll := rest_rng.randi_range(1, total)
+	for index in range(REST_WEIGHTS.size()):
+		roll -= REST_WEIGHTS[index]
+		if roll <= 0:
+			return index + 1
+	return 1
 
 func tap(gift: Gift, at_ms: int) -> bool:
 	if gift == null or finished or not active.has(gift) or at_ms < gift.spawned_ms or at_ms > gift.deadline_ms:
@@ -145,10 +172,20 @@ func miss(at_ms: int) -> bool:
 func remaining_ms() -> int:
 	return maxi(0, duration_ms - time_ms)
 
+func pressure() -> Array:
+	var row: Array = PRESSURE[0]
+	for step in PRESSURE:
+		if time_ms >= step[0]:
+			row = step
+	return row
+
 func simultaneous_limit() -> int:
 	if note_index >= 8:
-		return 3
+		return pressure()[1]
 	return 2 if note_index >= 4 else 1
+
+func lifetime_scale() -> float:
+	return pressure()[2] if note_index >= 4 else 1.0
 
 func choose_slot() -> int:
 	var candidates := PackedInt32Array()

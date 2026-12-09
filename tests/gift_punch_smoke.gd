@@ -18,13 +18,14 @@ func check(ok: bool, reason: String) -> void:
 func run() -> void:
 	test_deadlines_and_rewards()
 	test_rest_boxes()
+	test_pressure()
 	await test_game()
 	if failures == 0:
 		print("PASS: Gift Punch input, independent deadlines, closing gifts, replay, and local score.")
 	quit(0 if failures == 0 else 1)
 
 func test_deadlines_and_rewards() -> void:
-	var round := Round.new()
+	var round := Round.new(Round.SEED)
 	var first := round.active[0]
 	check(first.deadline_ms == 3000, "Quarter note should live for 3 seconds")
 	check(round.tap(first, 3000) and not round.tap(first, 3000), "A hit at the deadline opens exactly once")
@@ -61,7 +62,7 @@ func test_deadlines_and_rewards() -> void:
 	round.advance(30001)
 	check(round.finished and round.active.is_empty() and round.gifts == 10,
 		"Only completed gifts count when the round ends")
-	var busy := Round.new()
+	var busy := Round.new(Round.SEED)
 	for step in range(10):
 		var gift := busy.active[0]
 		for hit in range(gift.required_hits):
@@ -84,7 +85,7 @@ func open_box(round: Round, gift: Round.Gift) -> void:
 		round.tap(gift, round.time_ms)
 
 func test_rest_boxes() -> void:
-	var round := Round.new()
+	var round := Round.new(Round.SEED)
 	var rests: Array[Round.Gift] = []
 	var step := 0
 	# Clear every note quickly so plenty of boxes appear, and count how often rests show up.
@@ -99,8 +100,9 @@ func test_rest_boxes() -> void:
 				open_box(round, gift)
 	check(round.opened_boxes > rests.size() * 4, "Rest boxes must be much rarer than note boxes")
 	check(rests.size() >= 2 and rests.size() <= 4, "Rest boxes appear now and then (got %d in 26 s)" % rests.size())
-	check(rests[0].spawned_ms >= Round.FIRST_REST_MS and rests[0].required_hits == 1, "The first rest is a quarter rest after 7 s")
-	var fresh := Round.new()
+	check(rests[0].spawned_ms >= Round.FIRST_REST_MS, "No rest before 5 s")
+	test_random_rests()
+	var fresh := Round.new(Round.SEED)
 	var rest: Round.Gift = null
 	var tick := 0
 	while rest == null and tick < 400:
@@ -127,13 +129,69 @@ func test_rest_boxes() -> void:
 		check(probe.bonus_ms() == [2000, 4000, 8000, 16000][count - 1], "Rest bonus follows 1·2·3·4 beats = 2·4·8·16 s")
 	if clipped != null:
 		check(clipped.deadline_ms == mini(clipped.natural_deadline_ms, fresh.duration_ms), "Extending time restores clipped lifetimes")
-	var capped := Round.new()
+	var capped := Round.new(Round.SEED)
 	capped.duration_ms = Round.MAX_DURATION_MS - 1000
 	var whole := Round.Gift.new()
 	whole.rest = true
 	whole.required_hits = 4
 	capped.extend(whole)
 	check(capped.duration_ms == Round.MAX_DURATION_MS and capped.bonus_ms == 1000, "A round never extends past 90 s")
+
+# Rests are drawn at random each round: timing and size differ, bigger rests are rarer, and none is ever far away.
+func test_random_rests() -> void:
+	var beats := [0, 0, 0, 0]
+	var firsts := {}
+	var total := 0
+	var dry := 0
+	for seed in range(200):
+		var round := Round.new(seed)
+		var seen := {}
+		var step := 0
+		var last_rest_at := 0
+		while round.time_ms < 26000:
+			step += 1
+			round.advance(step * 120)
+			for gift in round.active.duplicate():
+				if gift.rest:
+					if not seen.has(gift):
+						seen[gift] = true
+						beats[gift.required_hits - 1] += 1
+						if seen.size() == 1:
+							firsts[gift.spawned_ms / 250] = true
+						if gift.spawned_ms - last_rest_at > Round.REST_MAX_GAP_MS + 1000:
+							dry += 1
+						last_rest_at = gift.spawned_ms
+					open_box(round, gift)
+				else:
+					open_box(round, gift)
+		total += seen.size()
+	var mean := total / 200.0
+	check(mean >= 1.5 and mean <= 4.5, "About two to four rests in 26 s on average (got %.2f)" % mean)
+	check(beats[0] > beats[1] and beats[1] > beats[2] and beats[2] > beats[3] and beats[3] > 0,
+		"Bigger rests are rarer: %s" % str(beats))
+	check(firsts.size() >= 5, "The first rest comes at different moments in different rounds (%s)" % str(firsts.keys()))
+	check(dry == 0, "A rest always arrives within %d s" % (Round.REST_MAX_GAP_MS / 1000))
+	var a := Round.new()
+	var b := Round.new()
+	a.advance(9000)
+	b.advance(9000)
+	check(a.rng.seed != b.rng.seed, "The game shuffles every round")
+
+# Pressure: more boxes at once and shorter lives later in the round, so a slow player loses some boxes.
+func test_pressure() -> void:
+	var round := Round.new(Round.SEED)
+	var tick := 0
+	while round.time_ms < 13000:
+		tick += 1
+		round.advance(tick * 100)
+		for gift in round.active.duplicate():
+			if not gift.rest and round.time_ms < 13000:
+				open_box(round, gift)
+	check(round.simultaneous_limit() == 4, "Four boxes at once after 12 s")
+	check(round.lifetime_scale() < 1.0, "Boxes live shorter after 12 s")
+	var idle := Round.new(Round.SEED)
+	idle.advance(4000)
+	check(idle.missed_boxes == 1, "An untouched note box counts as missed")
 
 func test_game() -> void:
 	change_scene_to_file(PICKER)
