@@ -625,7 +625,8 @@ func build_ui() -> void:
 	combo_label.hide()
 	add_child(combo_label)
 	hint = text_label("", 27, CREAM, true)
-	hint.position = Vector2(30, 1120)
+	# Below the bottom row of boxes, where combo pops appear later; the hint leaves at the first hit.
+	hint.position = Vector2(30, 1192)
 	hint.size = Vector2(660, 90)
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	hint.add_theme_color_override("font_outline_color", Kit.OUTLINE)

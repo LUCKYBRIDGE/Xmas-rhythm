@@ -5,9 +5,13 @@ signal gifts_landed(count: int)
 const Round = preload("res://modes/gift_punch/round.gd")
 const Notes = preload("res://modes/gift_punch/notes.gd")
 const FONT = preload("res://modes/shared/fonts.gd").DISPLAY
-const CENTERS := [Vector2(144, 535), Vector2(360, 535), Vector2(576, 535),
-	Vector2(144, 885), Vector2(360, 885), Vector2(576, 885)]
-const HIT_SIZE := Vector2(196, 204)
+# Two columns of three on the portrait board: each box gets half the width, so it is drawn larger
+# (BOX_SCALE) and its tap area is wide. Height is what limits the size: three rows between the sleigh
+# and the combo line at the bottom.
+const CENTERS := [Vector2(186, 548), Vector2(534, 548), Vector2(186, 808),
+	Vector2(534, 808), Vector2(186, 1068), Vector2(534, 1068)]
+const BOX_SCALE := 1.15
+const HIT_SIZE := Vector2(290, 244)
 const BAG := Vector2(360, 346)
 const TIMER_POINT := Vector2(362, 78)
 const GOLD := Color("#ffe29e")
@@ -306,12 +310,12 @@ func _draw() -> void:
 	var break_age := now - combo_break_at
 	if break_age >= 0 and break_age < 760:
 		var drop := minf(break_age, 200.0) * 0.08
-		centered("콤보 끊김", Vector2(360, 1070 + drop), 34, Color("#ffbea8", 1.0 - break_age / 760.0))
+		centered("콤보 끊김", Vector2(360, 1236 + drop), 34, Color("#ffbea8", 1.0 - break_age / 760.0))
 	var streak_age := now - streak_at
 	if streak_age >= 0 and streak_age < 700:
 		var fade := clampf((700.0 - streak_age) / 200.0, 0.0, 1.0)
 		var pop := 1.0 + 0.35 * maxf(0.0, 1.0 - streak_age / 140.0)
-		draw_set_transform(Vector2(360, 1062 - minf(streak_age, 110.0) * 0.12), 0.0, Vector2.ONE * pop)
+		draw_set_transform(Vector2(360, 1232 - minf(streak_age, 110.0) * 0.12), 0.0, Vector2.ONE * pop)
 		centered("%d 콤보!" % streak_count, Vector2.ZERO, 52, Color(combo_color(streak_count), fade), Color("#2a1631", fade))
 		draw_set_transform(Vector2.ZERO)
 	draw_countdown()
@@ -446,9 +450,9 @@ func draw_box(box: Round.Gift, frozen := false, opacity := 1.0) -> void:
 	var squash := Vector2(spawn_scale * (1.0 + compression * 0.12 - spring * 0.04),
 		spawn_scale * (1.0 - compression * 0.17 + spring * 0.13))
 	# Ground shadow stays on the floor.
-	draw_set_transform(center + Vector2(0, 94), 0.0, Vector2(squash.x * (1.0 + drop * -0.004), 1.0))
+	draw_set_transform(center + Vector2(0, 94 * BOX_SCALE), 0.0, Vector2(squash.x * (1.0 + drop * -0.004), 1.0) * BOX_SCALE)
 	draw_colored_polygon(ellipse(Vector2.ZERO, Vector2(86, 13)), Color(0.02, 0.03, 0.10, 0.42 * opacity))
-	draw_set_transform(origin, spring * (0.067 if box.hits % 2 == 0 else -0.067), squash)
+	draw_set_transform(origin, spring * (0.067 if box.hits % 2 == 0 else -0.067), squash * BOX_SCALE)
 	if box.rest and not frozen and not reduced_effects:
 		var glow := 0.45 + 0.25 * sin(now * 0.008)
 		draw_rect(Rect2(-100, -92, 200, 186), Color(TIME_BLUE, 0.16 * glow), false, 10.0)
@@ -489,7 +493,7 @@ func draw_box(box: Round.Gift, frozen := false, opacity := 1.0) -> void:
 	draw_line(lid.position + Vector2(6, 5), Vector2(lid.end.x - 6, lid.position.y + 5), Color(1, 1, 1, 0.32), 3.0)
 	draw_rect(Rect2(-15, lid.position.y, 30, lid.size.y), ribbon)
 	draw_bow(Vector2(0, lid.position.y - 4), ribbon, box.hits)
-	draw_set_transform(origin, 0.0, Vector2.ONE * spawn_scale)
+	draw_set_transform(origin, 0.0, Vector2.ONE * spawn_scale * BOX_SCALE)
 	# Label: what to hit and how many times. Sized to read at a glance mid-round: a 58px note or rest (about a third bigger than before)
 	# on a label nearly as wide as the box, and Vs about half as big again as before.
 	draw_style_box(rest_paper if box.rest else paper, Rect2(-82, -55, 164, 96))
