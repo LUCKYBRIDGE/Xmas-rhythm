@@ -215,7 +215,7 @@ function setup(fixture, createDeliveryMap, ledger) {
     get("ready").textContent = format(state.ready);
     get("delivered").textContent = format(state.dispatched);
     get("sack-fill").style.width = Math.min(100, state.ready * 100 / sackCapacity) + "%";
-    get("sack-capacity").textContent = wallet ? (state.ready ? "지금 보낼 수 있어요" : "목적지 없이 연주해 모을 수 있어요") : "연습 모드 · 처음 " + format(practiceReady) + "개";
+    get("sack-capacity").textContent = wallet ? (state.ready ? "지금 보낼 수 있어요" : "선물배달에서 연주하면 생겨요") : "연습 모드 · 처음 " + format(practiceReady) + "개";
     get("percent").textContent = percent;
     const medal = territoryMedal(sent, target);
     get("territory-status").dataset.medal = medal || "";

@@ -27,8 +27,8 @@
         </div>
         <div class="sack">
           <dl class="wallet">
-            <div><dt><i class="gift-icon" aria-hidden="true"></i> 보낼 선물</dt><dd><span id="ready">520,000</span><small>개</small></dd></div>
-            <div><dt>보낸 선물</dt><dd><span id="delivered">0</span><small>개</small></dd></div>
+            <div><dt><b class="step s2" aria-hidden="true">2</b><i class="gift-icon" aria-hidden="true"></i> 보낼 선물</dt><dd><span id="ready">520,000</span><small>개</small></dd></div>
+            <div><dt><b class="step s3" aria-hidden="true">3</b>보낸 선물</dt><dd><span id="delivered">0</span><small>개</small></dd></div>
           </dl>
           <div class="sack-track" aria-hidden="true"><div id="sack-fill"></div></div>
           <p class="sack-hint"><span>선물 자루</span><span id="sack-capacity"></span></p>
@@ -153,7 +153,7 @@
             <button type="button" id="find-waiting" hidden>선물을 기다리는 다른 곳 찾기</button>
             <form id="form" novalidate>
               <label for="amount">보낼 선물 수량</label>
-              <div class="amount-field"><i class="gift-icon" aria-hidden="true"></i><input id="amount" inputmode="numeric" autocomplete="off" aria-describedby="limit error"><span>개</span></div>
+              <div class="amount-field"><i class="gift-icon" aria-hidden="true"></i><input id="amount" inputmode="numeric" autocomplete="off" placeholder="아래에서 고르거나 입력" aria-describedby="limit error"><span>개</span></div>
               <p class="muted" id="limit"></p>
               <div class="quick-amounts">
                 <button type="button" id="next">다음 목표에 필요한 수량</button>
