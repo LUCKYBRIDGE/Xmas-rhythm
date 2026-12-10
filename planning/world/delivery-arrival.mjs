@@ -101,7 +101,7 @@ export async function showDeliveryArrival(receipt) {
       const count = dialog.querySelector(".arrival-count");
       if (receipt.heldForLater > 0) {
         count.classList.add("arrival-overflow");
-        count.textContent = receipt.heldForLater.toLocaleString("ko-KR") + "개는 지도에서 보낼 수 있어요";
+        count.textContent = receipt.heldForLater.toLocaleString("ko-KR") + "개는 보낼 선물이 됐어요";
       } else count.hidden = true;
     }
     dialog.showModal();

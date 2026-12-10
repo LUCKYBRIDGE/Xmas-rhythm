@@ -28,8 +28,8 @@ static func run(game, check: Callable) -> void:
 	check.call(shown.size() == 1 and shown[0] == arrival.merged({"name": "대한민국", "reducedMotion": game.reduced_effects, "heldForLater": 7500}),
 		"Show the committed amount once, even when the load overflowed the destination")
 	check.call(game.intermission.visible and game.result_wallet.text.contains("선물 2,500개 도착")
-		and game.result_wallet.text.contains("남은 7,500개는 지도에서 보낼 수 있어요")
-		and game.result_wallet.text.contains("연주에 쓴 선물 1만개"),
+		and game.result_wallet.text.contains("남은 7,500개는 보낼 선물이 됐어요")
+		and game.result_wallet.text.contains("모은 선물 1만개 사용"),
 		"The song result distinguishes the arrived, overflow and spent amounts from the same receipt")
 	game.run_token += 1
 	var full := {"areaId": "336", "name": "바티칸", "sent": 52, "target": 52}

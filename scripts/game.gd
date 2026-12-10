@@ -1584,7 +1584,7 @@ func update_wallet_line() -> void:
 		wallet_line.text = "선물 기록을 불러오는 중…"
 		return
 	update_destination_button()
-	wallet_line.text = "연주에 쓸 선물 %s개  ·  지도에서 보낼 선물 %s개" % [
+	wallet_line.text = "모은 선물 %s개  ·  보낼 선물 %s개" % [
 		GiftWallet.short(int(wallet.summary.get("owned", 0))), GiftWallet.short(int(wallet.summary.get("ready", 0)))]
 
 static func percent_text(sent: int, target: int) -> String:
@@ -1632,13 +1632,17 @@ func update_briefing_cost() -> void:
 		briefing_cost.text = "연습 연주는 선물이 들지 않아요."
 		start_button.text = "연주 시작"
 	elif missing > 0:
-		briefing_cost.text = "선물 %s개가 부족해요.\n선물펀치에서 모아 오면 출발해요!" % GiftWallet.short(missing)
+		briefing_cost.text = "모은 선물이 %s개 부족해요.\n선물펀치에서 모아 오면 출발해요!" % GiftWallet.short(missing)
 		start_button.text = "선물펀치에서 모으기"
 	else:
-		var gift_destination := "%s에 바로 배달해요." % destination["name"] if not destination.is_empty() \
-			else "연주를 마치면 지도에서 보낼 수 있어요."
-		briefing_cost.text = "시작에 필요한 선물 %s개\n완주하면 성공 음표 1개당 선물 1만 개를 써요.\n%s" % [
-			GiftWallet.short(GiftWallet.need_for(briefing_song)), gift_destination]
+		# The gift story in three lines: what goes on the sleigh, what each note delivers, where it lands.
+		var percent: int = GiftWallet.SONG_LEVELS.get(briefing_song, [1, 100])[1]
+		var per_note := "선물 1만 개 배달!" if percent == 100 \
+			else "1만 개 → %s개로 배달!" % GiftWallet.short(GiftWallet.BUNDLE * percent / 100)
+		var landing := "도착: %s" % destination["name"] if not destination.is_empty() \
+			else "배달한 선물은 보낼 선물로 모여요."
+		briefing_cost.text = "모은 선물 최대 %s개를 썰매에 실어요.\n맞힌 음표마다 %s\n%s" % [
+			GiftWallet.short(GiftWallet.need_for(briefing_song)), per_note, landing]
 		if briefing_harmony:
 			briefing_cost.text += "\n음표가 함께 오면 두 버튼을 동시에 눌러요."
 		start_button.text = "연주 시작"
@@ -1695,7 +1699,7 @@ func settle_round(is_excerpt: bool) -> void:
 		if Grades.delivered(result["grade"]):
 			count += 1
 	if run_id.is_empty():
-		result_wallet.text = "연주에 쓸 선물이 부족해 배달을 기록하지 못했어요." if run_error == "INSUFFICIENT_STOCK" else "선물 기록을 저장하지 못했어요."
+		result_wallet.text = "모은 선물이 부족해 배달을 기록하지 못했어요." if run_error == "INSUFFICIENT_STOCK" else "선물 기록을 저장하지 못했어요."
 		result_wallet.add_theme_color_override("font_color", Kit.WARN)
 		return
 	result_wallet.text = "선물을 정리하는 중…"
@@ -1732,15 +1736,15 @@ func on_round_settled(result: Dictionary, count: int, token: int) -> void:
 		else:
 			result_wallet.text = "%s의 어린이 배달은 이미 완료됐어요." % place
 		if amount < loaded:
-			result_wallet.text += "\n남은 %s개는 지도에서 보낼 수 있어요." % GiftWallet.short(loaded - amount)
+			result_wallet.text += "\n남은 %s개는 보낼 선물이 됐어요." % GiftWallet.short(loaded - amount)
 		result_run_id = str(result["receipt"].get("runId", ""))
 		result_world_button.text = "다른 목적지 찾기" if amount == 0 and loaded > 0 else "지도에서 보기"
 	else:
-		result_wallet.text = "지도에서 보낼 선물 %s개 추가 · 이제 %s개" % [GiftWallet.short(loaded), GiftWallet.short(ready)] \
-			if loaded > 0 else "이번 연주로 모인 선물이 없어요."
+		result_wallet.text = "보낼 선물 +%s개 · 이제 %s개" % [GiftWallet.short(loaded), GiftWallet.short(ready)] \
+			if loaded > 0 else "이번 연주로 배달한 선물이 없어요."
 		result_world_button.text = "세계지도에서 선물 보내기"
-	result_wallet.text += "\n연주에 쓴 선물 %s개" % GiftWallet.short(count * GiftWallet.BUNDLE) \
-		if count > 0 else "\n연주에 쓸 선물은 그대로예요."
+	result_wallet.text += "\n모은 선물 %s개 사용" % GiftWallet.short(count * GiftWallet.BUNDLE) \
+		if count > 0 else "\n모은 선물은 그대로예요."
 	# Grade bonus first: it is the part of the result the player earned by playing well (or lost by playing badly).
 	var bonus := int(result["receipt"].get("bonusBundles", 0))
 	var grade_label: String = Grades.FEEDBACK.get(str(result["receipt"].get("grade", "")), {}).get("label", "")

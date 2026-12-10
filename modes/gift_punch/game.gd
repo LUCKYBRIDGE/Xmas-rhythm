@@ -447,9 +447,9 @@ func show_wallet_result(result: Dictionary) -> void:
 	var balances: Dictionary = result["receipt"].get("balances", wallet.summary)
 	var owned := int(balances.get("owned", 0))
 	if data.gifts > 0:
-		wallet_label.text = "연주에 쓸 선물 %s개 추가 · 이제 %s개" % [GiftWallet.short(data.gifts * GiftWallet.BUNDLE), GiftWallet.short(owned)]
+		wallet_label.text = "모은 선물 +%s개 · 이제 %s개" % [GiftWallet.short(data.gifts * GiftWallet.BUNDLE), GiftWallet.short(owned)]
 	else:
-		wallet_label.text = "이번에 모은 선물 0개 · 연주에 쓸 선물 %s개" % GiftWallet.short(owned)
+		wallet_label.text = "이번엔 열린 상자가 없어요 · 모은 선물 %s개" % GiftWallet.short(owned)
 	wallet_label.add_theme_color_override("font_color", GOLD)
 
 # One punch gift is a bundle of 10,000 in the shared wallet, so results read in the same 만 units.
