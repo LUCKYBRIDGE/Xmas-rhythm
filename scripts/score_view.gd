@@ -109,7 +109,7 @@ func draw_bar(bar: int, current_tick: float, current: bool) -> void:
 			var x := note_x + (tick + length * 0.5) * tick_width
 			var elapsed_ticks := current_tick - maxi(entry.tick, start_tick) - tick
 			var progress := clampf(elapsed_ticks / length, 0.0, 1.0) if playing else 1.0
-			BeatMarks.draw(self, Vector2(x, 126.0), length, color, 19.0, progress)
+			BeatMarks.draw(self, Vector2(x, 126.0), length, color, 19.0, progress, entry.pitch < 0)
 
 func draw_note(ticks: int, step: int, x: float, color: Color, origin_y: float) -> void:
 	var center := Vector2(x, BOTTOM_LINE - step * LINE_STEP * 0.5)

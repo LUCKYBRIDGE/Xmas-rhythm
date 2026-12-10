@@ -79,7 +79,7 @@ func draw_group(group: Array[int], rest: bool, y: float) -> void:
 		var label_x := left + width * 0.64
 		center_text(UI, Vector2(label_x, top + 35.0), label, 22, CREAM)
 		draw_length(Vector2(label_x, top + 57.0), ticks)
-		BeatMarks.draw(self, Vector2(label_x, top + 91.0), ticks, GOLD, 16.0)
+		BeatMarks.draw(self, Vector2(label_x, top + 91.0), ticks, GOLD, 16.0, 1.0, rest)
 
 func draw_length(where: Vector2, ticks: int) -> void:
 	var whole := floori(ticks * 0.5)

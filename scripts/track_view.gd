@@ -482,7 +482,7 @@ func draw_caption(note: Chart.Entry, emphasized: bool) -> void:
 	if stacked:
 		var beat_width := minf(text_size * 0.46, 26.0)
 		draw_note_caption(note, Vector2(center, bounds.x + height * 0.36), text_size, NOTE_INK, width)
-		BeatMarks.draw(self, Vector2(center, bounds.x + height * 0.76), note.ticks, NOTE_INK, beat_width, progress)
+		BeatMarks.draw(self, Vector2(center, bounds.x + height * 0.76), note.ticks, NOTE_INK, beat_width, progress, note.lane < 0)
 	else:
 		draw_note_caption(note, Vector2(center, y), text_size, NOTE_INK, width,
 			minf(text_size * 0.42, 23.0), progress)
@@ -533,7 +533,7 @@ func draw_note_caption(note: Chart.Entry, where: Vector2, text_size: int, ink: C
 	draw_string(font, Vector2(x,baseline), suffix, HORIZONTAL_ALIGNMENT_LEFT, -1, suffix_size, ink)
 	if with_marks:
 		var marks_x := x + tail_width + marks_gap + marks_width * 0.5
-		BeatMarks.draw(self, Vector2(marks_x, where.y), note.ticks, ink, beat_width, progress)
+		BeatMarks.draw(self, Vector2(marks_x, where.y), note.ticks, ink, beat_width, progress, rest)
 
 func draw_fraction(x: float, y: float, size_px: int, ink: Color) -> void:
 	var small := maxi(7, roundi(size_px*0.60))
@@ -659,7 +659,7 @@ func draw_pad(pad: int, note: Chart.Entry, action: PadAction) -> void:
 		var y := plate.position.y + 80.0
 		draw_note_caption(note, Vector2(x, y), 58 if active else 47, IVORY)
 		var progress := held_progress(note) if holding or action == PadAction.REJOIN else 1.0
-		BeatMarks.draw(self, Vector2(x, plate.position.y + 129.0), note.ticks, IVORY if action == PadAction.RELEASE else ink, 34.0, progress)
+		BeatMarks.draw(self, Vector2(x, plate.position.y + 121.0), note.ticks, IVORY if action == PadAction.RELEASE else ink, 30.0, progress)
 		if action == PadAction.REJOIN:
 			var hold: Dictionary = judge.interrupted[note.lane]
 			var fraction := clampf(inverse_lerp(hold["lifted_at"], hold["resume_by"], time), 0.0, 1.0)
@@ -669,7 +669,7 @@ func draw_pad(pad: int, note: Chart.Entry, action: PadAction) -> void:
 		elif has_notice and not holding:
 			draw_judgment(rect, notice, true)
 		else:
-			centered(font, Vector2(x, plate.end.y - 13.0), note_name(note.ticks, false), 18, IVORY)
+			centered(font, Vector2(x, plate.end.y - 10.0), note_name(note.ticks, false), 17, Color(IVORY, 0.86))
 	elif has_notice:
 		centered(font, Vector2(x, rect.position.y + 49.0), PAD_NAMES[pad], 21, LILAC)
 		draw_judgment(rect, notice)
@@ -687,7 +687,7 @@ func draw_rest_prompt(rest: Chart.Entry) -> void:
 	centered(font, Vector2(center, plate.position.y + 35.0), "쉼표 · 손 떼고 쉬기", 26, RECOVERY_INK)
 	draw_note_caption(rest, Vector2(center, plate.position.y + 77.0), 53, IVORY)
 	var progress := clampf((time - rest.start) / rest.duration(), 0.0, 1.0)
-	BeatMarks.draw(self, Vector2(center, plate.end.y - 20.0), rest.ticks, RECOVERY_INK, 33.0, progress)
+	BeatMarks.draw(self, Vector2(center, plate.end.y - 32.0), rest.ticks, RECOVERY_INK, 33.0, progress, true)
 
 func draw_judgment(rect: Rect2, notice: Dictionary, compact := false) -> void:
 	var feedback: Dictionary = Grades.FEEDBACK[notice["grade"]]
