@@ -490,25 +490,26 @@ func draw_box(box: Round.Gift, frozen := false, opacity := 1.0) -> void:
 	draw_rect(Rect2(-15, lid.position.y, 30, lid.size.y), ribbon)
 	draw_bow(Vector2(0, lid.position.y - 4), ribbon, box.hits)
 	draw_set_transform(origin, 0.0, Vector2.ONE * spawn_scale)
-	# Label: what to hit and how many times.
-	draw_style_box(rest_paper if box.rest else paper, Rect2(-68, -40, 136, 80))
-	Notes.draw_glyph(self, Vector2(0, -12), box.required_hits, 44, box.rest)
-	centered(Notes.name_for(box.required_hits, box.rest), Vector2(0, 24), 22, Notes.INK)
-	var counter_width := 26.0 * box.required_hits + 14.0
-	draw_style_box(counter, Rect2(-counter_width * 0.5, 45, counter_width, 24))
-	var offset := -13.0 * (box.required_hits - 1)
+	# Label: what to hit and how many times. Sized to read at a glance mid-round: a 58px note or rest (about a third bigger than before)
+	# on a label nearly as wide as the box, and Vs about half as big again as before.
+	draw_style_box(rest_paper if box.rest else paper, Rect2(-82, -55, 164, 96))
+	Notes.draw_glyph(self, Vector2(0, -14), box.required_hits, 58, box.rest)
+	centered(Notes.name_for(box.required_hits, box.rest), Vector2(0, 31), 17, Color(Notes.INK, 0.78))
+	var spacing := 35.0
+	var counter_width := spacing * box.required_hits + 16.0
+	draw_style_box(counter, Rect2(-counter_width * 0.5, 44, counter_width, 31))
+	var offset := -spacing * 0.5 * (box.required_hits - 1)
 	for i in range(box.required_hits):
-		var x := offset + 26.0 * i
+		var x := offset + spacing * i
 		var filled := i < box.hits
 		var tick_color := (TIME_BLUE if box.rest else GOLD) if filled else Color("#9ba7c0")
-		var tick := PackedVector2Array([Vector2(x - 8, 52), Vector2(x, 62), Vector2(x + 8, 51)])
+		var tick := PackedVector2Array([Vector2(x - 11, 52), Vector2(x, 66), Vector2(x + 11, 52)])
 		if box.rest:
 			# Rests count their beats with dotted Vs, notes with solid ones, like a rest versus a sounding note.
-			# Even arms and small dots with clear gaps, so a tapped V still reads as a V and not a lump.
-			var dotted := PackedVector2Array([Vector2(x - 8, 51), Vector2(x, 62), Vector2(x + 8, 51)])
-			draw_dotted_v(dotted, tick_color if filled else Color("#c3cde0"), 2.3 if filled else 1.9)
+			# Even arms and dots with clear gaps, so a tapped V still reads as a V and not a lump.
+			draw_dotted_v(tick, tick_color if filled else Color("#c3cde0"), 3.0 if filled else 2.5)
 		else:
-			draw_polyline(tick, tick_color, 5.0 if filled else 3.5, true)
+			draw_polyline(tick, tick_color, 6.5 if filled else 4.5, true)
 	if box.rest and not frozen:
 		var badge := "+%d초" % (box.bonus_ms() / 1000)
 		var badge_rect := Rect2(36, -122 - lift, 82, 40)

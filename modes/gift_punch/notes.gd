@@ -15,10 +15,11 @@ static func draw_glyph(canvas: CanvasItem, center: Vector2, count: int, height: 
 		draw_rest(canvas, center, count, height, ink)
 		return
 	var symbol := String.chr(GLYPHS[count - 1])
-	var font_size := roundi(height * 1.14) if count == 4 else height
+	# The whole note is only a small oval in the font, so it is drawn larger to match the others.
+	var font_size := roundi(height * 1.45) if count == 4 else height
 	var width := MUSIC.get_string_size(symbol, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
 	var x := center.x - (width + (9.0 if count == 3 else 0.0)) * 0.5
-	var y := center.y + (height * 0.12 if count == 4 else height * 0.36)
+	var y := center.y + (height * 0.16 if count == 4 else height * 0.36)
 	canvas.draw_string(MUSIC, Vector2(x, y), symbol, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, ink)
 	if count == 3:
 		canvas.draw_circle(Vector2(x + width + 4.0, y - height * 0.12), height * 0.066, ink, true, -1.0, true)
