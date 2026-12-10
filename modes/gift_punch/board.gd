@@ -6,13 +6,17 @@ const Round = preload("res://modes/gift_punch/round.gd")
 const Notes = preload("res://modes/gift_punch/notes.gd")
 const FONT = preload("res://modes/shared/fonts.gd").DISPLAY
 # Two columns of three on the portrait board: each box gets half the width, so it is drawn larger
-# (BOX_SCALE) and its tap area is wide. Height is what limits the size: three rows between the sleigh
-# and the combo line at the bottom.
-const CENTERS := [Vector2(186, 548), Vector2(534, 548), Vector2(186, 808),
-	Vector2(534, 808), Vector2(186, 1068), Vector2(534, 1068)]
-const BOX_SCALE := 1.15
-const HIT_SIZE := Vector2(290, 244)
-const BAG := Vector2(360, 346)
+# (BOX_SCALE) and its tap area is wide. The board runs from under the timer to the combo line;
+# below that only Santa's back (head and shoulders) shows, with the sack on his shoulder.
+const CENTERS := [Vector2(186, 326), Vector2(534, 326), Vector2(186, 624),
+	Vector2(534, 624), Vector2(186, 922), Vector2(534, 922)]
+const BOX_SCALE := 1.3
+const HIT_SIZE := Vector2(300, 290)
+const SANTA := Vector2(330, 1240)
+const SANTA_SCALE := 0.74
+const BAG_SCALE := 1.15
+const COMBO_Y := 1098.0
+const BAG := Vector2(540, 1222)
 const TIMER_POINT := Vector2(362, 78)
 const GOLD := Color("#ffe29e")
 const CREAM := Color("#fff1d2")
@@ -285,6 +289,7 @@ func _draw() -> void:
 			var y := fposmod(i * 163.0 + now * (0.026 + (i % 3) * 0.007), 960.0) + 228.0
 			draw_circle(Vector2(x, y), 1.2 + (i % 3) * 0.7, Color(0.82, 0.91, 1.0, 0.52), true, -1.0, true)
 	draw_vignette()
+	draw_santa()
 	draw_bag()
 	for item in frost:
 		var box: Round.Gift = item.gift
@@ -310,12 +315,12 @@ func _draw() -> void:
 	var break_age := now - combo_break_at
 	if break_age >= 0 and break_age < 760:
 		var drop := minf(break_age, 200.0) * 0.08
-		centered("콤보 끊김", Vector2(360, 1236 + drop), 34, Color("#ffbea8", 1.0 - break_age / 760.0))
+		centered("콤보 끊김", Vector2(360, COMBO_Y + 6.0 + drop), 34, Color("#ffbea8", 1.0 - break_age / 760.0))
 	var streak_age := now - streak_at
 	if streak_age >= 0 and streak_age < 700:
 		var fade := clampf((700.0 - streak_age) / 200.0, 0.0, 1.0)
 		var pop := 1.0 + 0.35 * maxf(0.0, 1.0 - streak_age / 140.0)
-		draw_set_transform(Vector2(360, 1232 - minf(streak_age, 110.0) * 0.12), 0.0, Vector2.ONE * pop)
+		draw_set_transform(Vector2(360, COMBO_Y - minf(streak_age, 110.0) * 0.12), 0.0, Vector2.ONE * pop)
 		centered("%d 콤보!" % streak_count, Vector2.ZERO, 52, Color(combo_color(streak_count), fade), Color("#2a1631", fade))
 		draw_set_transform(Vector2.ZERO)
 	draw_countdown()
@@ -378,6 +383,47 @@ func draw_floaters() -> void:
 		centered(item.text, Vector2.ZERO, item.size, Color(item.color, fade), Color("#1b1030", fade))
 		draw_set_transform(Vector2.ZERO)
 
+# Santa seen from behind at the bottom edge: the player stands with him, facing the boxes.
+# Only his red hat, white hair and shoulders show; he bobs gently and leans in when a gift lands.
+func draw_santa() -> void:
+	var since := now - arrival_at
+	var pop := 0.0 if reduced_effects else clampf(1.0 - since / 240.0, 0.0, 1.0)
+	var breath := 0.0 if reduced_effects else sin(now * 0.0021) * 2.5
+	draw_set_transform(SANTA + Vector2(pop * 4.0, breath - sin(PI * pop) * 5.0), pop * 0.03, Vector2.ONE * SANTA_SCALE)
+	var coat := Color("#b3263c")
+	var coat_shade := Color("#7d1628")
+	var fur := Color("#f4efe6")
+	var fur_shade := Color("#cdc5b8")
+	# Shoulders and back of the coat, running off the bottom of the screen, with a seam down the back.
+	draw_colored_polygon(ellipse(Vector2(0, 52), Vector2(206, 96)), coat)
+	draw_colored_polygon(PackedVector2Array([Vector2(-7, 0), Vector2(7, 0), Vector2(4, 160), Vector2(-4, 160)]), coat_shade)
+	# Fur collar.
+	draw_colored_polygon(ellipse(Vector2(0, 2), Vector2(104, 33)), fur_shade)
+	draw_colored_polygon(ellipse(Vector2(0, -3), Vector2(100, 29)), fur)
+	# White hair at the back of the head, beard tufts poking out at both sides.
+	for side in [-1.0, 1.0]:
+		draw_circle(Vector2(side * 58.0, -14.0), 21.0, fur_shade, true, -1.0, true)
+		draw_circle(Vector2(side * 56.0, -17.0), 19.0, fur, true, -1.0, true)
+	# Hair: a soft white mass, wider at the bottom where it meets the collar, with curls along its edge.
+	draw_colored_polygon(ellipse(Vector2(0, -46), Vector2(60, 46)), Color("#e9e3d8"))
+	draw_colored_polygon(ellipse(Vector2(0, -22), Vector2(72, 30)), Color("#e9e3d8"))
+	for i in range(7):
+		var x := -60.0 + i * 20.0
+		draw_circle(Vector2(x, -8.0 - absf(x) * 0.12), 13.0, Color("#e9e3d8"), true, -1.0, true)
+	draw_arc(Vector2(0, -30), 40.0, PI * 0.15, PI * 0.85, 12, Color(fur_shade, 0.7), 2.5, true)
+	# Red hat flopping to the right, white brim and pom-pom.
+	var hat := PackedVector2Array([Vector2(-66, -92), Vector2(-58, -140), Vector2(-26, -176), Vector2(20, -182),
+		Vector2(62, -162), Vector2(100, -126), Vector2(106, -108), Vector2(72, -112), Vector2(66, -92)])
+	draw_colored_polygon(hat, coat)
+	draw_colored_polygon(PackedVector2Array([Vector2(26, -178), Vector2(62, -162), Vector2(100, -126),
+		Vector2(106, -108), Vector2(72, -112), Vector2(40, -108)]), coat_shade)
+	draw_line(Vector2(-44, -150), Vector2(-10, -172), Color(1, 1, 1, 0.22), 5.0, true)
+	draw_colored_polygon(ellipse(Vector2(0, -90), Vector2(74, 22)), fur_shade)
+	draw_colored_polygon(ellipse(Vector2(0, -94), Vector2(71, 19)), fur)
+	draw_circle(Vector2(110, -104), 19.0, fur_shade, true, -1.0, true)
+	draw_circle(Vector2(108, -107), 17.0, fur, true, -1.0, true)
+	draw_set_transform(Vector2.ZERO)
+
 func draw_bag() -> void:
 	var since := now - arrival_at
 	var pop := 0.0 if reduced_effects else clampf(1.0 - since / 240.0, 0.0, 1.0)
@@ -389,8 +435,8 @@ func draw_bag() -> void:
 			Color(GOLD, pop * 0.77), 2.5 + 2.2 * pop, true)
 		draw_burst(anchor + Vector2(0, -12), GOLD, 1.0 - pop, 0.62)
 	draw_set_transform(anchor, 0.0, Vector2(1.0 + pop * 0.21 + fullness * 0.86,
-		1.0 - pop * 0.13 + bounce * 0.13 + fullness * 0.44))
-	draw_circle(Vector2(0, 7), 41, Color("#08122bb4"), true, -1.0, true)
+		1.0 - pop * 0.13 + bounce * 0.13 + fullness * 0.44) * BAG_SCALE)
+	draw_circle(Vector2(4, 14), 36, Color("#3a0a1640"), true, -1.0, true)
 	draw_colored_polygon(PackedVector2Array([Vector2(-24, -31), Vector2(24, -31),
 		Vector2(17, -9), Vector2(-17, -9)]), Color("#896636"))
 	var visible_gifts := mini(5, ceili(displayed_gifts / 4.0))
