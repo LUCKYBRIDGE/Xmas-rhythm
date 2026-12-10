@@ -43,12 +43,12 @@ func _ready() -> void:
 	Kit.set_icon(delivery, "songs", 52)
 	delivery.pressed.connect(open_delivery)
 	choices.add_child(delivery)
-	choices.add_child(caption("박자만큼 누르고 떼어 선물을 배달해요.", 26, MUTED))
+	choices.add_child(caption("모은 선물을 싣고 연주해 배달해요.", 26, MUTED))
 	punch_button = mode_button("선물펀치", false)
 	Kit.set_icon(punch_button, "gift", 52)
 	punch_button.pressed.connect(show_preview)
 	choices.add_child(punch_button)
-	choices.add_child(caption("30초 동안 음표 상자를 두드려요.", 26, MUTED))
+	choices.add_child(caption("상자를 두드려 선물을 모아요.", 26, MUTED))
 
 	preview = PunchPreview.new()
 	preview.name = "GiftPunchGuide"

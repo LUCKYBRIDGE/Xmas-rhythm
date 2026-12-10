@@ -14,7 +14,7 @@ class NoteTile extends Control:
 func _ready() -> void:
 	add_theme_constant_override("separation", 9)
 	add_child(caption("선물펀치 · 30초 도전", 35, GOLD))
-	add_child(caption("상자마다 1번에서 4번까지 쳐요.", 28, MUTED))
+	add_child(caption("V 수만큼 치면 열리고, 모은 선물이 늘어요.", 27, MUTED))
 	for count in range(1, 5):
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 15)
@@ -28,13 +28,14 @@ func _ready() -> void:
 		tile_theme.set_stylebox("panel", "Panel", tile_style)
 		tile.theme = tile_theme
 		row.add_child(tile)
-		var note_name := caption(Notes.NAMES[count - 1], 28, Color("#fff1d2"))
+		# Row reads: box → how many taps → what it adds to 모은 선물, the same 만 units as the result.
+		var note_name := caption("%s   %d번" % ["V ".repeat(count).strip_edges(), count], 28, Color("#fff1d2"))
 		note_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		note_name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row.add_child(note_name)
-		var hits := caption("%d번   %s" % [tile.required_hits, "V ".repeat(tile.required_hits).strip_edges()], 27, GOLD)
-		hits.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-		hits.custom_minimum_size.x = 186
+		var hits := caption("선물 %d만" % count, 28, GOLD)
+		hits.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		hits.custom_minimum_size.x = 150
 		row.add_child(hits)
 		add_child(row)
 	add_child(caption("빈 곳을 누르면 콤보가 끊겨요.", 26, MUTED))
