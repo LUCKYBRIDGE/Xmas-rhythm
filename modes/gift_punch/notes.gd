@@ -23,22 +23,27 @@ static func draw_glyph(canvas: CanvasItem, center: Vector2, count: int, height: 
 	if count == 3:
 		canvas.draw_circle(Vector2(x + width + 4.0, y - height * 0.12), height * 0.066, ink, true, -1.0, true)
 
-# Half and whole rests hang on a short staff line so the two shapes read apart.
+# Half and whole rests sit on (half) or hang from (whole) a short staff line so the two shapes read apart.
+# Sized like the notes beside them; the dotted half's dot sits close to its block, and the group is centered.
+# web/shell.html draws the same shapes in SVG for the punch guide.
 static func draw_rest(canvas: CanvasItem, center: Vector2, count: int, height: int, ink: Color) -> void:
 	if count == 1:
 		var symbol := String.chr(REST_GLYPHS[0])
-		var width := MUSIC.get_string_size(symbol, HORIZONTAL_ALIGNMENT_LEFT, -1, height).x
-		canvas.draw_string(MUSIC, Vector2(center.x - width * 0.5, center.y + height * 0.36), symbol,
-			HORIZONTAL_ALIGNMENT_LEFT, -1, height, ink)
+		var font_size := roundi(height * 1.12)
+		var width := MUSIC.get_string_size(symbol, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+		canvas.draw_string(MUSIC, Vector2(center.x - width * 0.5, center.y + height * 0.38), symbol,
+			HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, ink)
 		return
-	var block := Vector2(height * 0.58, height * 0.24)
-	var line_y := center.y
-	var offset := -6.0 if count == 3 else 0.0
-	canvas.draw_line(Vector2(center.x - height * 0.55 + offset, line_y), Vector2(center.x + height * 0.55 + offset, line_y),
-		ink, 3.0, true)
-	# Whole rest hangs below the line, half rest sits on it.
+	var h := float(height)
+	var block := Vector2(h * 0.66, h * 0.3)
+	var line_half := h * 0.58
+	var dot_r := h * 0.08
+	var dot_gap := h * 0.12
+	# The dot ends about where the line does, so the dotted rest stays centered without a shift.
+	var x := center.x
+	var line_y := center.y - block.y * 0.5 if count == 4 else center.y + block.y * 0.5
 	var top := line_y if count == 4 else line_y - block.y
-	canvas.draw_rect(Rect2(Vector2(center.x - block.x * 0.5 + offset, top), block), ink)
+	canvas.draw_line(Vector2(x - line_half, line_y), Vector2(x + line_half, line_y), ink, maxf(2.0, h * 0.07), true)
+	canvas.draw_rect(Rect2(Vector2(x - block.x * 0.5, top), block), ink)
 	if count == 3:
-		canvas.draw_circle(Vector2(center.x + block.x * 0.5 + 10.0 + offset, line_y - block.y * 0.5), height * 0.07,
-			ink, true, -1.0, true)
+		canvas.draw_circle(Vector2(x + block.x * 0.5 + dot_gap + dot_r, top + block.y * 0.5), dot_r, ink, true, -1.0, true)
