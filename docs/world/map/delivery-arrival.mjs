@@ -53,7 +53,7 @@ function createPostcard({ areaId, name, amount, sent, target }) {
   dialog.querySelector(".arrival-location").textContent = [row?.[REGION_FIELDS.indexOf("region")], "배달 목적지"].filter(Boolean).join("  /  ");
   dialog.querySelector(".arrival-postmark b").textContent = row?.[REGION_FIELDS.indexOf("iso3")] || "";
   dialog.querySelector(".arrival-count strong").textContent = amount.toLocaleString("ko-KR");
-  dialog.querySelector(".arrival-progress").textContent = "어린이 누적 배달률 " + formatPercent(sent, target);
+  dialog.querySelector(".arrival-progress").textContent = "어린이 배달률 " + formatPercent(sent, target);
   return dialog;
 }
 
@@ -101,7 +101,7 @@ export async function showDeliveryArrival(receipt) {
       const count = dialog.querySelector(".arrival-count");
       if (receipt.heldForLater > 0) {
         count.classList.add("arrival-overflow");
-        count.textContent = receipt.heldForLater.toLocaleString("ko-KR") + "개는 보낼 선물로 모았어요";
+        count.textContent = receipt.heldForLater.toLocaleString("ko-KR") + "개는 지도에서 보낼 수 있어요";
       } else count.hidden = true;
     }
     dialog.showModal();

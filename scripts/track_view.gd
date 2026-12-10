@@ -36,7 +36,7 @@ const NOTE_DOT_RISE := 0.18
 enum PadAction { IDLE, UPCOMING, READY, HELD, RELEASE, REJOIN, REST, LATE }
 const PAD_PROMPTS := {
 	PadAction.READY: "지금 누르기", PadAction.HELD: "누르는 중",
-	PadAction.RELEASE: "손 떼기", PadAction.REJOIN: "이어 누르기", PadAction.LATE: "지금 눌러도 돼요"
+	PadAction.RELEASE: "손 떼기", PadAction.REJOIN: "다시 누르기", PadAction.LATE: "지금 눌러도 돼요"
 }
 const TIMING_HINTS := {
 	"early_press": "조금 일찍 눌렀어요", "late_press": "늦게 눌렀어요",
@@ -270,7 +270,7 @@ func draw_fever_gauge() -> void:
 		fever_style.bg_color = Color("#463039")
 		fever_style.border_color = GOLD
 		draw_style_box(fever_style, frame)
-	var caption := "피버 ×2" if fever else "피버"
+	var caption := "피버 · 점수 ×2" if fever else "피버"
 	var amount := "%d%%" % roundi(fraction * 100.0)
 	if fever:
 		var remaining_beats := ceili(fraction * song_progress.fever_play_time / chart.beat_seconds - 0.00001)

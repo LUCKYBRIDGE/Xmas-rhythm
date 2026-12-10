@@ -66,14 +66,14 @@
       font-family: "Snowfield Sans", system-ui, sans-serif;
       text-align: center;
     }
-    .hud { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+    .hud { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
     .hud div {
       display: flex; align-items: center; gap: 6px; min-width: 0; padding: 5px 8px 5px 5px;
       border: 2px solid #ffffff22; border-radius: var(--r-pill); background: var(--veil); box-shadow: inset 0 -3px 0 #00000055;
     }
     .hud svg { flex: none; width: 28px; height: 28px; }
     .hud span { display: grid; min-width: 0; text-align: left; line-height: 1.05; }
-    .hud small { font-size: 11px; color: #aeb9d6; white-space: nowrap; }
+    .hud small { font-size: 11px; color: #aeb9d6; word-break: keep-all; }
     .hud strong { font-size: clamp(16px, 4.6vw, 20px); color: var(--ink); font-variant-numeric: tabular-nums; white-space: nowrap; }
     .hud .ready { border-color: #9fe8ff88; }
     .hud .ready strong { color: #c8f4ff; }
@@ -203,6 +203,7 @@
     .trip-go:disabled { filter: grayscale(.7); opacity: .6; animation: none; }
     .trip-more { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
     .trip-more a { display: grid; place-items: center; min-height: 46px; border-radius: var(--r-small); background: var(--veil); color: #d8e2f7; font-size: 15px; text-decoration: none; }
+    .trip-note { margin: 0; color: var(--ink-soft); text-align: center; font-size: 13px; }
     /* How to play: the boxes look like the ones in the game, with the punches as dots. */
     .howto h1 { margin: 6px 0 0; font-size: clamp(40px, 12vw, 56px); color: #fff3d6; text-shadow: 0 3px 0 #a12d45, 0 6px 0 #5b1428; }
     .howto { justify-content: center; }
@@ -340,9 +341,9 @@
 <body>
   <main class="picker" id="game-picker">
     <header class="hud" aria-label="내 선물">
-      <div><svg viewBox="0 0 32 32" aria-hidden="true"><rect x="5" y="13" width="22" height="15" rx="2" fill="#e8546b"/><rect x="3" y="9" width="26" height="6" rx="2" fill="#ff7b8f"/><rect x="14" y="9" width="4" height="19" fill="#ffd299"/><path d="M16 9c-3-6-9-5-8-1 1 2 5 1 8 1zm0 0c3-6 9-5 8-1-1 2-5 1-8 1z" fill="#ffd299"/></svg><span><small>보유 선물</small><strong id="wallet-owned">…</strong></span></div>
-      <div class="ready"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 2l3.6 9.4L29 15l-9.4 3.6L16 28l-3.6-9.4L3 15l9.4-3.6z" fill="#9fe8ff"/><circle cx="26" cy="6" r="2.4" fill="#c8f4ff"/></svg><span><small>보낼 선물</small><strong id="wallet-ready">…</strong></span></div>
-      <div><svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="13" fill="#2f8fa3"/><path d="M9 9c4 1 5 4 3 6s1 5 4 4 3 4 1 7M20 5c-1 3 1 5 4 5s3 4 2 6" fill="none" stroke="#9be39a" stroke-width="3" stroke-linecap="round"/></svg><span><small>누적 배달</small><strong id="wallet-sent">…</strong></span></div>
+      <div><svg viewBox="0 0 32 32" aria-hidden="true"><rect x="5" y="13" width="22" height="15" rx="2" fill="#e8546b"/><rect x="3" y="9" width="26" height="6" rx="2" fill="#ff7b8f"/><rect x="14" y="9" width="4" height="19" fill="#ffd299"/><path d="M16 9c-3-6-9-5-8-1 1 2 5 1 8 1zm0 0c3-6 9-5 8-1-1 2-5 1-8 1z" fill="#ffd299"/></svg><span><small>연주에 쓸 선물</small><strong id="wallet-owned">…</strong></span></div>
+      <div class="ready"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 2l3.6 9.4L29 15l-9.4 3.6L16 28l-3.6-9.4L3 15l9.4-3.6z" fill="#9fe8ff"/><circle cx="26" cy="6" r="2.4" fill="#c8f4ff"/></svg><span><small>지도에서 보낼 선물</small><strong id="wallet-ready">…</strong></span></div>
+      <div><svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="13" fill="#2f8fa3"/><path d="M9 9c4 1 5 4 3 6s1 5 4 4 3 4 1 7M20 5c-1 3 1 5 4 5s3 4 2 6" fill="none" stroke="#9be39a" stroke-width="3" stroke-linecap="round"/></svg><span><small>배달한 선물</small><strong id="wallet-sent">…</strong></span></div>
     </header>
     <div class="logo">
       <img src="menu-sleigh.webp" width="260" height="190" alt="">
@@ -352,31 +353,31 @@
     <section class="mission" id="mission" aria-label="다음 할 일">
       <p class="quest" id="wallet-note" aria-live="polite">처음 오면 선물 500만 개를 드려요.</p>
       <div class="progress" id="trip-progress" hidden><span class="row"><span id="trip-name"></span><b id="trip-pct"></b></span><span class="bar"><i id="trip-bar"></i></span></div>
-      <div class="progress" id="world-progress" hidden><span class="row"><span>세계 어린이 선물</span><b id="world-pct"></b></span><span class="bar world"><i id="world-bar"></i></span></div>
+      <div class="progress" id="world-progress" hidden><span class="row"><span>세계 어린이 배달률</span><b id="world-pct"></b></span><span class="bar world"><i id="world-bar"></i></span></div>
     </section>
     <ol class="tiles" aria-label="게임 고르기">
       <li><a class="tile punch" href="?guide=punch" id="tile-punch"><span class="step">1</span><span class="art"><svg viewBox="0 0 48 48" aria-hidden="true"><rect x="7" y="20" width="34" height="23" rx="3" fill="#ffd8de"/><rect x="4" y="14" width="40" height="9" rx="3" fill="#fff1f3"/><rect x="21" y="14" width="6" height="29" fill="#ffd299"/><path d="M24 14c-4-9-13-7-12-2 1 3 7 2 12 2zm0 0c4-9 13-7 12-2-1 3-7 2-12 2z" fill="#ffd299"/><path d="M36 4l2 5 5 1-5 2-2 5-2-5-5-2 5-1z" fill="#fff"/></svg></span><span><b>선물펀치</b><small>상자를 두드려 선물 모으기</small></span><span class="go">시작</span></a></li>
-      <li><a class="tile delivery" href="?go=delivery" id="tile-delivery"><span class="step">2</span><span class="art"><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M18 34V10l22-5v24" fill="none" stroke="#fff1d2" stroke-width="4" stroke-linejoin="round"/><ellipse cx="13" cy="35" rx="7" ry="5.5" fill="#ffd299"/><ellipse cx="35" cy="30" rx="7" ry="5.5" fill="#ffd299"/></svg></span><span><b>선물배달</b><small>나라를 골라 연주로 배달 가기</small></span><span class="go">시작</span></a></li>
-      <li><a class="tile world" href="world/map/" id="world-choice"><span class="step">3</span><span class="art"><svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="25" r="18" fill="#3fb0c6"/><path d="M13 14c6 2 7 6 4 9s1 7 6 6 4 6 1 10M30 9c-2 4 1 8 6 7s4 6 3 9" fill="none" stroke="#b8f0a6" stroke-width="4" stroke-linecap="round"/><path d="M36 3l1.6 4 4 1.6-4 1.6L36 14l-1.6-3.8-4-1.6 4-1.6z" fill="#fff"/></svg></span><span><b>세계지도</b><small>237곳 어린이에게 보내기</small><span class="badge" id="world-badge" hidden></span></span><span class="go">열기</span></a></li>
+      <li><a class="tile delivery" href="?go=delivery" id="tile-delivery"><span class="step">2</span><span class="art"><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M18 34V10l22-5v24" fill="none" stroke="#fff1d2" stroke-width="4" stroke-linejoin="round"/><ellipse cx="13" cy="35" rx="7" ry="5.5" fill="#ffd299"/><ellipse cx="35" cy="30" rx="7" ry="5.5" fill="#ffd299"/></svg></span><span><b>선물배달</b><small>나라·지역을 골라 연주로 배달하기</small></span><span class="go">시작</span></a></li>
+      <li><a class="tile world" href="world/map/" id="world-choice"><span class="step">3</span><span class="art"><svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="25" r="18" fill="#3fb0c6"/><path d="M13 14c6 2 7 6 4 9s1 7 6 6 4 6 1 10M30 9c-2 4 1 8 6 7s4 6 3 9" fill="none" stroke="#b8f0a6" stroke-width="4" stroke-linecap="round"/><path d="M36 3l1.6 4 4 1.6-4 1.6L36 14l-1.6-3.8-4-1.6 4-1.6z" fill="#fff"/></svg></span><span><b>세계지도</b><small>지도에 모인 선물 보내기</small><span class="badge" id="world-badge" hidden></span></span><span class="go">열기</span></a></li>
     </ol>
-    <div class="lobby-links"><button class="backup-open" type="button" id="backup-open" hidden>기록 백업 · 불러오기</button></div>
+    <div class="lobby-links"><button class="backup-open" type="button" id="backup-open" hidden>선물 기록 저장·복원</button></div>
   </main>
   <dialog class="backup" id="backup" aria-labelledby="backup-title">
-    <h2 id="backup-title">선물 기록 백업</h2>
-    <p>선물 기록은 이 브라우저에만 저장돼요. 파일로 저장해 두면 사이트 데이터를 지우거나 다른 기기로 옮겨도 이어서 할 수 있어요.</p>
+    <h2 id="backup-title">선물 기록 저장·복원</h2>
+    <p>선물 수량과 지도 배달 내역을 파일로 저장해요. 다른 브라우저에서 이 파일로 복원할 수 있어요. 곡과 펀치의 최고기록은 파일에 포함되지 않아요.</p>
     <div class="row">
-      <button type="button" id="backup-save">백업 파일 저장</button>
-      <label class="pick">백업 파일 불러오기<input type="file" id="backup-file" accept=".json,application/json"></label>
+      <button type="button" id="backup-save">선물 기록 파일로 저장</button>
+      <label class="pick">가져올 파일 고르기<input type="file" id="backup-file" accept=".json,application/json"></label>
     </div>
     <section id="backup-compare" hidden aria-live="polite">
       <table>
-        <thead><tr><th></th><th>지금 기록</th><th>백업 파일</th></tr></thead>
+        <thead><tr><th></th><th>현재 선물 기록</th><th>파일 속 선물 기록</th></tr></thead>
         <tbody id="backup-rows"></tbody>
       </table>
       <p class="warn">바꾸면 지금 기록은 사라지고 백업 내용으로 바뀌어요. 두 기록을 합치지는 않아요. 진행 중인 판은 끝나지 않은 것으로 처리돼요.</p>
       <div class="row">
         <button type="button" id="backup-save-current">지금 기록 먼저 저장</button>
-        <button type="button" class="danger" id="backup-apply">이 백업으로 바꾸기</button>
+        <button type="button" class="danger" id="backup-apply">현재 선물 기록 바꾸기</button>
       </div>
     </section>
     <p class="msg" id="backup-msg" role="status"></p>
@@ -384,22 +385,22 @@
   </dialog>
   <main class="picker howto" id="punch-guide" hidden>
     <h1>선물펀치</h1>
-    <p class="lead">다 열 수는 없어요. 골라서 두드려요!</p>
-    <p class="purse" id="punch-purse" hidden>지금 보유 선물 <b id="punch-owned"></b></p>
+    <p class="lead">시간 안에 선물 상자를 많이 열어요!</p>
+    <p class="purse" id="punch-purse" hidden>연주에 쓸 선물 <b id="punch-owned"></b></p>
     <ul class="rules">
-      <li><b>30초</b>최대한 많이</li>
-      <li><b>V 수만큼</b>두드리면 열려요</li>
-      <li><b>빈 곳</b>치면 콤보 끊김</li>
+      <li><b>30초</b>로 시작해요</li>
+      <li><b>∨ 2개면</b>같은 상자를 2번 톡톡!</li>
+      <li><b>콤보</b>상자를 연속으로 맞히면 올라요. 빈 곳을 치면 끊겨요.</li>
     </ul>
     <div class="boxes">
-      <h2>음표 상자 · 선물</h2>
+      <h2>선물 상자</h2>
       <div class="box"><span class="note" aria-hidden="true">𝅘𝅥</span><i aria-label="1번"><svg class="v" viewBox="0 0 12 12"><path d="M2 3l4 6 4-6"/></svg></i><em>선물 1만</em></div>
       <div class="box"><span class="note" aria-hidden="true">𝅗𝅥</span><i aria-label="2번"><svg class="v" viewBox="0 0 12 12"><path d="M2 3l4 6 4-6"/></svg><svg class="v" viewBox="0 0 12 12"><path d="M2 3l4 6 4-6"/></svg></i><em>선물 2만</em></div>
       <div class="box"><span class="note" aria-hidden="true">𝅗𝅥·</span><i aria-label="3번"><svg class="v" viewBox="0 0 12 12"><path d="M2 3l4 6 4-6"/></svg><svg class="v" viewBox="0 0 12 12"><path d="M2 3l4 6 4-6"/></svg><svg class="v" viewBox="0 0 12 12"><path d="M2 3l4 6 4-6"/></svg></i><em>선물 3만</em></div>
       <div class="box"><span class="note" aria-hidden="true">𝅝</span><i aria-label="4번"><svg class="v" viewBox="0 0 12 12"><path d="M2 3l4 6 4-6"/></svg><svg class="v" viewBox="0 0 12 12"><path d="M2 3l4 6 4-6"/></svg><svg class="v" viewBox="0 0 12 12"><path d="M2 3l4 6 4-6"/></svg><svg class="v" viewBox="0 0 12 12"><path d="M2 3l4 6 4-6"/></svg></i><em>선물 4만</em></div>
     </div>
     <div class="boxes rests">
-      <h2>쉼표 상자 · 가끔 무작위로 떠요</h2>
+      <h2>시간 상자 · 열면 남은 시간이 늘어요</h2>
       <div class="box"><span class="note" aria-hidden="true">𝄽</span><i aria-label="1번"><svg class="v" viewBox="0 0 12 12"><path d="M2 3l4 6 4-6"/></svg></i><em>+2초</em></div>
       <div class="box"><span class="note" aria-hidden="true">𝄼</span><i aria-label="2번"><svg class="v" viewBox="0 0 12 12"><path d="M2 3l4 6 4-6"/></svg><svg class="v" viewBox="0 0 12 12"><path d="M2 3l4 6 4-6"/></svg></i><em>+4초</em></div>
       <div class="box"><span class="note" aria-hidden="true">𝄼·</span><i aria-label="3번"><svg class="v" viewBox="0 0 12 12"><path d="M2 3l4 6 4-6"/></svg><svg class="v" viewBox="0 0 12 12"><path d="M2 3l4 6 4-6"/></svg><svg class="v" viewBox="0 0 12 12"><path d="M2 3l4 6 4-6"/></svg></i><em>+8초</em></div>
@@ -412,8 +413,9 @@
     <div class="trip-head"><a href="./" aria-label="게임 고르기">‹</a><h1>어디로 배달 갈까요?</h1><span></span></div>
     <input class="trip-search" id="trip-search" type="search" placeholder="나라·지역 이름 찾기" autocomplete="off" aria-label="나라·지역 이름 찾기">
     <ul class="places" id="places" aria-live="polite"></ul>
-    <button class="big-start trip-go" id="trip-go" type="button" disabled>나라를 골라요</button>
-    <div class="trip-more"><a href="world/map/">세계지도에서 고르기</a><a href="?game=delivery" id="trip-free">목적지 없이 연주</a></div>
+    <button class="big-start trip-go" id="trip-go" type="button" disabled>나라·지역을 골라요</button>
+    <div class="trip-more"><a href="world/map/">세계지도에서 고르기</a><a href="?game=delivery" id="trip-free" aria-describedby="trip-note">목적지 없이 연주</a></div>
+    <p class="trip-note" id="trip-note">목적지 없이 정식 곡을 완주하면, 성공한 음표로 지도에서 보낼 선물이 모여요.</p>
   </main>
   <footer class="site-footer" data-site-footer data-info="info.html"></footer>
   <script src="site-footer.js"></script>
@@ -431,7 +433,7 @@
     <p id="status-message">게임을 준비하고 있어요.</p>
     <progress id="status-progress" aria-label="게임 불러오는 중"></progress>
     <button id="status-retry" type="button" hidden>다시 불러오기</button>
-    <a class="choice" href="./">게임 선택</a>
+    <a class="choice" href="./">게임 고르기</a>
   </div>
   <noscript>게임을 열려면 브라우저에서 자바스크립트를 켜 주세요.</noscript>
   <script>
@@ -544,11 +546,11 @@
 
     // The lobby always points at one next move: send what is loaded, else play a song, else punch for more stock.
     function nextMove(summary, songNeed) {
-      if (summary.ready > 0) return ['world-choice', window.walletFormat.shortGifts(summary.ready) + '개 대기 중! 지도로 보내요'];
+      if (summary.ready > 0) return ['world-choice', window.walletFormat.shortGifts(summary.ready) + '개를 지도에서 보낼 수 있어요'];
       if (summary.owned >= songNeed) {
-        return ['tile-delivery', summary.dispatched > 0 ? '나라를 골라 또 배달 가요!' : '선물 500만 개 도착! 나라를 골라 배달 가요'];
+        return ['tile-delivery', '나라·지역을 골라 연주로 배달해요.'];
       }
-      return ['tile-punch', '선물이 모자라요! 펀치로 모아 와요'];
+      return ['tile-punch', '연주에 쓸 선물이 부족해요. 선물펀치에서 모아요.'];
     }
 
     const shownWallet = {};
@@ -576,7 +578,7 @@
         setStat('wallet-sent', shortGifts(summary.dispatched));
         const badge = document.getElementById('world-badge');
         badge.hidden = summary.ready === 0;
-        badge.textContent = shortGifts(summary.ready) + '개 대기';
+        badge.textContent = shortGifts(summary.ready) + '개 보낼 수 있어요';
         const [hot, text] = nextMove(summary, Math.min(...Object.values(SONG_LIMITS)) * 10_000);
         note.textContent = text;
         note.classList.remove('error');
@@ -586,7 +588,7 @@
         for (const tile of document.querySelectorAll('.tile')) {
           tile.classList.toggle('hot', tile.id === hot);
           tile.querySelector('.flag')?.remove();
-          if (tile.id === hot) tile.insertAdjacentHTML('beforeend', '<span class="flag">지금 할 차례</span>');
+          if (tile.id === hot) tile.insertAdjacentHTML('beforeend', '<span class="flag">추천</span>');
         }
       } catch (error) {
         console.error(error);
@@ -705,9 +707,9 @@
       const date = value => value ? new Date(value).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '지금';
       const rows = [
         ['저장 시각', '지금', date(file.exportedAt)],
-        ['보유 선물', formatGifts(now.owned), formatGifts(file.owned)],
-        ['보낼 선물', formatGifts(now.ready), formatGifts(file.ready)],
-        ['누적 배달', formatGifts(now.dispatched), formatGifts(file.dispatched)],
+        ['연주에 쓸 선물', formatGifts(now.owned), formatGifts(file.owned)],
+        ['지도에서 보낼 선물', formatGifts(now.ready), formatGifts(file.ready)],
+        ['배달한 선물', formatGifts(now.dispatched), formatGifts(file.dispatched)],
         ['완료한 지역', now.completedChild + '곳', file.completedChild + '곳'],
       ];
       const body = document.getElementById('backup-rows');
@@ -782,18 +784,20 @@
     }
     const pct = place => place.sent >= place.target ? '100%' : (Math.floor(place.sent * 10000 / place.target) / 100).toFixed(2).replace(/\.?0+$/, '') + '%';
 
-    // Four suggestions: keep going, nearly done, a new country, and the most children waiting.
+    // Keep progress-based picks and highlight Korea while it can still receive gifts.
     // `luck` is drawn once per visit so the cards don't reshuffle when the player taps one.
     function suggest(places, luck) {
       const open = places.filter(place => place.sent < place.target);
       const picks = [];
       const add = (place, tag) => { if (place && !picks.some(item => item.place.id === place.id)) picks.push({ place, tag }); };
       const started = open.filter(place => place.sent > 0);
-      add(started.sort((a, b) => b.sent / b.target - a.sent / a.target)[0], '이어 가기');
+      add(started.sort((a, b) => b.sent / b.target - a.sent / a.target)[0], '배달 이어가기');
       add([...open].sort((a, b) => (a.target - a.sent) - (b.target - b.sent))[0], '금방 완료');
-      const fresh = open.filter(place => place.sent === 0);
-      add(fresh[Math.floor(luck * fresh.length)], '새 나라');
-      add([...open].sort((a, b) => (b.target - b.sent) - (a.target - a.sent))[0], '어린이 최다');
+      add([...open].sort((a, b) => (b.target - b.sent) - (a.target - a.sent))[0], '기다리는 어린이 최다');
+      const available = open.filter(place => !picks.some(item => item.place.id === place.id));
+      const korea = available.find(place => place.id === '410');
+      const fresh = available.filter(place => place.sent === 0);
+      add(korea ?? fresh[Math.floor(luck * fresh.length)], korea ? '추천' : '첫 배달 추천');
       for (const place of open) { if (picks.length >= 4) break; add(place, ''); }
       return picks.slice(0, 4);
     }
@@ -828,7 +832,7 @@
           li.append(card);
           return li;
         }));
-        if (!items.length) list.innerHTML = '<li class="empty">찾는 나라가 없어요. 다른 이름으로 찾아봐요.</li>';
+        if (!items.length) list.innerHTML = '<li class="empty">찾는 나라·지역이 없어요. 다른 이름으로 찾아봐요.</li>';
       };
       const current = () => {
         const query = search.value.trim().toLowerCase();
@@ -846,7 +850,7 @@
         render(current());
         const place = places.find(item => item.id === chosen);
         go.disabled = !place;
-        go.textContent = place ? withRo(place.name) + ' 출발!' : '나라를 골라요';
+        go.textContent = place ? withRo(place.name) + ' 출발!' : '나라·지역을 골라요';
       };
       search.addEventListener('input', refresh);
       go.addEventListener('click', () => {

@@ -27,11 +27,11 @@
         </div>
         <div class="sack">
           <dl class="wallet">
-            <div><dt><i class="gift-icon" aria-hidden="true"></i> 보낼 선물</dt><dd><span id="ready">520,000</span><small>개</small></dd></div>
-            <div><dt>누적 도착</dt><dd><span id="delivered">0</span><small>개</small></dd></div>
+            <div><dt><i class="gift-icon" aria-hidden="true"></i> 지도에서 보낼 선물</dt><dd><span id="ready">520,000</span><small>개</small></dd></div>
+            <div><dt>배달한 선물</dt><dd><span id="delivered">0</span><small>개</small></dd></div>
           </dl>
           <div class="sack-track" aria-hidden="true"><div id="sack-fill"></div></div>
-          <p class="sack-hint"><span>자루에 남은 선물</span><span id="sack-capacity"></span></p>
+          <p class="sack-hint"><span>선물 자루</span><span id="sack-capacity"></span></p>
         </div>
       </section>
       <p id="ledger-banner" class="ledger-banner" role="note" hidden></p>
@@ -62,7 +62,7 @@
               <button id="zoom-reset" type="button" aria-label="세계 전체 보기">⌂</button>
               <span id="zoom-value">100%</span>
             </div>
-            <div class="legend" aria-label="영토색 안내"><span data-medal="bronze">첫 도착 동색</span><span data-medal="silver">50% 은색</span><span data-medal="gold">100% 금색</span></div>
+            <div class="legend" aria-label="영토색 안내"><span data-medal="bronze">첫 배달 동색</span><span data-medal="silver">50% 은색</span><span data-medal="gold">100% 금색</span></div>
             <div id="rain-caption" class="rain-caption" aria-hidden="true" hidden>
               <span id="rain-title"></span><strong id="rain-amount"></strong>
             </div>
@@ -139,23 +139,24 @@
           <section class="destination-detail" aria-labelledby="place-name">
             <div class="destination-heading">
               <div><p id="place-region" class="place-region"></p><h2 id="place-name"></h2><span id="territory-status" hidden></span></div>
-              <div class="region-rate"><small>도착률</small><strong id="percent"></strong></div>
+              <div class="region-rate"><small>어린이 배달률</small><strong id="percent"></strong></div>
             </div>
             <div class="region-progress">
               <progress class="sr-only" id="progress" aria-label="선택 지역의 어린이 배달률"></progress>
               <div class="region-track" aria-hidden="true"><div id="region-projected"></div><div id="region-fill"></div></div>
-              <ol id="milestones" aria-label="도착률 달성 기준"></ol>
+              <ol id="milestones" aria-label="배달 목표"></ol>
               <p id="next-goal"></p>
             </div>
-            <div class="count-line"><span>도착 <b id="sent"></b></span><span>대상 <b id="target"></b></span></div>
-            <a class="song-link" id="song-link" hidden>이곳으로 선물배달 연주하러 가기 →</a>
-            <button type="button" id="find-waiting" hidden>선물을 기다리는 다른 나라 찾기</button>
+            <div class="count-line"><span>선물을 받은 어린이 <b id="sent"></b></span><span>전체 어린이 <b id="target"></b></span></div>
+            <a class="song-link" id="song-link" hidden>연주해서 이곳에 배달하기 →</a>
+            <a class="song-link" id="prepare-link" href="../../?game=delivery" hidden>목적지 없이 연주해 선물 모으기 →</a>
+            <button type="button" id="find-waiting" hidden>선물을 기다리는 다른 곳 찾기</button>
             <form id="form" novalidate>
               <label for="amount">보낼 선물 수량</label>
               <div class="amount-field"><i class="gift-icon" aria-hidden="true"></i><input id="amount" inputmode="numeric" autocomplete="off" aria-describedby="limit error"><span>개</span></div>
               <p class="muted" id="limit"></p>
               <div class="quick-amounts">
-                <button type="button" id="next">다음 별까지</button>
+                <button type="button" id="next">다음 목표에 필요한 수량</button>
                 <button type="button" id="ten">1만 개</button>
                 <button type="button" id="hundred">10만 개</button>
                 <button type="button" id="max">최대로</button>
@@ -165,8 +166,8 @@
                 <span id="tier-label"></span><span id="projected-label"></span>
               </div>
               <button class="send" id="send" type="submit">선물 보내기</button>
-              <button class="queue-order" id="route-add" type="button">이 나라를 경로에 담기</button>
-              <a id="route-jump" href="#route-title" class="route-jump" hidden>경로에서 한꺼번에 보내기 ↓</a>
+              <button class="queue-order" id="route-add" type="button">보낼 목록에 추가</button>
+              <a id="route-jump" href="#route-title" class="route-jump" hidden>목록에서 한꺼번에 보내기 ↓</a>
             </form>
             <div id="flight" class="flight" hidden>
               <strong id="flight-tier"></strong>
@@ -178,7 +179,7 @@
               <p id="receipt-milestone"></p>
               <dl>
                 <div><dt>이번에 도착</dt><dd id="receipt-amount"></dd></div>
-                <div><dt>남은 보낼 선물</dt><dd id="receipt-ready"></dd></div>
+                <div><dt>지도에서 보낼 선물</dt><dd id="receipt-ready"></dd></div>
               </dl>
               <div id="reroute" hidden>
                 <p id="reroute-note"></p>
@@ -192,15 +193,15 @@
         </aside>
       </div>
       <section class="route-panel" aria-labelledby="route-title">
-        <div class="route-head"><div><h2 id="route-title">여러 나라에 보내기</h2><p id="route-status">나라별 수량을 정한 뒤 경로에 담으세요.</p></div>
+        <div class="route-head"><div><h2 id="route-title">여러 나라에 보내기</h2><p id="route-status">보낼 수량을 정한 뒤 목록에 추가해요.</p></div>
           <button id="route-toggle" class="compact-button fold-button" type="button" aria-expanded="true" aria-controls="route-body">접기</button></div>
         <div id="route-body">
-          <label for="route-priority" class="route-priority">자동 카메라 <select id="route-priority"><option value="progress">도착률 달성 우선</option><option value="amount">보낸 수량 우선</option></select></label>
+          <label for="route-priority" class="route-priority">배달 순서 <select id="route-priority"><option value="progress">더 높은 목표를 달성하는 곳부터</option><option value="amount">이번에 많이 보내는 곳부터</option></select></label>
           <div id="route-list" class="route-list"></div>
-          <button type="button" id="route-launch" class="send" disabled>경로 출발</button>
+          <button type="button" id="route-launch" class="send" disabled>목록의 선물 보내기</button>
         </div>
       </section>
-      <p class="preview-note" id="preview-note">237개 지역에 선물을 보낼 수 있어요. 보낸 선물은 이 기기에 저장돼요.</p>
+      <p class="preview-note" id="preview-note">237개 지역에 선물을 보낼 수 있어요. 배달 기록은 이 브라우저에 저장돼요.</p>
     </main>
   </div>
   <footer class="site-footer" data-site-footer data-info="../../web/info.html"></footer>

@@ -154,7 +154,7 @@ func start_round() -> void:
 	panel.hide()
 	pause_button.show()
 	hint.show()
-	hint.text = "골라서 두드려요! 쉼표 상자는 시간 +"
+	hint.text = "시간 상자를 열면 남은 시간이 늘어요!"
 	if get_viewport().gui_get_focus_owner() != null:
 		get_viewport().gui_get_focus_owner().release_focus()
 	run_token += 1
@@ -376,7 +376,7 @@ func pause_round() -> void:
 		player.stop()
 	haptics.stop()
 	pause_button.hide()
-	show_panel("잠깐 쉬기", "", "상자는 지금 모습 그대로 기다려요.", "", "이어서 하기")
+	show_panel("잠시 쉬어요", "", "남은 시간과 상자 상태 그대로 이어서 해요.", "", "이어서 하기")
 
 func show_results() -> void:
 	state = State.RESULTS
@@ -439,15 +439,15 @@ func show_wallet_result(result: Dictionary) -> void:
 	if state != State.RESULTS:
 		return
 	if not result.get("ok", false):
-		wallet_label.text = "이 기기에 선물을 기록하지 못했어요."
+		wallet_label.text = "선물 기록을 저장하지 못했어요."
 		wallet_label.add_theme_color_override("font_color", Kit.WARN)
 		return
 	var balances: Dictionary = result["receipt"].get("balances", wallet.summary)
 	var owned := int(balances.get("owned", 0))
 	if data.gifts > 0:
-		wallet_label.text = "+%s개 적립  →  보유 선물 %s개" % [GiftWallet.short(data.gifts * GiftWallet.BUNDLE), GiftWallet.short(owned)]
+		wallet_label.text = "연주에 쓸 선물 %s개 추가 · 이제 %s개" % [GiftWallet.short(data.gifts * GiftWallet.BUNDLE), GiftWallet.short(owned)]
 	else:
-		wallet_label.text = "이번엔 담은 선물이 없어요  ·  보유 선물 %s개" % GiftWallet.short(owned)
+		wallet_label.text = "이번에 모은 선물 0개 · 연주에 쓸 선물 %s개" % GiftWallet.short(owned)
 	wallet_label.add_theme_color_override("font_color", GOLD)
 
 # One punch gift is a bundle of 10,000 in the shared wallet, so results read in the same 만 units.
@@ -477,7 +477,7 @@ static func next_goal(gifts: int, previous_best: int, improved: bool) -> String:
 	for medal in MEDALS:
 		if gifts < medal[1]:
 			return "%s까지 %s개 남았어요!" % [medal[0], gift_amount(medal[1] - gifts)]
-	return "금메달! 쉼표 상자를 먼저 열면 판이 길어져요"
+	return "금메달! 시간 상자를 먼저 열어 봐요."
 
 func show_panel(title: String, result: String, body: String, best: String, action: String) -> void:
 	popup_title.text = title
@@ -520,7 +520,7 @@ func update_hud(at: int) -> void:
 	timer.scale = Vector2.ONE * (1.0 + beat + bonus_pop)
 	bonus_label.visible = bonus_age >= 0 and bonus_age < 1200
 	bonus_label.modulate.a = clampf(1.0 - (bonus_age - 800) / 400.0, 0.0, 1.0)
-	tally.text = str(board.displayed_gifts)
+	tally.text = "%s개" % gift_amount(board.displayed_gifts)
 	clock_fill.size.x = maxf(14.0, clock_track.size.x * minf(1.0, float(remaining) / Round.BASE_DURATION_MS))
 	var fill_color := TIME_BLUE if remaining > Round.BASE_DURATION_MS else (GOLD if not warning else RED)
 	(clock_fill.get_theme_stylebox("panel") as StyleBoxFlat).bg_color = fill_color
@@ -573,7 +573,7 @@ func build_ui() -> void:
 	icon.size = Vector2(58, 58)
 	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	counter.add_child(icon)
-	tally = text_label("0", 50, CREAM)
+	tally = text_label("0개", 32, CREAM)
 	tally.position = Vector2(78, 6)
 	tally.add_theme_color_override("font_outline_color", Kit.OUTLINE)
 	tally.add_theme_constant_override("outline_size", 6)
@@ -709,10 +709,10 @@ func build_ui() -> void:
 	var actions := HBoxContainer.new()
 	actions.add_theme_constant_override("separation", 8)
 	content.add_child(actions)
-	var back := quiet_button("다른 게임")
+	var back := quiet_button("게임 고르기")
 	back.pressed.connect(leave_to_picker)
 	actions.add_child(back)
-	# Punch gifts go to 보유 선물, which songs deliver; the map only sends 보낼 선물.
+	# Punch gifts replenish the stock used to play delivery songs.
 	world_button = quiet_button("선물배달 가기")
 	world_button.pressed.connect(wallet.choose_destination)
 	actions.add_child(world_button)

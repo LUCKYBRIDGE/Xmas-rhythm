@@ -275,7 +275,7 @@ func test_game() -> void:
 	check(not game.vibration_controls.visible, "The result keeps the pause-only settings hidden")
 	check(Records.new(save_path).best_gifts == total, "The 30-second best score must reload locally")
 	await process_frame
-	check(game.wallet_label.text.contains("+%d만개 적립".replace("만개", "만 개") % total) or game.wallet_label.text.contains("적립"),
+	check(game.wallet_label.text.begins_with("연주에 쓸 선물 ") and game.wallet_label.text.contains("개 추가"),
 		"Results credit the round's gifts to the shared wallet: " + game.wallet_label.text)
 	var credited: Dictionary = game.wallet.apply_local({"type": "summary"})["summary"]
 	check(int(credited["owned"]) == 5_000_000 + total * 10_000 and int(credited["earnedBundles"]) == total,

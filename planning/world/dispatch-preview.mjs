@@ -215,7 +215,7 @@ function setup(fixture, createDeliveryMap, ledger) {
     get("ready").textContent = format(state.ready);
     get("delivered").textContent = format(state.dispatched);
     get("sack-fill").style.width = Math.min(100, state.ready * 100 / sackCapacity) + "%";
-    get("sack-capacity").textContent = wallet ? (state.ready ? "연주로 모은 선물" : "선물배달 연주로 채워요") : "연습판 · 처음 " + format(practiceReady) + "개";
+    get("sack-capacity").textContent = wallet ? (state.ready ? "지금 보낼 수 있어요" : "목적지 없이 연주해 모을 수 있어요") : "연습 모드 · 처음 " + format(practiceReady) + "개";
     get("percent").textContent = percent;
     const medal = territoryMedal(sent, target);
     get("territory-status").dataset.medal = medal || "";
@@ -226,7 +226,7 @@ function setup(fixture, createDeliveryMap, ledger) {
     get("progress").setAttribute("aria-valuetext", percent);
     get("region-fill").style.width = (sent * 100 / target) + "%";
     get("region-projected").style.width = (projected * 100 / target) + "%";
-    get("sent").textContent = format(sent) + "개";
+    get("sent").textContent = format(sent) + "명";
     get("target").textContent = format(target) + "명";
     for (const level of markers) {
       const reached = sent * 100 >= target * level.percent;
@@ -238,23 +238,25 @@ function setup(fixture, createDeliveryMap, ledger) {
 
   function renderForm({ raw, amount, limit, remaining, valid, projected }, goal) {
     const tier = valid ? deliveryStyle(amount) : null;
-    get("limit").textContent = "최대 " + format(limit) + "개 · 남은 인원 " + format(remaining) + "명";
+    get("limit").textContent = "최대 " + format(limit) + "개까지 보낼 수 있어요 · 기다리는 어린이 " + format(remaining) + "명";
     get("next").disabled = !goal || goal.amount > limit;
+    get("next").textContent = goal ? goal.percent + "%에 필요한 수량" : "다음 목표에 필요한 수량";
     get("ten").disabled = limit < 10000;
     get("hundred").disabled = limit < 100000;
     get("max").disabled = limit === 0;
-    get("max").textContent = limit && limit === remaining ? "남은 인원 채우기" : "최대로";
+    get("max").textContent = limit && limit === remaining ? "기다리는 어린이 수만큼" : "최대로";
     get("send").disabled = !valid || orders.length > 0;
     get("send").textContent = valid ? format(amount) + "개 보내기" : "선물 보내기";
     get("route-jump").hidden = orders.length === 0;
-    get("route-jump").textContent = "경로에 " + orders.length + "곳 · 한꺼번에 보내기 ↓";
+    get("route-jump").textContent = "보낼 목록 " + orders.length + "곳 ↓";
     get("amount").disabled = limit === 0;
+    get("prepare-link").hidden = !wallet || state.ready > 0 || remaining === 0;
     get("amount").setAttribute("aria-invalid", String(!!raw && !valid));
     get("route-add").disabled = !valid;
-    get("route-add").textContent = orders.some(({ id }) => id === state.place.id) ? "경로 수량 바꾸기" : "이 나라를 경로에 담기";
+    get("route-add").textContent = orders.some(({ id }) => id === state.place.id) ? "이곳에 보낼 수량 바꾸기" : "보낼 목록에 추가";
     get("error").textContent = remaining === 0 ? "이곳의 어린이 배달을 완료했어요."
-      : limit === 0 ? "보낼 선물이 모두 도착했어요."
-      : raw && !valid ? "1개부터 " + format(limit) + "개까지 정수로 입력해 주세요." : "";
+      : limit === 0 ? "지도에서 보낼 선물이 없어요."
+      : raw && !valid ? "1개부터 " + format(limit) + "개까지, 1개 단위로 입력해 주세요." : "";
     get("flight-preview").hidden = !tier;
     get("tier-label").textContent = tier?.title || "";
     get("projected-label").textContent = tier ? "도착 후 " + formatPercent(projected, state.place.target) : "";
@@ -269,8 +271,8 @@ function setup(fixture, createDeliveryMap, ledger) {
     get("place-region").textContent = state.place.region;
     renderGauges(order.sent, ready ? order.projected : order.sent);
     get("next-goal").textContent = goal
-      ? "다음 별 " + goal.percent + "%까지 " + format(goal.amount) + "개 남음"
-      : "모든 배달 별을 밝혔어요.";
+      ? "다음 목표 " + goal.percent + "%까지 선물 " + format(goal.amount) + "개 남음"
+      : "이곳의 어린이 배달을 완료했어요.";
     renderForm(order, goal);
     get("search").disabled = busy;
     get("map-search").hidden = busy;
@@ -354,17 +356,21 @@ function setup(fixture, createDeliveryMap, ledger) {
         if (focused === order.id && !button.disabled) button.focus({ preventScroll: true });
       } else {
         button.textContent = place.name + " · " + format(order.amount) + "개 ×";
-        button.setAttribute("aria-label", place.name + "을 경로에서 빼기");
+        button.setAttribute("aria-label", place.name + "을 보낼 목록에서 빼기");
         button.onclick = () => { orders = orders.filter(({ id }) => id !== order.id); render(); };
         list.append(button);
       }
     }
     camera.hidden = !route;
     get("route-priority").disabled = state.stage === "flying";
-    get("route-launch").disabled = !orders.length || state.stage === "flying";
+    const launch = get("route-launch");
+    launch.disabled = !orders.length || state.stage === "flying";
+    launch.textContent = route ? "목록의 선물 배달 중…"
+      : orders.length ? orders.length + "곳에 선물 " + format(reservedAmount(orders)) + "개 보내기"
+      : "목록의 선물 보내기";
     status.textContent = route ? route.done.length + " / " + entries.length + "곳 도착"
-      : orders.length ? orders.length + "곳 · 총 " + format(reservedAmount(orders)) + "개를 담았어요."
-      : routeSummary || "나라별 수량을 정한 뒤 경로에 담으세요.";
+      : orders.length ? orders.length + "곳 · 총 " + format(reservedAmount(orders)) + "개를 목록에 추가했어요."
+      : routeSummary || "보낼 수량을 정한 뒤 목록에 추가해요.";
   }
 
   function switchRouteCamera(id) {
@@ -401,7 +407,7 @@ function setup(fixture, createDeliveryMap, ledger) {
     if (result.ok) return true;
     const reasons = { INSUFFICIENT_STOCK: "보낼 선물이 모자라요.", OVER_TARGET: "남은 어린이 수보다 많아요.",
       LOCKED_COHORT: "아직 열리지 않은 연령대예요." };
-    showSaveError(reasons[result.code] ?? "이 기기에 기록하지 못했어요. 다시 시도해 주세요.");
+    showSaveError(reasons[result.code] ?? "배달 기록을 저장하지 못했어요. 다시 시도해 주세요.");
     const latest = await Promise.all([wallet.summary(), wallet.deliveries("child")]).catch(() => null);
     if (latest) state = { ...state, ready: latest[0].ready, dispatched: latest[0].dispatched, sent: latest[1] };
     render();
@@ -756,9 +762,9 @@ try {
   const fixture = await response.json();
   const banner = get("ledger-banner");
   banner.hidden = !ledger.practice;
-  banner.textContent = ledger.failed ? "이 기기에 기록을 저장할 수 없어 연습판으로 열었어요. 보낸 선물은 새로고침하면 사라져요."
-    : "연습판이에요. 보낸 선물은 저장되지 않아요.";
-  if (ledger.practice) get("preview-note").textContent = "연습판 · 237개 지역에 보내 볼 수 있어요. 새로고침하면 연습 기록이 초기화됩니다.";
+  banner.textContent = ledger.failed ? "이 브라우저에 배달 기록을 저장할 수 없어 연습 모드로 열었어요. 새로고침하면 이번 기록이 사라져요."
+    : "연습 모드에서는 배달 기록을 저장하지 않아요.";
+  if (ledger.practice) get("preview-note").textContent = "연습 모드 · 237개 지역에 보낼 수 있어요. 새로고침하면 연습 기록이 사라져요.";
   const enterMap = setup(fixture, createDeliveryMap, ledger);
   get("load-status").hidden = true;
   get("atlas").hidden = false;

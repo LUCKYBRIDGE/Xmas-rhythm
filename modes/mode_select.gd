@@ -54,7 +54,7 @@ func _ready() -> void:
 	var actions := HBoxContainer.new()
 	actions.add_theme_constant_override("separation", 12)
 	preview.add_child(actions)
-	back_button = mode_button("게임 선택", false)
+	back_button = mode_button("게임 고르기", false)
 	back_button.custom_minimum_size.y = 83
 	back_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	back_button.add_theme_font_size_override("font_size", Fonts.step(30))

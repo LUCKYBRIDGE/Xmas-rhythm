@@ -40,8 +40,8 @@ const TOUCH_VIBRATION_MS := 60
 const TEST_VIBRATION_MS := 160
 const TOUCH_BUTTON_HEIGHT := 100.0
 const EDGE_CONTACT := 4000000
-const RESULT_GROUPS := [["최고", ["perfect"]], ["훌륭", ["great"]], ["보통", ["good", "okay"]], ["별로", ["bad", "miss"]]]
-const RECORD_LABELS := {"accuracy": "정확도", "score": "점수", "delivered": "배달", "combo": "콤보"}
+const RESULT_GROUPS := [["최고", ["perfect"]], ["훌륭", ["great"]], ["보통", ["good", "okay"]], ["별로·놓침", ["bad", "miss"]]]
+const RECORD_LABELS := {"accuracy": "정확도", "score": "점수", "delivered": "성공 음표", "combo": "콤보"}
 
 enum Run { MENU, PLAYING, PAUSED, COUNT_IN, COMPLETE, BRIEFING }
 
@@ -370,7 +370,7 @@ func build_interface() -> void:
 	briefing_box.add_child(song_actions)
 	# One way forward (연주 시작); the rest are quiet so the start button is the only thing that pops.
 	song_actions.add_theme_constant_override("separation", 8)
-	briefing_map_button = quiet_button("구간 연습")
+	briefing_map_button = quiet_button("마디 골라 연습")
 	briefing_map_button.pressed.connect(show_route_map)
 	song_actions.add_child(briefing_map_button)
 	var back := quiet_button("곡 고르기")
@@ -427,7 +427,7 @@ func build_interface() -> void:
 	result_world_button.pressed.connect(func(): wallet.open_world(result_run_id))
 	result_world_button.hide()
 	dialog.add_child(result_world_button)
-	resume_button = button("계속하기",true)
+	resume_button = button("이어서 하기", true)
 	resume_button.pressed.connect(resume_game)
 	dialog.add_child(resume_button)
 	next_button = button("징글벨 연주",true)
@@ -449,7 +449,7 @@ func build_interface() -> void:
 	effects_button.pressed.connect(toggle_effects)
 	effects_button.hide()
 	exit_actions.add_child(effects_button)
-	result_map_button = quiet_button("구간 고르기")
+	result_map_button = quiet_button("마디 골라 연습")
 	result_map_button.pressed.connect(show_route_map)
 	exit_actions.add_child(result_map_button)
 	vibration_test_button = quiet_button("진동 테스트")
@@ -463,7 +463,7 @@ func build_interface() -> void:
 	map_panel = panel(180, 0)
 	var map_body := panel_body(map_panel)
 	map_body.add_theme_constant_override("separation", 13)
-	map_body.add_child(label("구간 연습", 46, CREAM, true))
+	map_body.add_child(label("마디 골라 연습", 46, CREAM, true))
 	route_view = DeliveryRoute.new()
 	route_view.route_selected.connect(on_route_selected)
 	map_body.add_child(route_view)
@@ -503,6 +503,7 @@ func build_home() -> void:
 			wordmark.add_child(note)
 	home_hint = label("", 22, GOLD, true)
 	wallet_line = label("", 24, GOLD, true)
+	wallet_line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	wallet_line.add_theme_stylebox_override("normal", Kit.inset())
 	home.add_child(wallet_line)
 	destination_button = button("", false)
@@ -515,7 +516,7 @@ func build_home() -> void:
 	var tabs := HBoxContainer.new()
 	tabs.add_theme_constant_override("separation", 12)
 	home.add_child(tabs)
-	for caption in ["곡 연주", "구간 연습"]:
+	for caption in ["곡 연주", "마디 골라 연습"]:
 		var practice := not home_tabs.is_empty()
 		var tab := choice_button(caption, set_home_practice.bind(practice))
 		tab.custom_minimum_size.y = 64.0
@@ -535,7 +536,7 @@ func build_home() -> void:
 	var footer := HBoxContainer.new()
 	footer.add_theme_constant_override("separation", 8)
 	home.add_child(footer)
-	var practice_button := quiet_button("연습곡")
+	var practice_button := quiet_button("첫 배달 연습")
 	practice_button.pressed.connect(open_home_song.bind("practice"))
 	footer.add_child(practice_button)
 	home_songs["practice"] = {"card": practice_button, "compact": true,
@@ -543,7 +544,7 @@ func build_home() -> void:
 	guide_button = quiet_button("연주하는 법")
 	guide_button.pressed.connect(show_guide)
 	footer.add_child(guide_button)
-	var mode_select_button := quiet_button("다른 게임")
+	var mode_select_button := quiet_button("게임 고르기")
 	mode_select_button.pressed.connect(show_mode_select)
 	footer.add_child(mode_select_button)
 
@@ -559,7 +560,7 @@ func build_home() -> void:
 		instructions.add_child(label(step[0], 28, GOLD))
 		instructions.add_child(label(step[1], 25, CREAM))
 	instructions.add_child(label("두 음표가 나란히 오면 둘 다 함께 눌러요.", 25, CREAM))
-	instructions.add_child(label("악보로 연주할 땐 어느 쪽 버튼이든 눌러요. 음표 색은 손이에요: 분홍 왼쪽 · 파랑 오른쪽.", 23, MUTED))
+	instructions.add_child(label("악보로 연주할 땐 편한 쪽 버튼을 눌러요.", 23, MUTED))
 	instructions.add_child(label("키보드   A · S  /  ← · →  /  Ctrl · Space", 22, MUTED, true))
 	guide_close = button("곡 고르기", true)
 	guide_close.custom_minimum_size.y = TOUCH_BUTTON_HEIGHT
@@ -634,7 +635,7 @@ func set_home_practice(practice: bool) -> Button:
 	home_practice = practice
 	home_tabs[0].set_pressed_no_signal(not practice)
 	home_tabs[1].set_pressed_no_signal(practice)
-	home_hint.text = "연습할 곡을 누르고 마디를 골라요" if practice else "곡을 누르면 출발해요 · 빨간 곡부터 추천!"
+	home_hint.text = "곡을 고르고 연습할 마디를 골라요." if practice else "곡을 고른 뒤 연주를 시작해요."
 	destination_button.visible = OS.has_feature("web") and not practice
 	# Featured: the easiest song not yet cleared once; the one red card on the screen.
 	# Cleared means a best of at least "보통이에요" (60%), so a run where nothing landed doesn't skip a song.
@@ -710,7 +711,7 @@ func show_briefing(which: String) -> void:
 	briefing_title.text = song.title
 	var best := records.best_for(which)
 	# One line under the title: how hard, how many gifts per note, and the best so far.
-	var level := "%s  %s" % [level_stars(which), GiftWallet.multiplier_text(which)] if GiftWallet.is_formal(which) else "연습곡"
+	var level := "%s  %s" % [level_stars(which), GiftWallet.multiplier_text(which)] if GiftWallet.is_formal(which) else "첫 배달 연습"
 	briefing_record.text = level + "  ·  " + ("첫 도전!" if best.is_empty() else "최고기록 %d%%" % floori(float(best.get("accuracy", 0.0))))
 	briefing_record.show()
 	briefing_view.configure(song)
@@ -884,7 +885,7 @@ func pause_game() -> void:
 	intermission_title.show()
 	result_stars.hide()
 	grade_badge.hide()
-	intermission_body.text = "한 마디를 세고 멈춘 구간부터 이어가요."
+	intermission_body.text = "한 마디를 센 뒤 멈춘 마디부터 다시 연주해요."
 	intermission_record.hide()
 	intermission_grades.hide()
 	result_metrics.hide()
@@ -1001,8 +1002,7 @@ func complete_round() -> void:
 		intermission_record.text = reward
 		if active_section.has("baseline"):
 			var baseline: float = active_section["baseline"]
-			intermission_record.text = "이 구간 %.1f%% → %.1f%%  (%s%%p)" % [
-				baseline, accuracy, signed_change(accuracy - baseline)]
+			intermission_record.text = "마디 정확도 %.1f%% → %.1f%%" % [baseline, accuracy]
 			if not reward.is_empty():
 				intermission_record.text += "\n" + reward
 		section_offer = active_section.duplicate()
@@ -1104,11 +1104,8 @@ func map_reward_line(report: Dictionary) -> String:
 	return "  ·  ".join(rewards)
 
 func record_line(best: Dictionary) -> String:
-	return "최고기록  %.1f%% · %d점 · %d집 · %d콤보" % [
+	return "최고기록  %.1f%% · %d점 · 성공 음표 %d개 · %d콤보" % [
 		best.get("accuracy", 0.0), best.get("score", 0), best.get("delivered", 0), best.get("combo", 0)]
-
-func signed_change(change: float) -> String:
-	return ("+" if change > 0.0001 else "") + ("%.1f" % (0.0 if absf(change) < 0.0001 else change))
 
 func grade_counts() -> Array[int]:
 	var counts: Array[int] = [0, 0, 0, 0]
@@ -1116,7 +1113,7 @@ func grade_counts() -> Array[int]:
 		for i in range(RESULT_GROUPS.size()):
 			if str(result["grade"]) in RESULT_GROUPS[i][1]:
 				counts[i] += 1
-	# Notes never reached (stopped early) still count as 별로.
+	# Notes never reached still count in the last group.
 	counts[3] += maxi(0, chart.notes.size() - judge.results.size())
 	return counts
 
@@ -1124,11 +1121,11 @@ func grade_counts() -> Array[int]:
 func next_goal_line(accuracy: float) -> String:
 	for goal in [[60.0, "보통"], [90.0, "훌륭"], [95.0, "최고"]]:
 		if accuracy < goal[0]:
-			return "다음 목표  %s까지 %d%%만 더!" % [goal[1], ceili(goal[0] - accuracy)]
+			return "다음 목표  %s · 정확도 %d%%" % [goal[1], int(goal[0])]
 	return "최고예요! 더 어려운 곡에도 도전해 봐요"
 
 func update_tally() -> void:
-	delivery_tally.text = "배달 %d/%d" % [delivered, chart.notes.size()]
+	delivery_tally.text = "성공 음표 %d/%d" % [delivered, chart.notes.size()]
 	if not active_section.is_empty():
 		delivery_tally.text = Review.section_name(active_section) + " 연습 · " + delivery_tally.text
 
@@ -1329,7 +1326,7 @@ func set_score_mode(use_score: bool) -> void:
 	settings.save(SETTINGS_PATH)
 
 func update_mode_controls() -> void:
-	score_button.text = "음표 보기" if score_visible else "악보 보기"
+	score_button.text = "떨어지는 음표" if score_visible else "악보로 연주"
 	mode_buttons[0].set_pressed_no_signal(not score_visible)
 	mode_buttons[1].set_pressed_no_signal(score_visible)
 	mode_hint.text = "편한 쪽 버튼으로 음표 길이만큼 눌러요." if score_visible else "음표가 내려오는 쪽 버튼을 눌러요."
@@ -1564,19 +1561,8 @@ func update_wallet_line() -> void:
 		wallet_line.text = "선물 기록을 불러오는 중…"
 		return
 	update_destination_button()
-	wallet_line.text = "보유 선물 %s개  ·  보낼 선물 %s개" % [
+	wallet_line.text = "연주에 쓸 선물 %s개  ·  지도에서 보낼 선물 %s개" % [
 		GiftWallet.short(int(wallet.summary.get("owned", 0))), GiftWallet.short(int(wallet.summary.get("ready", 0)))]
-
-# Korean particle by the last syllable: 받침이 있으면 first, 없으면 second (ㄹ 받침 + 로 counts as none).
-static func with_josa(word: String, after_batchim: String, after_vowel: String) -> String:
-	if word.is_empty():
-		return word
-	var code := word.unicode_at(word.length() - 1)
-	if code < 0xAC00 or code > 0xD7A3:
-		return word + after_vowel
-	var batchim := (code - 0xAC00) % 28
-	var has := batchim != 0 and not (after_vowel == "로" and batchim == 8)
-	return word + (after_batchim if has else after_vowel)
 
 static func percent_text(sent: int, target: int) -> String:
 	if sent >= target:
@@ -1626,13 +1612,12 @@ func update_briefing_cost() -> void:
 		briefing_cost.text = "선물 %s개가 부족해요.\n선물펀치에서 모아 오면 출발해요!" % GiftWallet.short(missing)
 		start_button.text = "선물펀치에서 모으기"
 	else:
-		var place := (with_josa(destination["name"], "으로", "로") + " ") if not destination.is_empty() else ""
-		var percent: int = GiftWallet.SONG_LEVELS.get(briefing_song, [1, 100])[1]
-		briefing_cost.text = "선물 %s개 싣고 %s출발!\n음표 1개 = 선물 %s개 · 잘 치면 최대 +30%%" % [
-			GiftWallet.short(GiftWallet.need_for(briefing_song)), place,
-			GiftWallet.short(GiftWallet.BUNDLE * percent / 100)]
+		var gift_destination := "%s에 바로 배달해요." % destination["name"] if not destination.is_empty() \
+			else "연주를 마치면 지도에서 보낼 수 있어요."
+		briefing_cost.text = "시작에 필요한 선물 %s개\n완주하면 성공 음표 1개당 선물 1만 개를 써요.\n%s" % [
+			GiftWallet.short(GiftWallet.need_for(briefing_song)), gift_destination]
 		if briefing_harmony:
-			briefing_cost.text += "\n화음과 겹치는 음이 나와요!"
+			briefing_cost.text += "\n음표가 함께 오면 두 버튼을 동시에 눌러요."
 		start_button.text = "연주 시작"
 
 func on_start_pressed() -> void:
@@ -1687,7 +1672,7 @@ func settle_round(is_excerpt: bool) -> void:
 		if Grades.delivered(result["grade"]):
 			count += 1
 	if run_id.is_empty():
-		result_wallet.text = "선물이 부족해 정산하지 못했어요." if run_error == "INSUFFICIENT_STOCK" else "이 기기에 선물을 기록하지 못했어요."
+		result_wallet.text = "연주에 쓸 선물이 부족해 배달을 기록하지 못했어요." if run_error == "INSUFFICIENT_STOCK" else "선물 기록을 저장하지 못했어요."
 		result_wallet.add_theme_color_override("font_color", Kit.WARN)
 		return
 	result_wallet.text = "선물을 정리하는 중…"
@@ -1700,7 +1685,7 @@ func on_round_settled(result: Dictionary, count: int, token: int) -> void:
 	if state != Run.COMPLETE or token != run_token:
 		return
 	if not result.get("ok", false):
-		result_wallet.text = "이 기기에 선물을 기록하지 못했어요."
+		result_wallet.text = "선물 기록을 저장하지 못했어요."
 		result_wallet.add_theme_color_override("font_color", Kit.WARN)
 		close_delivery_arrival([])
 		return
@@ -1716,23 +1701,23 @@ func on_round_settled(result: Dictionary, count: int, token: int) -> void:
 		var sent := int(arrival.get("sent", 0))
 		destination["sent"] = sent
 		var place: String = destination.get("name", "목적지")
-		if bool(arrival.get("completed", false)):
-			result_wallet.text = "%s 어린이 모두에게 도착! 완료!" % place
-		elif amount > 0:
+		if amount > 0:
 			result_wallet.text = "%s에 선물 %s개 도착!" % [place, GiftWallet.short(amount)]
-			fill_line = "%s 채움" % percent_text(sent, target)
+			fill_line = "어린이 배달률 %s" % percent_text(sent, target)
 		elif sent < target:
-			# Missed notes cost nothing: only gifts that made it onto the sleigh leave the stock.
-			result_wallet.text = "%s에 도착한 선물이 없어요.\n보유 선물은 그대로예요." % place
+			result_wallet.text = "%s에 도착한 선물이 없어요." % place
 		else:
-			result_wallet.text = "%s 이미 모두 받았어요. 선물은 보낼 선물로 모아 두었어요." % with_josa(place, "은", "는")
-		if amount > 0 and amount < loaded:
-			result_wallet.text += "\n남은 %s개는 보낼 선물로" % GiftWallet.short(loaded - amount)
+			result_wallet.text = "%s의 어린이 배달은 이미 완료됐어요." % place
+		if amount < loaded:
+			result_wallet.text += "\n남은 %s개는 지도에서 보낼 수 있어요." % GiftWallet.short(loaded - amount)
 		result_run_id = str(result["receipt"].get("runId", ""))
 		result_world_button.text = "다른 목적지 찾기" if amount == 0 and loaded > 0 else "지도에서 보기"
 	else:
-		result_wallet.text = "보낼 선물 +%s개  →  모두 %s개" % [GiftWallet.short(loaded), GiftWallet.short(ready)]
+		result_wallet.text = "지도에서 보낼 선물 %s개 추가 · 이제 %s개" % [GiftWallet.short(loaded), GiftWallet.short(ready)] \
+			if loaded > 0 else "이번 연주로 모인 선물이 없어요."
 		result_world_button.text = "세계지도에서 선물 보내기"
+	result_wallet.text += "\n연주에 쓴 선물 %s개" % GiftWallet.short(count * GiftWallet.BUNDLE) \
+		if count > 0 else "\n연주에 쓸 선물은 그대로예요."
 	# Grade bonus first: it is the part of the result the player earned by playing well (or lost by playing badly).
 	var bonus := int(result["receipt"].get("bonusBundles", 0))
 	var grade_label: String = Grades.FEEDBACK.get(str(result["receipt"].get("grade", "")), {}).get("label", "")
@@ -1743,10 +1728,10 @@ func on_round_settled(result: Dictionary, count: int, token: int) -> void:
 	if not fill_line.is_empty():
 		causes.append(fill_line)
 	if level_pct > 100:
-		causes.append("난이도 ×%d.%d" % [level_pct / 100, level_pct % 100 / 10])
+		causes.append("배달 선물 ×%d.%d" % [level_pct / 100, level_pct % 100 / 10])
 	var grade_pct := int(GiftWallet.GRADE_BONUS.get(str(result["receipt"].get("grade", "")), 0))
 	if grade_pct != 0 and not grade_label.is_empty():
-		causes.append("%s %s%d%%" % [grade_label, "+" if grade_pct > 0 else "-", absi(grade_pct)])
+		causes.append("%s · 배달 선물 %s%d%%" % [grade_label, "+" if grade_pct > 0 else "-", absi(grade_pct)])
 	if not causes.is_empty():
 		result_wallet.text += "\n" + "  ·  ".join(causes)
 	if bonus > 0:
