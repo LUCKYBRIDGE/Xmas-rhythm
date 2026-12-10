@@ -719,7 +719,7 @@ func build_ui() -> void:
 	back.pressed.connect(leave_to_picker)
 	actions.add_child(back)
 	# Punch gifts replenish the stock used to play delivery songs.
-	world_button = quiet_button("선물배달 가기", "songs")
+	world_button = quiet_button("모은 선물로 배달하기", "songs")
 	world_button.pressed.connect(wallet.choose_destination)
 	actions.add_child(world_button)
 	vibration_controls = HBoxContainer.new()

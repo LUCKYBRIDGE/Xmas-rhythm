@@ -1718,7 +1718,6 @@ func on_round_settled(result: Dictionary, count: int, token: int) -> void:
 		return
 	var ready := int(result["receipt"].get("balances", {}).get("ready", 0))
 	var arrival: Dictionary = result["receipt"].get("arrival", {})
-	var fill_line := ""
 	# Gifts the song actually put on the sleigh: successful notes after difficulty and grade.
 	var loaded := int(result["receipt"].get("gifts", count * GiftWallet.BUNDLE))
 	if not arrival.is_empty():
@@ -1729,8 +1728,7 @@ func on_round_settled(result: Dictionary, count: int, token: int) -> void:
 		destination["sent"] = sent
 		var place: String = destination.get("name", "목적지")
 		if amount > 0:
-			result_wallet.text = "%s에 선물 %s개 도착!" % [place, GiftWallet.short(amount)]
-			fill_line = "어린이 배달률 %s" % percent_text(sent, target)
+			result_wallet.text = "%s에 선물 %s개 도착! · 배달률 %s" % [place, GiftWallet.short(amount), percent_text(sent, target)]
 		elif sent < target:
 			result_wallet.text = "%s에 도착한 선물이 없어요." % place
 		else:
@@ -1752,15 +1750,13 @@ func on_round_settled(result: Dictionary, count: int, token: int) -> void:
 	# Say where the change came from: difficulty multiplies, the grade adds or takes off a percentage.
 	# A ★5 run graded 별로예요 still gains overall, and must not read as a reward for 별로예요.
 	var causes: PackedStringArray = []
-	if not fill_line.is_empty():
-		causes.append(fill_line)
 	if level_pct > 100:
-		causes.append("배달 선물 ×%d.%d" % [level_pct / 100, level_pct % 100 / 10])
+		causes.append("난이도 ×%d.%d" % [level_pct / 100, level_pct % 100 / 10])
 	var grade_pct := int(GiftWallet.GRADE_BONUS.get(str(result["receipt"].get("grade", "")), 0))
 	if grade_pct != 0 and not grade_label.is_empty():
-		causes.append("%s · 배달 선물 %s%d%%" % [grade_label, "+" if grade_pct > 0 else "-", absi(grade_pct)])
+		causes.append("%s %s%d%%" % [grade_label, "+" if grade_pct > 0 else "-", absi(grade_pct)])
 	if not causes.is_empty():
-		result_wallet.text += "\n" + "  ·  ".join(causes)
+		result_wallet.text += "\n배달량: " + "  ·  ".join(causes)
 	if bonus > 0:
 		haptics.play("record")
 	elif bonus < 0:
