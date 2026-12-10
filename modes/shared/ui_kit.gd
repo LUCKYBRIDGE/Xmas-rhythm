@@ -36,6 +36,8 @@ const WARN := Color("#ffb59e")         # short of gifts
 const DANGER := Color("#ff8f8f")       # time running out
 const SELECTED := Color("#dfe9fd")     # chosen tab
 
+const Motion = preload("res://modes/shared/motion.gd")
+
 const SMALL := 12
 const MEDIUM := 20
 const PILL := 999
@@ -96,6 +98,7 @@ static func style_button(element: Button, face: Color, padding := -1.0) -> void:
 		style.content_margin_right = padding
 		element.add_theme_stylebox_override(key, style)
 	element.add_theme_stylebox_override("focus", focus())
+	Motion.pressable(element)
 
 ## A low, borderless button for secondary actions: readable, but never mistaken for a start button.
 static func style_quiet(element: Button) -> void:
@@ -106,6 +109,7 @@ static func style_quiet(element: Button) -> void:
 	element.add_theme_stylebox_override("hover", flat(Color(1, 1, 1, 0.10), SMALL))
 	element.add_theme_stylebox_override("pressed", flat(Color(1, 1, 1, 0.10), SMALL))
 	element.add_theme_stylebox_override("focus", focus(SMALL))
+	Motion.pressable(element)
 
 ## A toggle that turns light when chosen (tabs, play-style choice).
 static func style_choice(element: Button) -> void:

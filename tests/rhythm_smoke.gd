@@ -794,6 +794,8 @@ func test_excerpt_scene(game) -> void:
 		game.judge.results[note.id] = {"accuracy":45.0 if low else 100.0, "grade":"bad" if low else "perfect",
 			"reason":"short_hold" if low else "aligned", "id":note.id}
 	game.song_progress.update(game.judge.results)
+	# Result numbers count up when effects are on; the check reads their final values.
+	preload("res://modes/shared/motion.gd").reduced = true
 	game.complete_round()
 	preload("res://tests/delivery_arrival.gd").run(game, check)
 	var best: Dictionary = game.records.best_for("carol").duplicate()

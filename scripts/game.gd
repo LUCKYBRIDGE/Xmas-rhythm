@@ -31,6 +31,7 @@ const VIEW := Vector2(720.0,1280.0)
 const GAME_TITLE := "리듬 산타"
 const MenuNavigation = preload("res://modes/menu_navigation.gd")
 const Kit = preload("res://modes/shared/ui_kit.gd")
+const Motion = preload("res://modes/shared/motion.gd")
 const CREAM := Kit.INK
 const MUTED := Kit.INK_SOFT
 const GOLD := Kit.GOLD
@@ -253,6 +254,7 @@ func _ready() -> void:
 		reduced_effects = settings.get_value("accessibility", "reduced_effects", false)
 	track.reduced_effects = reduced_effects
 	shake.reduced = reduced_effects
+	Motion.reduced = reduced_effects
 	haptics.enabled = vibration_enabled
 	if OS.has_feature("web"):
 		if str(JavaScriptBridge.eval("typeof window.xmasShowDeliveryArrival")) == "function":
@@ -672,11 +674,14 @@ func set_home_practice(practice: bool) -> Button:
 		if not practice and missing > 0:
 			detail.text = "선물 %s개 부족" % GiftWallet.short(missing)
 			detail.add_theme_color_override("font_color", HANDS_RED)
+	# The featured card gently swells so the eye finds where the game starts.
+	for song in home_songs:
+		Motion.breathe(home_songs[song]["card"], song == featured and not practice)
 	return home_songs[featured]["card"]
 
 func show_guide() -> void:
 	menu.hide()
-	guide.show()
+	reveal(guide)
 	overlay.color.a = 0.50
 	overlay.show()
 	guide_close.grab_focus()
@@ -684,7 +689,7 @@ func show_guide() -> void:
 func close_guide() -> void:
 	guide.hide()
 	overlay.hide()
-	menu.show()
+	reveal(menu)
 	guide_button.grab_focus()
 
 func load_round(which: String) -> void:
@@ -713,12 +718,13 @@ func show_briefing(which: String) -> void:
 	# One line under the title: how hard, how many gifts per note, and the best so far.
 	var level := "%s  %s" % [level_stars(which), GiftWallet.multiplier_text(which)] if GiftWallet.is_formal(which) else "첫 배달 연습"
 	briefing_record.text = level + "  ·  " + ("첫 도전!" if best.is_empty() else "최고기록 %d%%" % floori(float(best.get("accuracy", 0.0))))
+	Motion.breathe(start_button)
 	briefing_record.show()
 	briefing_view.configure(song)
 	briefing_harmony = song.has_harmony
 	update_briefing_cost()
 	map_panel.hide()
-	briefing_panel.show()
+	reveal(briefing_panel)
 	fit_briefing()
 	menu.hide()
 	guide.hide()
@@ -783,7 +789,7 @@ func open_route_map(which: String, preferred: Dictionary = {}) -> void:
 	intermission.hide()
 	result_art.hide()
 	overlay.color.a = 0.56
-	map_panel.show()
+	reveal(map_panel)
 	map_panel.size = Vector2(626.0, 0.0)
 	map_panel.position.y = maxf(135.0, (VIEW.y - map_panel.size.y) * 0.52)
 	route_view.focus_selection()
@@ -796,15 +802,15 @@ func close_route_map() -> void:
 	map_panel.hide()
 	if state == Run.COMPLETE:
 		result_art.show()
-		intermission.show()
+		reveal(intermission)
 		overlay.color.a = 0.14
 		result_map_button.grab_focus()
 	elif state == Run.BRIEFING:
-		briefing_panel.show()
+		reveal(briefing_panel)
 		overlay.color.a = 0.52
 		briefing_map_button.grab_focus()
 	elif state == Run.MENU:
-		menu.show()
+		reveal(menu)
 		overlay.hide()
 		home_songs[map_song]["card"].grab_focus()
 
@@ -818,7 +824,7 @@ func show_menu() -> void:
 	refresh_wallet()
 	state = Run.MENU
 	overlay.hide()
-	menu.show()
+	reveal(menu)
 	guide.hide()
 	briefing_panel.hide()
 	map_panel.hide()
@@ -844,7 +850,13 @@ func show_mode_select() -> void:
 		web_window.xmasSideTouch = null
 	MenuNavigation.show_picker(get_tree())
 
+## Shows a panel with the shared enter motion.
+func reveal(element: Control) -> void:
+	element.show()
+	Motion.enter(element)
+
 func show_play() -> void:
+	Motion.breathe(start_button, false)
 	overlay.hide()
 	menu.hide()
 	guide.hide()
@@ -873,7 +885,7 @@ func pause_game() -> void:
 	menu.hide()
 	overlay.color.a = 0.52
 	overlay.show()
-	intermission.show()
+	reveal(intermission)
 	pause_button.hide()
 	count_label.hide()
 	# Pausing mid count-in must not leave an empty count ring (which also hides the notes) behind the menu.
@@ -973,7 +985,7 @@ func complete_round() -> void:
 	track.gameplay = false
 	overlay.color.a = 0.14
 	overlay.show()
-	intermission.show()
+	reveal(intermission)
 	var accuracy := judge.song_accuracy()
 	var measure_scores := Review.measure_accuracy(chart, judge.results)
 	var grade := Grades.for_accuracy(accuracy)
@@ -1018,8 +1030,9 @@ func complete_round() -> void:
 	intermission_body.text = "%s  ·  정확도 %d%%" % [chart.title, floori(accuracy)]
 	var counts := grade_counts()
 	for i in range(metric_values.size()):
-		metric_values[i].text = str(counts[i])
-		metric_values[i].restart(reduced_effects)
+		var tile: MetalTile = metric_values[i]
+		tile.restart(reduced_effects)
+		Motion.count(tile, func(value: float): tile.text = str(roundi(value)), counts[i], 0.6, 0.15 + i * 0.08)
 	result_metrics.show()
 	timing_review.hide()
 	practice_hint.text = next_goal_line(accuracy)
@@ -1057,7 +1070,7 @@ func close_delivery_arrival(_args: Array) -> void:
 		return
 	waiting_for_arrival = false
 	result_art.show()
-	intermission.show()
+	reveal(intermission)
 	focus_song_result()
 
 func focus_song_result() -> void:
@@ -1335,6 +1348,7 @@ func toggle_effects() -> void:
 	reduced_effects = not reduced_effects
 	track.reduced_effects = reduced_effects
 	shake.reduced = reduced_effects
+	Motion.reduced = reduced_effects
 	shake.clear()
 	effects_button.text = "효과 줄이기 켬" if reduced_effects else "효과 줄이기"
 	var settings := ConfigFile.new()

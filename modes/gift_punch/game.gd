@@ -16,6 +16,7 @@ const EXTEND_SOUND = preload("res://assets/audio/great.ogg")
 const FANFARE_SOUND = preload("res://assets/audio/perfect.ogg")
 const MenuNavigation = preload("res://modes/menu_navigation.gd")
 const Kit = preload("res://modes/shared/ui_kit.gd")
+const Motion = preload("res://modes/shared/motion.gd")
 const CREAM := Kit.INK
 const GOLD := Kit.GOLD
 const MUTED := Kit.INK_SOFT
@@ -100,6 +101,7 @@ func _ready() -> void:
 	ui_theme.default_font = UI_FONT
 	theme = ui_theme
 	board.reduced_effects = Feel.load_reduced_effects()
+	Motion.reduced = board.reduced_effects
 	shake.reduced = board.reduced_effects
 	haptics = Feel.Haptics.new()
 	wallet = GiftWallet.new()
@@ -496,6 +498,7 @@ func show_panel(title: String, result: String, body: String, best: String, actio
 	primary.text = action
 	veil.show()
 	panel.show()
+	Motion.enter(panel)
 	panel.reset_size()
 	panel.position.y = (1280.0 - panel.size.y) * 0.5
 	primary.grab_focus()
