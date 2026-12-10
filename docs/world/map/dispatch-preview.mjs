@@ -255,7 +255,7 @@ function setup(fixture, createDeliveryMap, ledger) {
     get("route-add").disabled = !valid;
     get("route-add").textContent = orders.some(({ id }) => id === state.place.id) ? "이곳에 보낼 수량 바꾸기" : "보낼 목록에 추가";
     get("error").textContent = remaining === 0 ? "이곳의 어린이 배달을 완료했어요."
-      : limit === 0 ? "지도에서 보낼 선물이 없어요."
+      : limit === 0 ? "보낼 선물이 없어요. 선물배달에서 연주하면 생겨요."
       : raw && !valid ? "1개부터 " + format(limit) + "개까지, 1개 단위로 입력해 주세요." : "";
     get("flight-preview").hidden = !tier;
     get("tier-label").textContent = tier?.title || "";
