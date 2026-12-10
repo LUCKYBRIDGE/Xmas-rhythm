@@ -286,7 +286,8 @@ func build_interface() -> void:
 	delivery_tally.size = Vector2(298, 30)
 	add_child(delivery_tally)
 
-	pause_button = button("Ⅱ", false)
+	pause_button = button("", false)
+	Kit.set_icon(pause_button, "pause", 36)
 	pause_button.position = Vector2(612,3)
 	pause_button.size = Vector2(102,TOUCH_BUTTON_HEIGHT)
 	pause_button.add_theme_font_size_override("font_size", Fonts.step(30))
@@ -363,6 +364,7 @@ func build_interface() -> void:
 	briefing_cost.add_theme_stylebox_override("normal", ticket)
 	briefing_box.add_child(briefing_cost)
 	start_button = button("연주 시작", true)
+	Kit.set_icon(start_button, "play", 34)
 	start_button.custom_minimum_size.y = TOUCH_BUTTON_HEIGHT
 	start_button.add_theme_font_size_override("font_size", Fonts.step(34))
 	start_button.pressed.connect(on_start_pressed)
@@ -372,10 +374,10 @@ func build_interface() -> void:
 	briefing_box.add_child(song_actions)
 	# One way forward (연주 시작); the rest are quiet so the start button is the only thing that pops.
 	song_actions.add_theme_constant_override("separation", 8)
-	briefing_map_button = quiet_button("마디 골라 연습")
+	briefing_map_button = quiet_button("마디 골라 연습", "bars")
 	briefing_map_button.pressed.connect(show_route_map)
 	song_actions.add_child(briefing_map_button)
-	var back := quiet_button("곡 고르기")
+	var back := quiet_button("곡 고르기", "songs")
 	back.pressed.connect(show_menu)
 	song_actions.add_child(back)
 	briefing_panel.hide()
@@ -426,39 +428,43 @@ func build_interface() -> void:
 	dialog.add_child(result_wallet)
 	result_world_button = button("세계지도에서 선물 보내기", true)
 	Kit.style_button(result_world_button, Kit.TEAL)
+	Kit.set_icon(result_world_button, "globe")
 	result_world_button.pressed.connect(func(): wallet.open_world(result_run_id))
 	result_world_button.hide()
 	dialog.add_child(result_world_button)
 	resume_button = button("이어서 하기", true)
+	Kit.set_icon(resume_button, "play")
 	resume_button.pressed.connect(resume_game)
 	dialog.add_child(resume_button)
 	next_button = button("징글벨 연주",true)
+	Kit.set_icon(next_button, "play")
 	next_button.pressed.connect(func(): show_briefing("silent"))
 	dialog.add_child(next_button)
 	# One big way forward, then a quiet row for everything else (practice, settings, leaving).
 	replay_button = button("다시 연주", true)
+	Kit.set_icon(replay_button, "replay")
 	replay_button.custom_minimum_size.y = 80.0
 	replay_button.pressed.connect(retry_song)
 	dialog.add_child(replay_button)
 	var exit_actions := HBoxContainer.new()
 	exit_actions.add_theme_constant_override("separation", 8)
 	dialog.add_child(exit_actions)
-	section_button = quiet_button("")
+	section_button = quiet_button("", "bars")
 	section_button.pressed.connect(practice_offered_section)
 	section_button.hide()
 	exit_actions.add_child(section_button)
-	effects_button = quiet_button("효과 줄이기 켬" if reduced_effects else "효과 줄이기")
+	effects_button = quiet_button("효과 줄이기 켬" if reduced_effects else "효과 줄이기", "sparkle")
 	effects_button.pressed.connect(toggle_effects)
 	effects_button.hide()
 	exit_actions.add_child(effects_button)
-	result_map_button = quiet_button("마디 골라 연습")
+	result_map_button = quiet_button("마디 골라 연습", "bars")
 	result_map_button.pressed.connect(show_route_map)
 	exit_actions.add_child(result_map_button)
-	vibration_test_button = quiet_button("진동 테스트")
+	vibration_test_button = quiet_button("진동 테스트", "vibrate")
 	vibration_test_button.pressed.connect(test_vibration)
 	vibration_test_button.hide()
 	exit_actions.add_child(vibration_test_button)
-	menu_button = quiet_button("곡 고르기")
+	menu_button = quiet_button("곡 고르기", "songs")
 	menu_button.pressed.connect(show_menu)
 	exit_actions.add_child(menu_button)
 
@@ -509,6 +515,7 @@ func build_home() -> void:
 	wallet_line.add_theme_stylebox_override("normal", Kit.inset())
 	home.add_child(wallet_line)
 	destination_button = button("", false)
+	Kit.set_icon(destination_button, "globe", 40)
 	destination_button.custom_minimum_size.y = 84.0
 	destination_button.add_theme_font_size_override("font_size", Fonts.step(26))
 	Kit.style_button(destination_button, Kit.TEAL)
@@ -538,15 +545,15 @@ func build_home() -> void:
 	var footer := HBoxContainer.new()
 	footer.add_theme_constant_override("separation", 8)
 	home.add_child(footer)
-	var practice_button := quiet_button("첫 배달 연습")
+	var practice_button := quiet_button("첫 배달 연습", "house")
 	practice_button.pressed.connect(open_home_song.bind("practice"))
 	footer.add_child(practice_button)
 	home_songs["practice"] = {"card": practice_button, "compact": true,
 		"bars": Chart.load_song("res://assets/audio/practice.json").measure_count()}
-	guide_button = quiet_button("연주하는 법")
+	guide_button = quiet_button("연주하는 법", "help")
 	guide_button.pressed.connect(show_guide)
 	footer.add_child(guide_button)
-	var mode_select_button := quiet_button("게임 고르기")
+	var mode_select_button := quiet_button("게임 고르기", "games")
 	mode_select_button.pressed.connect(show_mode_select)
 	footer.add_child(mode_select_button)
 
@@ -1514,7 +1521,7 @@ func button(value: String, primary: bool) -> Button:
 	return element
 
 ## A low, borderless button for secondary actions: readable, but never mistaken for a start button.
-func quiet_button(caption: String) -> Button:
+func quiet_button(caption: String, icon_name := "") -> Button:
 	var element := Button.new()
 	element.text = caption
 	element.custom_minimum_size = Vector2(0, 56)
@@ -1522,6 +1529,8 @@ func quiet_button(caption: String) -> Button:
 	element.add_theme_font_size_override("font_size", Fonts.step(22))
 	element.add_theme_font_override("font", Fonts.BOLD)
 	Kit.style_quiet(element)
+	if not icon_name.is_empty():
+		Kit.set_icon(element, icon_name, 24)
 	return element
 
 func choice_button(caption: String, action: Callable) -> Button:

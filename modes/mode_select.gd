@@ -40,10 +40,12 @@ func _ready() -> void:
 	body.add_child(choices)
 	choices.add_child(caption("어떤 게임을 할까요?", 30, GOLD))
 	var delivery := mode_button("선물배달", true)
+	Kit.set_icon(delivery, "songs", 52)
 	delivery.pressed.connect(open_delivery)
 	choices.add_child(delivery)
 	choices.add_child(caption("박자만큼 누르고 떼어 선물을 배달해요.", 26, MUTED))
 	punch_button = mode_button("선물펀치", false)
+	Kit.set_icon(punch_button, "gift", 52)
 	punch_button.pressed.connect(show_preview)
 	choices.add_child(punch_button)
 	choices.add_child(caption("30초 동안 음표 상자를 두드려요.", 26, MUTED))
@@ -55,12 +57,14 @@ func _ready() -> void:
 	actions.add_theme_constant_override("separation", 12)
 	preview.add_child(actions)
 	back_button = mode_button("게임 고르기", false)
+	Kit.set_icon(back_button, "games", 36)
 	back_button.custom_minimum_size.y = 83
 	back_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	back_button.add_theme_font_size_override("font_size", Fonts.step(30))
 	back_button.pressed.connect(show_choices)
 	actions.add_child(back_button)
 	start_button = mode_button("펀치 시작", true)
+	Kit.set_icon(start_button, "play", 40)
 	start_button.custom_minimum_size.y = 83
 	start_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	start_button.add_theme_font_size_override("font_size", Fonts.step(30))

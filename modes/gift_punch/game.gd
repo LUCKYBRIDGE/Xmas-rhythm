@@ -496,6 +496,7 @@ func show_panel(title: String, result: String, body: String, best: String, actio
 	wallet_label.hide()
 	world_button.hide()
 	primary.text = action
+	Kit.set_icon(primary, "replay" if state == State.RESULTS else "play", 34)
 	veil.show()
 	panel.show()
 	Motion.enter(panel)
@@ -594,7 +595,8 @@ func build_ui() -> void:
 	bonus_label.add_theme_constant_override("outline_size", 8)
 	bonus_label.hide()
 	add_child(bonus_label)
-	pause_button = menu_button("Ⅱ", false)
+	pause_button = menu_button("", false)
+	Kit.set_icon(pause_button, "pause", 36)
 	pause_button.position = Vector2(602, 26)
 	pause_button.size = Vector2(94, 84)
 	pause_button.custom_minimum_size = Vector2(94, 84)
@@ -704,6 +706,7 @@ func build_ui() -> void:
 	wallet_label.add_theme_stylebox_override("normal", Kit.inset())
 	content.add_child(wallet_label)
 	primary = menu_button("", true)
+	Kit.set_icon(primary, "replay", 34)
 	primary.custom_minimum_size.y = 96
 	primary.add_theme_font_size_override("font_size", Fonts.step(38))
 	primary.pressed.connect(select_primary)
@@ -712,20 +715,20 @@ func build_ui() -> void:
 	var actions := HBoxContainer.new()
 	actions.add_theme_constant_override("separation", 8)
 	content.add_child(actions)
-	var back := quiet_button("게임 고르기")
+	var back := quiet_button("게임 고르기", "games")
 	back.pressed.connect(leave_to_picker)
 	actions.add_child(back)
 	# Punch gifts replenish the stock used to play delivery songs.
-	world_button = quiet_button("선물배달 가기")
+	world_button = quiet_button("선물배달 가기", "songs")
 	world_button.pressed.connect(wallet.choose_destination)
 	actions.add_child(world_button)
 	vibration_controls = HBoxContainer.new()
 	vibration_controls.add_theme_constant_override("separation", 8)
 	content.add_child(vibration_controls)
-	vibration_switch = quiet_button("")
+	vibration_switch = quiet_button("", "vibrate")
 	vibration_switch.pressed.connect(toggle_vibration)
 	vibration_controls.add_child(vibration_switch)
-	vibration_test = quiet_button("진동 테스트")
+	vibration_test = quiet_button("진동 테스트", "vibrate")
 	vibration_test.pressed.connect(try_vibration)
 	vibration_controls.add_child(vibration_test)
 	update_vibration_controls()
@@ -754,7 +757,7 @@ func menu_button(value: String, main: bool) -> Button:
 	return element
 
 ## A low, borderless button for secondary actions, so 다시 도전 is the only one that pops.
-func quiet_button(value: String) -> Button:
+func quiet_button(value: String, icon_name := "") -> Button:
 	var element := Button.new()
 	element.action_mode = BaseButton.ACTION_MODE_BUTTON_RELEASE
 	element.text = value
@@ -763,6 +766,8 @@ func quiet_button(value: String) -> Button:
 	element.add_theme_font_size_override("font_size", Fonts.step(22))
 	element.add_theme_font_override("font", Fonts.BOLD)
 	Kit.style_quiet(element)
+	if not icon_name.is_empty():
+		Kit.set_icon(element, icon_name, 24)
 	return element
 
 func set_stats(cells: Array) -> void:
