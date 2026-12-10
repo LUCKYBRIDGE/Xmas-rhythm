@@ -221,6 +221,9 @@
     .howto .lead { margin: 4px 0 2px; font-size: 17px; color: var(--gold); }
     .purse { justify-self: center; align-self: center; margin: 0 auto; padding: 6px 14px; border: 2px solid #ffffff22; border-radius: var(--r-pill); background: var(--veil); font-size: 14px; color: var(--ink-soft); }
     .purse b { color: var(--ink); font-size: 16px; }
+    /* Same ① as the lobby's 모은 선물 pill: this is the game that fills it. */
+    .purse .by { display: inline-grid; place-items: center; width: 17px; height: 17px; margin-right: 6px; border-radius: 50%;
+      background: #b0384f; color: #fff6e2; font: 700 11px/1 "Snowfield Sans", system-ui, sans-serif; vertical-align: 1px; }
     .rules { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 0; padding: 0; list-style: none; }
     .rules li { padding: 9px 4px; border-radius: var(--r-small); background: var(--veil); font-size: 14px; line-height: 1.25; word-break: keep-all; }
     .rules b { display: block; font-size: 22px; color: var(--gold); }
@@ -405,12 +408,12 @@
   </dialog>
   <main class="picker howto" id="punch-guide" hidden>
     <h1>선물펀치</h1>
-    <p class="lead">시간 안에 선물 상자를 많이 열어요!</p>
-    <p class="purse" id="punch-purse" hidden>모은 선물 <b id="punch-owned"></b></p>
+    <p class="lead">상자를 열수록 모은 선물이 늘어요!</p>
+    <p class="purse" id="punch-purse" hidden><em class="by" aria-hidden="true">1</em>모은 선물 <b id="punch-owned"></b></p>
     <ul class="rules">
-      <li><b>30초</b>로 시작해요</li>
+      <li><b>30초</b>시간 상자로 늘려요</li>
       <li><b>∨ 2개면</b>같은 상자를 2번 톡톡!</li>
-      <li><b>콤보</b>상자를 연속으로 맞히면 올라요. 빈 곳을 치면 끊겨요.</li>
+      <li><b>콤보</b>연달아 맞혀요<br>빈 곳은 끊겨요</li>
     </ul>
     <div class="boxes">
       <h2>선물 상자</h2>
