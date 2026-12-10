@@ -504,7 +504,9 @@ func draw_box(box: Round.Gift, frozen := false, opacity := 1.0) -> void:
 		var tick := PackedVector2Array([Vector2(x - 8, 52), Vector2(x, 62), Vector2(x + 8, 51)])
 		if box.rest:
 			# Rests count their beats with dotted Vs, notes with solid ones, like a rest versus a sounding note.
-			draw_dotted_v(tick, tick_color, 3.0 if filled else 2.2)
+			# Even arms and small dots with clear gaps, so a tapped V still reads as a V and not a lump.
+			var dotted := PackedVector2Array([Vector2(x - 8, 51), Vector2(x, 62), Vector2(x + 8, 51)])
+			draw_dotted_v(dotted, tick_color if filled else Color("#c3cde0"), 2.3 if filled else 1.9)
 		else:
 			draw_polyline(tick, tick_color, 5.0 if filled else 3.5, true)
 	if box.rest and not frozen:
