@@ -1,0 +1,1190 @@
+{
+  "about": "산타 체육관 그림 목록. 규칙: planning/santa-gym-art.md. 사용법: skills/santa-gym-art/SKILL.md. 이 파일은 tools/gym_art_manifest.mjs가 만든다.",
+  "rule": "한 장 = 이미지 생성 한 번의 결과 전체. 허용 후처리: 전체 이동·확대·축소, 바깥 여백, 배경 지우기. 부분 붙이기·부분 변형·인페인팅·합성·시트 오려 쓰기 금지.",
+  "batches": {
+    "1": "캐릭터 설정화",
+    "2": "정면 산타",
+    "3": "정면 순록",
+    "4": "썰매 뒷모습",
+    "5": "방과 기구"
+  },
+  "count": 73,
+  "items": [
+    {
+      "id": "santa-sheet",
+      "batch": 1,
+      "title": "설정화 · 정면 산타(체형 2, 자세 A)",
+      "file": "planning/gym/art-source/santa-sheet.png",
+      "generate": "1024x1536",
+      "final": "1024x1536",
+      "references": [
+        "assets/art/sleigh.webp",
+        "assets/art/santa-delivery-result.webp",
+        "planning/world/art/arrival-santa.webp"
+      ],
+      "prompt": "Painterly storybook illustration for a cozy Christmas mobile game, matching the reference images' warm oil-paint style with soft brush strokes, cream fur and soft golden rim light. Genuine transparent background, no floor, no shadow, no text, no letters or numbers, no frame, no border. The whole subject inside the canvas with a generous transparent margin. Single character, full body, facing the viewer straight on, standing on an invisible baseline near the bottom of the canvas, centered, portrait canvas. Expressive friendly face, readable silhouette at small size. A jolly grandfatherly Santa Claus, white curly beard, rosy cheeks, red velvet suit with cream fur trim, black belt with gold buckle, red mittens, black boots, red hat with fur pom-pom. Round soft belly and rounded shoulders, arms relaxed at his sides, warm smile. The suit stays fully on and intact; strength is shown only by the silhouette of the clothing, with no visible muscles, veins or abs. Always cute and warm, cartoon exaggeration, never a realistic bodybuilder."
+    },
+    {
+      "id": "reindeer-sheet",
+      "batch": 1,
+      "title": "설정화 · 정면 순록(체형 2, 자세 A)",
+      "file": "planning/gym/art-source/reindeer-sheet.png",
+      "generate": "1024x1536",
+      "final": "1024x1536",
+      "references": [
+        "assets/art/sleigh.webp",
+        "assets/art/santa-delivery-result.webp",
+        "planning/world/art/arrival-santa.webp"
+      ],
+      "prompt": "Painterly storybook illustration for a cozy Christmas mobile game, matching the reference images' warm oil-paint style with soft brush strokes, cream fur and soft golden rim light. Genuine transparent background, no floor, no shadow, no text, no letters or numbers, no frame, no border. The whole subject inside the canvas with a generous transparent margin. Single character, full body, facing the viewer straight on, standing on an invisible baseline near the bottom of the canvas, centered, portrait canvas. Expressive friendly face, readable silhouette at small size. A friendly young reindeer, warm brown fur, cream chest and muzzle, an ordinary brown nose (never red), red harness strap with a row of small gold bells around the neck, bright round eyes. Standing on four legs facing the viewer, small two-tined antlers, cheerful smile. Strength is shown by body silhouette and fur volume only, no visible muscles or veins. Round, friendly storybook style, not a realistic deer, not resembling any famous reindeer character."
+    },
+    {
+      "id": "santa-t1-a",
+      "batch": 2,
+      "title": "산타 체형 1 헐렁 산타 · 자세 A",
+      "file": "planning/gym/art-source/santa-t1-a.png",
+      "generate": "1024x1536",
+      "final": "1024x1536",
+      "references": [
+        "planning/gym/art-source/santa-sheet.png",
+        "assets/art/sleigh.webp"
+      ],
+      "anchor": {
+        "nose": [
+          512,
+          330
+        ],
+        "feetY": 1440
+      },
+      "prompt": "Painterly storybook illustration for a cozy Christmas mobile game, matching the reference images' warm oil-paint style with soft brush strokes, cream fur and soft golden rim light. Genuine transparent background, no floor, no shadow, no text, no letters or numbers, no frame, no border. The whole subject inside the canvas with a generous transparent margin. Single character, full body, facing the viewer straight on, standing on an invisible baseline near the bottom of the canvas, centered, portrait canvas. Expressive friendly face, readable silhouette at small size. A jolly grandfatherly Santa Claus, white curly beard, rosy cheeks, red velvet suit with cream fur trim, black belt with gold buckle, red mittens, black boots, red hat with fur pom-pom. Same Santa as the reference sheet: identical face, beard, hat and suit colors, same head size. Body build: thin and tired, suit loose and baggy, sleeves covering the backs of his hands, drooping shoulders about 1.6 head-widths wide, small belly, one bead of sweat but still smiling. Pose: standing relaxed, arms slightly away from the body. The suit stays fully on and intact; strength is shown only by the silhouette of the clothing, with no visible muscles, veins or abs. Always cute and warm, cartoon exaggeration, never a realistic bodybuilder."
+    },
+    {
+      "id": "santa-t1-b",
+      "batch": 2,
+      "title": "산타 체형 1 헐렁 산타 · 자세 B",
+      "file": "planning/gym/art-source/santa-t1-b.png",
+      "generate": "1024x1536",
+      "final": "1024x1536",
+      "references": [
+        "planning/gym/art-source/santa-sheet.png",
+        "assets/art/sleigh.webp"
+      ],
+      "anchor": {
+        "nose": [
+          512,
+          330
+        ],
+        "feetY": 1440
+      },
+      "prompt": "Painterly storybook illustration for a cozy Christmas mobile game, matching the reference images' warm oil-paint style with soft brush strokes, cream fur and soft golden rim light. Genuine transparent background, no floor, no shadow, no text, no letters or numbers, no frame, no border. The whole subject inside the canvas with a generous transparent margin. Single character, full body, facing the viewer straight on, standing on an invisible baseline near the bottom of the canvas, centered, portrait canvas. Expressive friendly face, readable silhouette at small size. A jolly grandfatherly Santa Claus, white curly beard, rosy cheeks, red velvet suit with cream fur trim, black belt with gold buckle, red mittens, black boots, red hat with fur pom-pom. Same Santa as the reference sheet: identical face, beard, hat and suit colors, same head size. Body build: thin and tired, suit loose and baggy, sleeves covering the backs of his hands, drooping shoulders about 1.6 head-widths wide, small belly, one bead of sweat but still smiling. Pose: trying to flex both arms but wobbling a little, cute effortful face. The suit stays fully on and intact; strength is shown only by the silhouette of the clothing, with no visible muscles, veins or abs. Always cute and warm, cartoon exaggeration, never a realistic bodybuilder."
+    },
+    {
+      "id": "santa-t2-a",
+      "batch": 2,
+      "title": "산타 체형 2 포근 산타 · 자세 A",
+      "file": "planning/gym/art-source/santa-t2-a.png",
+      "generate": "1024x1536",
+      "final": "1024x1536",
+      "references": [
+        "planning/gym/art-source/santa-sheet.png",
+        "assets/art/sleigh.webp"
+      ],
+      "anchor": {
+        "nose": [
+          512,
+          330
+        ],
+        "feetY": 1440
+      },
+      "prompt": "Painterly storybook illustration for a cozy Christmas mobile game, matching the reference images' warm oil-paint style with soft brush strokes, cream fur and soft golden rim light. Genuine transparent background, no floor, no shadow, no text, no letters or numbers, no frame, no border. The whole subject inside the canvas with a generous transparent margin. Single character, full body, facing the viewer straight on, standing on an invisible baseline near the bottom of the canvas, centered, portrait canvas. Expressive friendly face, readable silhouette at small size. A jolly grandfatherly Santa Claus, white curly beard, rosy cheeks, red velvet suit with cream fur trim, black belt with gold buckle, red mittens, black boots, red hat with fur pom-pom. Same Santa as the reference sheet: identical face, beard, hat and suit colors, same head size. Body build: round soft belly and rounded shoulders about 2.0 head-widths wide, exactly like the reference sheet, warm smile. Pose: standing relaxed, arms slightly away from the body. The suit stays fully on and intact; strength is shown only by the silhouette of the clothing, with no visible muscles, veins or abs. Always cute and warm, cartoon exaggeration, never a realistic bodybuilder."
+    },
+    {
+      "id": "santa-t2-b",
+      "batch": 2,
+      "title": "산타 체형 2 포근 산타 · 자세 B",
+      "file": "planning/gym/art-source/santa-t2-b.png",
+      "generate": "1024x1536",
+      "final": "1024x1536",
+      "references": [
+        "planning/gym/art-source/santa-sheet.png",
+        "assets/art/sleigh.webp"
+      ],
+      "anchor": {
+        "nose": [
+          512,
+          330
+        ],
+        "feetY": 1440
+      },
+      "prompt": "Painterly storybook illustration for a cozy Christmas mobile game, matching the reference images' warm oil-paint style with soft brush strokes, cream fur and soft golden rim light. Genuine transparent background, no floor, no shadow, no text, no letters or numbers, no frame, no border. The whole subject inside the canvas with a generous transparent margin. Single character, full body, facing the viewer straight on, standing on an invisible baseline near the bottom of the canvas, centered, portrait canvas. Expressive friendly face, readable silhouette at small size. A jolly grandfatherly Santa Claus, white curly beard, rosy cheeks, red velvet suit with cream fur trim, black belt with gold buckle, red mittens, black boots, red hat with fur pom-pom. Same Santa as the reference sheet: identical face, beard, hat and suit colors, same head size. Body build: round soft belly and rounded shoulders about 2.0 head-widths wide, exactly like the reference sheet, warm smile. Pose: trying to flex both arms but wobbling a little, cute effortful face. The suit stays fully on and intact; strength is shown only by the silhouette of the clothing, with no visible muscles, veins or abs. Always cute and warm, cartoon exaggeration, never a realistic bodybuilder."
+    },
+    {
+      "id": "santa-t3-a",
+      "batch": 2,
+      "title": "산타 체형 3 탄탄 산타 · 자세 A",
+      "file": "planning/gym/art-source/santa-t3-a.png",
+      "generate": "1024x1536",
+      "final": "1024x1536",
+      "references": [
+        "planning/gym/art-source/santa-sheet.png",
+        "assets/art/sleigh.webp"
+      ],
+      "anchor": {
+        "nose": [
+          512,
+          330
+        ],
+        "feetY": 1440
+      },
+      "prompt": "Painterly storybook illustration for a cozy Christmas mobile game, matching the reference images' warm oil-paint style with soft brush strokes, cream fur and soft golden rim light. Genuine transparent background, no floor, no shadow, no text, no letters or numbers, no frame, no border. The whole subject inside the canvas with a generous transparent margin. Single character, full body, facing the viewer straight on, standing on an invisible baseline near the bottom of the canvas, centered, portrait canvas. Expressive friendly face, readable silhouette at small size. A jolly grandfatherly Santa Claus, white curly beard, rosy cheeks, red velvet suit with cream fur trim, black belt with gold buckle, red mittens, black boots, red hat with fur pom-pom. Same Santa as the reference sheet: identical face, beard, hat and suit colors, same head size. Body build: belly smaller, shoulders straightening to about 2.3 head-widths, sleeves starting to fill, determined eyes. Pose: standing relaxed and confident, arms slightly away from the body. The suit stays fully on and intact; strength is shown only by the silhouette of the clothing, with no visible muscles, veins or abs. Always cute and warm, cartoon exaggeration, never a realistic bodybuilder."
+    },
+    {
+      "id": "santa-t3-b",
+      "batch": 2,
+      "title": "산타 체형 3 탄탄 산타 · 자세 B",
+      "file": "planning/gym/art-source/santa-t3-b.png",
+      "generate": "1024x1536",
+      "final": "1024x1536",
+      "references": [
+        "planning/gym/art-source/santa-sheet.png",
+        "assets/art/sleigh.webp"
+      ],
+      "anchor": {
+        "nose": [
+          512,
+          330
+        ],
+        "feetY": 1440
+      },
+      "prompt": "Painterly storybook illustration for a cozy Christmas mobile game, matching the reference images' warm oil-paint style with soft brush strokes, cream fur and soft golden rim light. Genuine transparent background, no floor, no shadow, no text, no letters or numbers, no frame, no border. The whole subject inside the canvas with a generous transparent margin. Single character, full body, facing the viewer straight on, standing on an invisible baseline near the bottom of the canvas, centered, portrait canvas. Expressive friendly face, readable silhouette at small size. A jolly grandfatherly Santa Claus, white curly beard, rosy cheeks, red velvet suit with cream fur trim, black belt with gold buckle, red mittens, black boots, red hat with fur pom-pom. Same Santa as the reference sheet: identical face, beard, hat and suit colors, same head size. Body build: belly smaller, shoulders straightening to about 2.3 head-widths, sleeves starting to fill, determined eyes. Pose: proud flex pose, both arms raised to the sides with elbows bent and mittens near the head, chest out. The suit stays fully on and intact; strength is shown only by the silhouette of the clothing, with no visible muscles, veins or abs. Always cute and warm, cartoon exaggeration, never a realistic bodybuilder."
+    },
+    {
+      "id": "santa-t4-a",
+      "batch": 2,
+      "title": "산타 체형 4 힘센 산타 · 자세 A",
+      "file": "planning/gym/art-source/santa-t4-a.png",
+      "generate": "1024x1536",
+      "final": "1024x1536",
+      "references": [
+        "planning/gym/art-source/santa-sheet.png",
+        "assets/art/sleigh.webp"
+      ],
+      "anchor": {
+        "nose": [
+          512,
+          330
+        ],
+        "feetY": 1440
+      },
+      "prompt": "Painterly storybook illustration for a cozy Christmas mobile game, matching the reference images' warm oil-paint style with soft brush strokes, cream fur and soft golden rim light. Genuine transparent background, no floor, no shadow, no text, no letters or numbers, no frame, no border. The whole subject inside the canvas with a generous transparent margin. Single character, full body, facing the viewer straight on, standing on an invisible baseline near the bottom of the canvas, centered, portrait canvas. Expressive friendly face, readable silhouette at small size. A jolly grandfatherly Santa Claus, white curly beard, rosy cheeks, red velvet suit with cream fur trim, black belt with gold buckle, red mittens, black boots, red hat with fur pom-pom. Same Santa as the reference sheet: identical face, beard, hat and suit colors, same head size. Body build: chest filling the suit, thick arms, waist looks narrower at the belt, shoulders about 2.7 head-widths, confident grin. Pose: standing relaxed and confident, arms slightly away from the body. The suit stays fully on and intact; strength is shown only by the silhouette of the clothing, with no visible muscles, veins or abs. Always cute and warm, cartoon exaggeration, never a realistic bodybuilder."
+    },
+    {
+      "id": "santa-t4-b",
+      "batch": 2,
+      "title": "산타 체형 4 힘센 산타 · 자세 B",
+      "file": "planning/gym/art-source/santa-t4-b.png",
+      "generate": "1024x1536",
+      "final": "1024x1536",
+      "references": [
+        "planning/gym/art-source/santa-sheet.png",
+        "assets/art/sleigh.webp"
+      ],
+      "anchor": {
+        "nose": [
+          512,
+          330
+        ],
+        "feetY": 1440
+      },
+      "prompt": "Painterly storybook illustration for a cozy Christmas mobile game, matching the reference images' warm oil-paint style with soft brush strokes, cream fur and soft golden rim light. Genuine transparent background, no floor, no shadow, no text, no letters or numbers, no frame, no border. The whole subject inside the canvas with a generous transparent margin. Single character, full body, facing the viewer straight on, standing on an invisible baseline near the bottom of the canvas, centered, portrait canvas. Expressive friendly face, readable silhouette at small size. A jolly grandfatherly Santa Claus, white curly beard, rosy cheeks, red velvet suit with cream fur trim, black belt with gold buckle, red mittens, black boots, red hat with fur pom-pom. Same Santa as the reference sheet: identical face, beard, hat and suit colors, same head size. Body build: chest filling the suit, thick arms, waist looks narrower at the belt, shoulders about 2.7 head-widths, confident grin. Pose: proud flex pose, both arms raised to the sides with elbows bent and mittens near the head, chest out. The suit stays fully on and intact; strength is shown only by the silhouette of the clothing, with no visible muscles, veins or abs. Always cute and warm, cartoon exaggeration, never a realistic bodybuilder."
+    },
+    {
+      "id": "santa-t5-a",
+      "batch": 2,
+      "title": "산타 체형 5 근육 산타 · 자세 A",
+      "file": "planning/gym/art-source/santa-t5-a.png",
+      "generate": "1024x1536",
+      "final": "1024x1536",
+      "references": [
+        "planning/gym/art-source/santa-sheet.png",
+        "assets/art/sleigh.webp"
+      ],
+      "anchor": {
+        "nose": [
+          512,
+          330
+        ],
+        "feetY": 1440
+      },
+      "prompt": "Painterly storybook illustration for a cozy Christmas mobile game, matching the reference images' warm oil-paint style with soft brush strokes, cream fur and soft golden rim light. Genuine transparent background, no floor, no shadow, no text, no letters or numbers, no frame, no border. The whole subject inside the canvas with a generous transparent margin. Single character, full body, facing the viewer straight on, standing on an invisible baseline near the bottom of the canvas, centered, portrait canvas. Expressive friendly face, readable silhouette at small size. A jolly grandfatherly Santa Claus, white curly beard, rosy cheeks, red velvet suit with cream fur trim, black belt with gold buckle, red mittens, black boots, red hat with fur pom-pom. Same Santa as the reference sheet: identical face, beard, hat and suit colors, same head size. Body build: inverted-triangle upper body, sleeves and shoulders taut, shoulders about 3.1 head-widths, sly grin. Pose: standing relaxed and confident, arms slightly away from the body. The suit stays fully on and intact; strength is shown only by the silhouette of the clothing, with no visible muscles, veins or abs. Always cute and warm, cartoon exaggeration, never a realistic bodybuilder."
+    },
+    {
+      "id": "santa-t5-b",
+      "batch": 2,
+      "title": "산타 체형 5 근육 산타 · 자세 B",
+      "file": "planning/gym/art-source/santa-t5-b.png",
+      "generate": "1024x1536",
+      "final": "1024x1536",
+      "references": [
+        "planning/gym/art-source/santa-sheet.png",
+        "assets/art/sleigh.webp"
+      ],
+      "anchor": {
+        "nose": [
+          512,
+          330
+        ],
+        "feetY": 1440
+      },
+      "prompt": "Painterly storybook illustration for a cozy Christmas mobile game, matching the reference images' warm oil-paint style with soft brush strokes, cream fur and soft golden rim light. Genuine transparent background, no floor, no shadow, no text, no letters or numbers, no frame, no border. The whole subject inside the canvas with a generous transparent margin. Single character, full body, facing the viewer straight on, standing on an invisible baseline near the bottom of the canvas, centered, portrait canvas. Expressive friendly face, readable silhouette at small size. A jolly grandfatherly Santa Claus, white curly beard, rosy cheeks, red velvet suit with cream fur trim, black belt with gold buckle, red mittens, black boots, red hat with fur pom-pom. Same Santa as the reference sheet: identical face, beard, hat and suit colors, same head size. Body build: inverted-triangle upper body, sleeves and shoulders taut, shoulders about 3.1 head-widths, sly grin. Pose: proud flex pose, both arms raised to the sides with elbows bent and mittens near the head, chest out. The suit stays fully on and intact; strength is shown only by the silhouette of the clothing, with no visible muscles, veins or abs. Always cute and warm, cartoon exaggeration, never a realistic bodybuilder."
+    },
+    {
+      "id": "santa-t6-a",
+      "batch": 2,
+      "title": "산타 체형 6 장사 산타 · 자세 A",
+      "file": "planning/gym/art-source/santa-t6-a.png",
+      "generate": "1024x1536",
+      "final": "1024x1536",
+      "references": [
+        "planning/gym/art-source/santa-sheet.png",
+        "assets/art/sleigh.webp"
+      ],
+      "anchor": {
+        "nose": [
+          512,
+          330
+        ],
+        "feetY": 1440
+      },
+      "prompt": "Painterly storybook illustration for a cozy Christmas mobile game, matching the reference images' warm oil-paint style with soft brush strokes, cream fur and soft golden rim light. Genuine transparent background, no floor, no shadow, no text, no letters or numbers, no frame, no border. The whole subject inside the canvas with a generous transparent margin. Single character, full body, facing the viewer straight on, standing on an invisible baseline near the bottom of the canvas, centered, portrait canvas. Expressive friendly face, readable silhouette at small size. A jolly grandfatherly Santa Claus, white curly beard, rosy cheeks, red velvet suit with cream fur trim, black belt with gold buckle, red mittens, black boots, red hat with fur pom-pom. Same Santa as the reference sheet: identical face, beard, hat and suit colors, same head size. Body build: cartoon exaggeration begins, forearms about 0.8 of the head size, shoulders about 3.5 head-widths, proudly puffed chest. Pose: standing relaxed and confident, arms slightly away from the body. The suit stays fully on and intact; strength is shown only by the silhouette of the clothing, with no visible muscles, veins or abs. Always cute and warm, cartoon exaggeration, never a realistic bodybuilder."
+    },
+    {
+      "id": "santa-t6-b",
+      "batch": 2,
+      "title": "산타 체형 6 장사 산타 · 자세 B",
+      "file": "planning/gym/art-source/santa-t6-b.png",
+      "generate": "1024x1536",
+      "final": "1024x1536",
+      "references": [
+        "planning/gym/art-source/santa-sheet.png",
+        "assets/art/sleigh.webp"
+      ],
+      "anchor": {
+        "nose": [
+          512,
+          330
+        ],
+        "feetY": 1440
+      },
+      "prompt": "Painterly storybook illustration for a cozy Christmas mobile game, matching the reference images' warm oil-paint style with soft brush strokes, cream fur and soft golden rim light. Genuine transparent background, no floor, no shadow, no text, no letters or numbers, no frame, no border. The whole subject inside the canvas with a generous transparent margin. Single character, full body, facing the viewer straight on, standing on an invisible baseline near the bottom of the canvas, centered, portrait canvas. Expressive friendly face, readable silhouette at small size. A jolly grandfatherly Santa Claus, white curly beard, rosy cheeks, red velvet suit with cream fur trim, black belt with gold buckle, red mittens, black boots, red hat with fur pom-pom. Same Santa as the reference sheet: identical face, beard, hat and suit colors, same head size. Body build: cartoon exaggeration begins, forearms about 0.8 of the head size, shoulders about 3.5 head-widths, proudly puffed chest. Pose: proud flex pose, both arms raised to the sides with elbows bent and mittens near the head, chest out. The suit stays fully on and intact; strength is shown only by the silhouette of the clothing, with no visible muscles, veins or abs. Always cute and warm, cartoon exaggeration, never a realistic bodybuilder."
+    },
+    {
+      "id": "santa-t7-a",
+      "batch": 2,
+      "title": "산타 체형 7 거인 산타 · 자세 A",
+      "file": "planning/gym/art-source/santa-t7-a.png",
+      "generate": "1024x1536",
+      "final": "1024x1536",
+      "references": [
+        "planning/gym/art-source/santa-sheet.png",
+        "assets/art/sleigh.webp"
+      ],
+      "anchor": {
+        "nose": [
+          512,
+          330
+        ],
+        "feetY": 1440
+      },
+      "prompt": "Painterly storybook illustration for a cozy Christmas mobile game, matching the reference images' warm oil-paint style with soft brush strokes, cream fur and soft golden rim light. Genuine transparent background, no floor, no shadow, no text, no letters or numbers, no frame, no border. The whole subject inside the canvas with a generous transparent margin. Single character, full body, facing the viewer straight on, standing on an invisible baseline near the bottom of the canvas, centered, portrait canvas. Expressive friendly face, readable silhouette at small size. A jolly grandfatherly Santa Claus, white curly beard, rosy cheeks, red velvet suit with cream fur trim, black belt with gold buckle, red mittens, black boots, red hat with fur pom-pom. Same Santa as the reference sheet: identical face, beard, hat and suit colors, same head size. Body build: forearms as big as his head, legs thick and planted wide, shoulders about 4.0 head-widths, hearty laugh. Pose: standing relaxed and confident, arms slightly away from the body. The suit stays fully on and intact; strength is shown only by the silhouette of the clothing, with no visible muscles, veins or abs. Always cute and warm, cartoon exaggeration, never a realistic bodybuilder."
+    },
+    {
+      "id": "santa-t7-b",
+      "batch": 2,
+      "title": "산타 체형 7 거인 산타 · 자세 B",
+      "file": "planning/gym/art-source/santa-t7-b.png",
+      "generate": "1024x1536",
+      "final": "1024x1536",
+      "references": [
+        "planning/gym/art-source/santa-sheet.png",
+        "assets/art/sleigh.webp"
+      ],
+      "anchor": {
+        "nose": [
+          512,
+          330
+        ],
+        "feetY": 1440
+      },
+      "prompt": "Painterly storybook illustration for a cozy Christmas mobile game, matching the reference images' warm oil-paint style with soft brush strokes, cream fur and soft golden rim light. Genuine transparent background, no floor, no shadow, no text, no letters or numbers, no frame, no border. The whole subject inside the canvas with a generous transparent margin. Single character, full body, facing the viewer straight on, standing on an invisible baseline near the bottom of the canvas, centered, portrait canvas. Expressive friendly face, readable silhouette at small size. A jolly grandfatherly Santa Claus, white curly beard, rosy cheeks, red velvet suit with cream fur trim, black belt with gold buckle, red mittens, black boots, red hat with fur pom-pom. Same Santa as the reference sheet: identical face, beard, hat and suit colors, same head size. Body build: forearms as big as his head, legs thick and planted wide, shoulders about 4.0 head-widths, hearty laugh. Pose: proud flex pose, both arms raised to the sides with elbows bent and mittens near the head, chest out. The suit stays fully on and intact; strength is shown only by the silhouette of the clothing, with no visible muscles, veins or abs. Always cute and warm, cartoon exaggeration, never a realistic bodybuilder."
+    },
+    {
+      "id": "santa-t8-a",
+      "batch": 2,
+      "title": "산타 체형 8 전설의 근육산타 · 자세 A",
+      "file": "planning/gym/art-source/santa-t8-a.png",
+      "generate": "1024x1536",
+      "final": "1024x1536",
+      "references": [
+        "planning/gym/art-source/santa-sheet.png",
+        "assets/art/sleigh.webp"
+      ],
+      "anchor": {
+        "nose": [
+          512,
+          330
+        ],
+        "feetY": 1440
+      },
+      "prompt": "Painterly storybook illustration for a cozy Christmas mobile game, matching the reference images' warm oil-paint style with soft brush strokes, cream fur and soft golden rim light. Genuine transparent background, no floor, no shadow, no text, no letters or numbers, no frame, no border. The whole subject inside the canvas with a generous transparent margin. Single character, full body, facing the viewer straight on, standing on an invisible baseline near the bottom of the canvas, centered, portrait canvas. Expressive friendly face, readable silhouette at small size. A jolly grandfatherly Santa Claus, white curly beard, rosy cheeks, red velvet suit with cream fur trim, black belt with gold buckle, red mittens, black boots, red hat with fur pom-pom. Same Santa as the reference sheet: identical face, beard, hat and suit colors, same head size. Body build: maximum size, shoulders about 4.4 head-widths, thin gold embroidery added along the fur trim, winking with a big smile. Pose: standing relaxed and confident, arms slightly away from the body. The suit stays fully on and intact; strength is shown only by the silhouette of the clothing, with no visible muscles, veins or abs. Always cute and warm, cartoon exaggeration, never a realistic bodybuilder."
+    },
+    {
+      "id": "santa-t8-b",
+      "batch": 2,
+      "title": "산타 체형 8 전설의 근육산타 · 자세 B",
+      "file": "planning/gym/art-source/santa-t8-b.png",
+      "generate": "1024x1536",
+      "final": "1024x1536",
+      "references": [
+        "planning/gym/art-source/santa-sheet.png",
+        "assets/art/sleigh.webp"
+      ],
+      "anchor": {
+        "nose": [
+          512,
+          330
+        ],
+        "feetY": 1440
+      },
+      "prompt": "Painterly storybook illustration for a cozy Christmas mobile game, matching the reference images' warm oil-paint style with soft brush strokes, cream fur and soft golden rim light. Genuine transparent background, no floor, no shadow, no text, no letters or numbers, no frame, no border. The whole subject inside the canvas with a generous transparent margin. Single character, full body, facing the viewer straight on, standing on an invisible baseline near the bottom of the canvas, centered, portrait canvas. Expressive friendly face, readable silhouette at small size. A jolly grandfatherly Santa Claus, white curly beard, rosy cheeks, red velvet suit with cream fur trim, black belt with gold buckle, red mittens, black boots, red hat with fur pom-pom. Same Santa as the reference sheet: identical face, beard, hat and suit colors, same head size. Body build: maximum size, shoulders about 4.4 head-widths, thin gold embroidery added along the fur trim, winking with a big smile. Pose: proud flex pose, both arms raised to the sides with elbows bent and mittens near the head, chest out. The suit stays fully on and intact; strength is shown only by the silhouette of the clothing, with no visible muscles, veins or abs. Always cute and warm, cartoon exaggeration, never a realistic bodybuilder."
+    },
+    {
+      "id": "reindeer-t1-a",
+      "batch": 3,
+      "title": "순록 체형 1 아기 순록 · 자세 A",
+      "file": "planning/gym/art-source/reindeer-t1-a.png",
+      "generate": "1024x1536",
+      "final": "1024x1536",
+      "references": [
+        "planning/gym/art-source/reindeer-sheet.png",
+        "assets/art/sleigh.webp"
+      ],
+      "anchor": {
+        "nose": [
+          512,
+          620
+        ],
+        "feetY": 1440
+      },
+      "prompt": "Painterly storybook illustration for a cozy Christmas mobile game, matching the reference images' warm oil-paint style with soft brush strokes, cream fur and soft golden rim light. Genuine transparent background, no floor, no shadow, no text, no letters or numbers, no frame, no border. The whole subject inside the canvas with a generous transparent margin. Single character, full body, facing the viewer straight on, standing on an invisible baseline near the bottom of the canvas, centered, portrait canvas. Expressive friendly face, readable silhouette at small size. A friendly young reindeer, warm brown fur, cream chest and muzzle, an ordinary brown nose (never red), red harness strap with a row of small gold bells around the neck, bright round eyes. Same reindeer as the reference sheet: identical face, fur colors, brown nose, red harness with gold bells, same head size. Antler tips fully inside the canvas. Body build: small body, thin long wobbly legs, tiny antler buds about 0.6 head-widths, shy round eyes. Pose: standing on four legs facing the viewer. Strength is shown by body silhouette and fur volume only, no visible muscles or veins. Round, friendly storybook style, not a realistic deer, not resembling any famous reindeer character."
+    },
+    {
+      "id": "reindeer-t1-b",
+      "batch": 3,
+      "title": "순록 체형 1 아기 순록 · 자세 B",
+      "file": "planning/gym/art-source/reindeer-t1-b.png",
+      "generate": "1024x1536",
+      "final": "1024x1536",
+      "references": [
+        "planning/gym/art-source/reindeer-sheet.png",
+        "assets/art/sleigh.webp"
+      ],
+      "anchor": {
+        "nose": [
+          512,
+          620
+        ],
+        "feetY": 1440
+      },
+      "prompt": "Painterly storybook illustration for a cozy Christmas mobile game, matching the reference images' warm oil-paint style with soft brush strokes, cream fur and soft golden rim light. Genuine transparent background, no floor, no shadow, no text, no letters or numbers, no frame, no border. The whole subject inside the canvas with a generous transparent margin. Single character, full body, facing the viewer straight on, standing on an invisible baseline near the bottom of the canvas, centered, portrait canvas. Expressive friendly face, readable silhouette at small size. A friendly young reindeer, warm brown fur, cream chest and muzzle, an ordinary brown nose (never red), red harness strap with a row of small gold bells around the neck, bright round eyes. Same reindeer as the reference sheet: identical face, fur colors, brown nose, red harness with gold bells, same head size. Antler tips fully inside the canvas. Body build: small body, thin long wobbly legs, tiny antler buds about 0.6 head-widths, shy round eyes. Pose: hopping up playfully and about to plop down on its bottom, cute surprised face. Strength is shown by body silhouette and fur volume only, no visible muscles or veins. Round, friendly storybook style, not a realistic deer, not resembling any famous reindeer character."
+    },
+    {
+      "id": "reindeer-t2-a",
+      "batch": 3,
+      "title": "순록 체형 2 꼬마 순록 · 자세 A",
+      "file": "planning/gym/art-source/reindeer-t2-a.png",
+      "generate": "1024x1536",
+      "final": "1024x1536",
+      "references": [
+        "planning/gym/art-source/reindeer-sheet.png",
+        "assets/art/sleigh.webp"
+      ],
+      "anchor": {
+        "nose": [
+          512,
+          620
+        ],
+        "feetY": 1440
+      },
+      "prompt": "Painterly storybook illustration for a cozy Christmas mobile game, matching the reference images' warm oil-paint style with soft brush strokes, cream fur and soft golden rim light. Genuine transparent background, no floor, no shadow, no text, no letters or numbers, no frame, no border. The whole subject inside the canvas with a generous transparent margin. Single character, full body, facing the viewer straight on, standing on an invisible baseline near the bottom of the canvas, centered, portrait canvas. Expressive friendly face, readable silhouette at small size. A friendly young reindeer, warm brown fur, cream chest and muzzle, an ordinary brown nose (never red), red harness strap with a row of small gold bells around the neck, bright round eyes. Same reindeer as the reference sheet: identical face, fur colors, brown nose, red harness with gold bells, same head size. Antler tips fully inside the canvas. Body build: two-tined antlers about 1.0 head-width, exactly like the reference sheet, bright smile. Pose: standing on four legs facing the viewer. Strength is shown by body silhouette and fur volume only, no visible muscles or veins. Round, friendly storybook style, not a realistic deer, not resembling any famous reindeer character."
+    },
+    {
+      "id": "reindeer-t2-b",
+      "batch": 3,
+      "title": "순록 체형 2 꼬마 순록 · 자세 B",
+      "file": "planning/gym/art-source/reindeer-t2-b.png",
+      "generate": "1024x1536",
+      "final": "1024x1536",
+      "references": [
+        "planning/gym/art-source/reindeer-sheet.png",
+        "assets/art/sleigh.webp"
+      ],
+      "anchor": {
+        "nose": [
+          512,
+          620
+        ],
+        "feetY": 1440
+      },
+      "prompt": "Painterly storybook illustration for a cozy Christmas mobile game, matching the reference images' warm oil-paint style with soft brush strokes, cream fur and soft golden rim light. Genuine transparent background, no floor, no shadow, no text, no letters or numbers, no frame, no border. The whole subject inside the canvas with a generous transparent margin. Single character, full body, facing the viewer straight on, standing on an invisible baseline near the bottom of the canvas, centered, portrait canvas. Expressive friendly face, readable silhouette at small size. A friendly young reindeer, warm brown fur, cream chest and muzzle, an ordinary brown nose (never red), red harness strap with a row of small gold bells around the neck, bright round eyes. Same reindeer as the reference sheet: identical face, fur colors, brown nose, red harness with gold bells, same head size. Antler tips fully inside the canvas. Body build: two-tined antlers about 1.0 head-width, exactly like the reference sheet, bright smile. Pose: hopping up playfully and about to plop down on its bottom, cute surprised face. Strength is shown by body silhouette and fur volume only, no visible muscles or veins. Round, friendly storybook style, not a realistic deer, not resembling any famous reindeer character."
+    },
+    {
+      "id": "reindeer-t3-a",
+      "batch": 3,
+      "title": "순록 체형 3 씩씩 순록 · 자세 A",
+      "file": "planning/gym/art-source/reindeer-t3-a.png",
+      "generate": "1024x1536",
+      "final": "1024x1536",
+      "references": [
+        "planning/gym/art-source/reindeer-sheet.png",
+        "assets/art/sleigh.webp"
+      ],
+      "anchor": {
+        "nose": [
+          512,
+          620
+        ],
+        "feetY": 1440
+      },
+      "prompt": "Painterly storybook illustration for a cozy Christmas mobile game, matching the reference images' warm oil-paint style with soft brush strokes, cream fur and soft golden rim light. Genuine transparent background, no floor, no shadow, no text, no letters or numbers, no frame, no border. The whole subject inside the canvas with a generous transparent margin. Single character, full body, facing the viewer straight on, standing on an invisible baseline near the bottom of the canvas, centered, portrait canvas. Expressive friendly face, readable silhouette at small size. A friendly young reindeer, warm brown fur, cream chest and muzzle, an ordinary brown nose (never red), red harness strap with a row of small gold bells around the neck, bright round eyes. Same reindeer as the reference sheet: identical face, fur colors, brown nose, red harness with gold bells, same head size. Antler tips fully inside the canvas. Body build: sturdier legs, chest out, three-tined antlers about 1.4 head-widths, brave eyes. Pose: standing on four legs facing the viewer. Strength is shown by body silhouette and fur volume only, no visible muscles or veins. Round, friendly storybook style, not a realistic deer, not resembling any famous reindeer character."
+    },
+    {
+      "id": "reindeer-t3-b",
+      "batch": 3,
+      "title": "순록 체형 3 씩씩 순록 · 자세 B",
+      "file": "planning/gym/art-source/reindeer-t3-b.png",
+      "generate": "1024x1536",
+      "final": "1024x1536",
+      "references": [
+        "planning/gym/art-source/reindeer-sheet.png",
+        "assets/art/sleigh.webp"
+      ],
+      "anchor": {
+        "nose": [
+          512,
+          620
+        ],
+        "feetY": 1440
+      },
+      "prompt": "Painterly storybook illustration for a cozy Christmas mobile game, matching the reference images' warm oil-paint style with soft brush strokes, cream fur and soft golden rim light. Genuine transparent background, no floor, no shadow, no text, no letters or numbers, no frame, no border. The whole subject inside the canvas with a generous transparent margin. Single character, full body, facing the viewer straight on, standing on an invisible baseline near the bottom of the canvas, centered, portrait canvas. Expressive friendly face, readable silhouette at small size. A friendly young reindeer, warm brown fur, cream chest and muzzle, an ordinary brown nose (never red), red harness strap with a row of small gold bells around the neck, bright round eyes. Same reindeer as the reference sheet: identical face, fur colors, brown nose, red harness with gold bells, same head size. Antler tips fully inside the canvas. Body build: sturdier legs, chest out, three-tined antlers about 1.4 head-widths, brave eyes. Pose: rearing up proudly on the hind legs with front hooves raised, hind hooves on the baseline. Strength is shown by body silhouette and fur volume only, no visible muscles or veins. Round, friendly storybook style, not a realistic deer, not resembling any famous reindeer character."
+    },
+    {
+      "id": "reindeer-t4-a",
+      "batch": 3,
+      "title": "순록 체형 4 튼튼 순록 · 자세 A",
+      "file": "planning/gym/art-source/reindeer-t4-a.png",
+      "generate": "1024x1536",
+      "final": "1024x1536",
+      "references": [
+        "planning/gym/art-source/reindeer-sheet.png",
+        "assets/art/sleigh.webp"
+      ],
+      "anchor": {
+        "nose": [
+          512,
+          620
+        ],
+        "feetY": 1440
+      },
+      "prompt": "Painterly storybook illustration for a cozy Christmas mobile game, matching the reference images' warm oil-paint style with soft brush strokes, cream fur and soft golden rim light. Genuine transparent background, no floor, no shadow, no text, no letters or numbers, no frame, no border. The whole subject inside the canvas with a generous transparent margin. Single character, full body, facing the viewer straight on, standing on an invisible baseline near the bottom of the canvas, centered, portrait canvas. Expressive friendly face, readable silhouette at small size. A friendly young reindeer, warm brown fur, cream chest and muzzle, an ordinary brown nose (never red), red harness strap with a row of small gold bells around the neck, bright round eyes. Same reindeer as the reference sheet: identical face, fur colors, brown nose, red harness with gold bells, same head size. Antler tips fully inside the canvas. Body build: thick neck and broad chest, four-tined antlers about 1.8 head-widths, confident snort. Pose: standing on four legs facing the viewer. Strength is shown by body silhouette and fur volume only, no visible muscles or veins. Round, friendly storybook style, not a realistic deer, not resembling any famous reindeer character."
+    },
+    {
+      "id": "reindeer-t4-b",
+      "batch": 3,
+      "title": "순록 체형 4 튼튼 순록 · 자세 B",
+      "file": "planning/gym/art-source/reindeer-t4-b.png",
+      "generate": "1024x1536",
+      "final": "1024x1536",
+      "references": [
+        "planning/gym/art-source/reindeer-sheet.png",
+        "assets/art/sleigh.webp"
+      ],
+      "anchor": {
+        "nose": [
+          512,
+          620
+        ],
+        "feetY": 1440
+      },
+      "prompt": "Painterly storybook illustration for a cozy Christmas mobile game, matching the reference images' warm oil-paint style with soft brush strokes, cream fur and soft golden rim light. Genuine transparent background, no floor, no shadow, no text, no letters or numbers, no frame, no border. The whole subject inside the canvas with a generous transparent margin. Single character, full body, facing the viewer straight on, standing on an invisible baseline near the bottom of the canvas, centered, portrait canvas. Expressive friendly face, readable silhouette at small size. A friendly young reindeer, warm brown fur, cream chest and muzzle, an ordinary brown nose (never red), red harness strap with a row of small gold bells around the neck, bright round eyes. Same reindeer as the reference sheet: identical face, fur colors, brown nose, red harness with gold bells, same head size. Antler tips fully inside the canvas. Body build: thick neck and broad chest, four-tined antlers about 1.8 head-widths, confident snort. Pose: rearing up proudly on the hind legs with front hooves raised, hind hooves on the baseline. Strength is shown by body silhouette and fur volume only, no visible muscles or veins. Round, friendly storybook style, not a realistic deer, not resembling any famous reindeer character."
+    },
+    {
+      "id": "reindeer-t5-a",
+      "batch": 3,
+      "title": "순록 체형 5 힘센 순록 · 자세 A",
+      "file": "planning/gym/art-source/reindeer-t5-a.png",
+      "generate": "1024x1536",
+      "final": "1024x1536",
+      "references": [
+        "planning/gym/art-source/reindeer-sheet.png",
+        "assets/art/sleigh.webp"
+      ],
+      "anchor": {
+        "nose": [
+          512,
+          620
+        ],
+        "feetY": 1440
+      },
+      "prompt": "Painterly storybook illustration for a cozy Christmas mobile game, matching the reference images' warm oil-paint style with soft brush strokes, cream fur and soft golden rim light. Genuine transparent background, no floor, no shadow, no text, no letters or numbers, no frame, no border. The whole subject inside the canvas with a generous transparent margin. Single character, full body, facing the viewer straight on, standing on an invisible baseline near the bottom of the canvas, centered, portrait canvas. Expressive friendly face, readable silhouette at small size. A friendly young reindeer, warm brown fur, cream chest and muzzle, an ordinary brown nose (never red), red harness strap with a row of small gold bells around the neck, bright round eyes. Same reindeer as the reference sheet: identical face, fur colors, brown nose, red harness with gold bells, same head size. Antler tips fully inside the canvas. Body build: bulging shoulders and thighs, antlers about 2.3 head-widths, sly grin. Pose: standing on four legs facing the viewer. Strength is shown by body silhouette and fur volume only, no visible muscles or veins. Round, friendly storybook style, not a realistic deer, not resembling any famous reindeer character."
+    },
+    {
+      "id": "reindeer-t5-b",
+      "batch": 3,
+      "title": "순록 체형 5 힘센 순록 · 자세 B",
+      "file": "planning/gym/art-source/reindeer-t5-b.png",
+      "generate": "1024x1536",
+      "final": "1024x1536",
+      "references": [
+        "planning/gym/art-source/reindeer-sheet.png",
+        "assets/art/sleigh.webp"
+      ],
+      "anchor": {
+        "nose": [
+          512,
+          620
+        ],
+        "feetY": 1440
+      },
+      "prompt": "Painterly storybook illustration for a cozy Christmas mobile game, matching the reference images' warm oil-paint style with soft brush strokes, cream fur and soft golden rim light. Genuine transparent background, no floor, no shadow, no text, no letters or numbers, no frame, no border. The whole subject inside the canvas with a generous transparent margin. Single character, full body, facing the viewer straight on, standing on an invisible baseline near the bottom of the canvas, centered, portrait canvas. Expressive friendly face, readable silhouette at small size. A friendly young reindeer, warm brown fur, cream chest and muzzle, an ordinary brown nose (never red), red harness strap with a row of small gold bells around the neck, bright round eyes. Same reindeer as the reference sheet: identical face, fur colors, brown nose, red harness with gold bells, same head size. Antler tips fully inside the canvas. Body build: bulging shoulders and thighs, antlers about 2.3 head-widths, sly grin. Pose: rearing up proudly on the hind legs with front hooves raised, hind hooves on the baseline. Strength is shown by body silhouette and fur volume only, no visible muscles or veins. Round, friendly storybook style, not a realistic deer, not resembling any famous reindeer character."
+    },
+    {
+      "id": "reindeer-t6-a",
+      "batch": 3,
+      "title": "순록 체형 6 질주 순록 · 자세 A",
+      "file": "planning/gym/art-source/reindeer-t6-a.png",
+      "generate": "1024x1536",
+      "final": "1024x1536",
+      "references": [
+        "planning/gym/art-source/reindeer-sheet.png",
+        "assets/art/sleigh.webp"
+      ],
+      "anchor": {
+        "nose": [
+          512,
+          620
+        ],
+        "feetY": 1440
+      },
+      "prompt": "Painterly storybook illustration for a cozy Christmas mobile game, matching the reference images' warm oil-paint style with soft brush strokes, cream fur and soft golden rim light. Genuine transparent background, no floor, no shadow, no text, no letters or numbers, no frame, no border. The whole subject inside the canvas with a generous transparent margin. Single character, full body, facing the viewer straight on, standing on an invisible baseline near the bottom of the canvas, centered, portrait canvas. Expressive friendly face, readable silhouette at small size. A friendly young reindeer, warm brown fur, cream chest and muzzle, an ordinary brown nose (never red), red harness strap with a row of small gold bells around the neck, bright round eyes. Same reindeer as the reference sheet: identical face, fur colors, brown nose, red harness with gold bells, same head size. Antler tips fully inside the canvas. Body build: cartoon exaggeration begins, fluffy mane-like chest fur blowing, antlers as wide as the body about 2.8 head-widths, proud. Pose: standing on four legs facing the viewer. Strength is shown by body silhouette and fur volume only, no visible muscles or veins. Round, friendly storybook style, not a realistic deer, not resembling any famous reindeer character."
+    },
+    {
+      "id": "reindeer-t6-b",
+      "batch": 3,
+      "title": "순록 체형 6 질주 순록 · 자세 B",
+      "file": "planning/gym/art-source/reindeer-t6-b.png",
+      "generate": "1024x1536",
+      "final": "1024x1536",
+      "references": [
+        "planning/gym/art-source/reindeer-sheet.png",
+        "assets/art/sleigh.webp"
+      ],
+      "anchor": {
+        "nose": [
+          512,
+          620
+        ],
+        "feetY": 1440
+      },
+      "prompt": "Painterly storybook illustration for a cozy Christmas mobile game, matching the reference images' warm oil-paint style with soft brush strokes, cream fur and soft golden rim light. Genuine transparent background, no floor, no shadow, no text, no letters or numbers, no frame, no border. The whole subject inside the canvas with a generous transparent margin. Single character, full body, facing the viewer straight on, standing on an invisible baseline near the bottom of the canvas, centered, portrait canvas. Expressive friendly face, readable silhouette at small size. A friendly young reindeer, warm brown fur, cream chest and muzzle, an ordinary brown nose (never red), red harness strap with a row of small gold bells around the neck, bright round eyes. Same reindeer as the reference sheet: identical face, fur colors, brown nose, red harness with gold bells, same head size. Antler tips fully inside the canvas. Body build: cartoon exaggeration begins, fluffy mane-like chest fur blowing, antlers as wide as the body about 2.8 head-widths, proud. Pose: rearing up proudly on the hind legs with front hooves raised, hind hooves on the baseline. Strength is shown by body silhouette and fur volume only, no visible muscles or veins. Round, friendly storybook style, not a realistic deer, not resembling any famous reindeer character."
+    },
+    {
+      "id": "reindeer-t7-a",
+      "batch": 3,
+      "title": "순록 체형 7 하늘 순록 · 자세 A",
+      "file": "planning/gym/art-source/reindeer-t7-a.png",
+      "generate": "1024x1536",
+      "final": "1024x1536",
+      "references": [
+        "planning/gym/art-source/reindeer-sheet.png",
+        "assets/art/sleigh.webp"
+      ],
+      "anchor": {
+        "nose": [
+          512,
+          620
+        ],
+        "feetY": 1440
+      },
+      "prompt": "Painterly storybook illustration for a cozy Christmas mobile game, matching the reference images' warm oil-paint style with soft brush strokes, cream fur and soft golden rim light. Genuine transparent background, no floor, no shadow, no text, no letters or numbers, no frame, no border. The whole subject inside the canvas with a generous transparent margin. Single character, full body, facing the viewer straight on, standing on an invisible baseline near the bottom of the canvas, centered, portrait canvas. Expressive friendly face, readable silhouette at small size. A friendly young reindeer, warm brown fur, cream chest and muzzle, an ordinary brown nose (never red), red harness strap with a row of small gold bells around the neck, bright round eyes. Same reindeer as the reference sheet: identical face, fur colors, brown nose, red harness with gold bells, same head size. Antler tips fully inside the canvas. Body build: tree-like antlers about 3.4 head-widths, faint starlight dust on the hooves, hearty snort. Pose: standing on four legs facing the viewer. Strength is shown by body silhouette and fur volume only, no visible muscles or veins. Round, friendly storybook style, not a realistic deer, not resembling any famous reindeer character."
+    },
+    {
+      "id": "reindeer-t7-b",
+      "batch": 3,
+      "title": "순록 체형 7 하늘 순록 · 자세 B",
+      "file": "planning/gym/art-source/reindeer-t7-b.png",
+      "generate": "1024x1536",
+      "final": "1024x1536",
+      "references": [
+        "planning/gym/art-source/reindeer-sheet.png",
+        "assets/art/sleigh.webp"
+      ],
+      "anchor": {
+        "nose": [
+          512,
+          620
+        ],
+        "feetY": 1440
+      },
+      "prompt": "Painterly storybook illustration for a cozy Christmas mobile game, matching the reference images' warm oil-paint style with soft brush strokes, cream fur and soft golden rim light. Genuine transparent background, no floor, no shadow, no text, no letters or numbers, no frame, no border. The whole subject inside the canvas with a generous transparent margin. Single character, full body, facing the viewer straight on, standing on an invisible baseline near the bottom of the canvas, centered, portrait canvas. Expressive friendly face, readable silhouette at small size. A friendly young reindeer, warm brown fur, cream chest and muzzle, an ordinary brown nose (never red), red harness strap with a row of small gold bells around the neck, bright round eyes. Same reindeer as the reference sheet: identical face, fur colors, brown nose, red harness with gold bells, same head size. Antler tips fully inside the canvas. Body build: tree-like antlers about 3.4 head-widths, faint starlight dust on the hooves, hearty snort. Pose: rearing up proudly on the hind legs with front hooves raised, hind hooves on the baseline. Strength is shown by body silhouette and fur volume only, no visible muscles or veins. Round, friendly storybook style, not a realistic deer, not resembling any famous reindeer character."
+    },
+    {
+      "id": "reindeer-t8-a",
+      "batch": 3,
+      "title": "순록 체형 8 전설의 별빛 순록 · 자세 A",
+      "file": "planning/gym/art-source/reindeer-t8-a.png",
+      "generate": "1024x1536",
+      "final": "1024x1536",
+      "references": [
+        "planning/gym/art-source/reindeer-sheet.png",
+        "assets/art/sleigh.webp"
+      ],
+      "anchor": {
+        "nose": [
+          512,
+          620
+        ],
+        "feetY": 1440
+      },
+      "prompt": "Painterly storybook illustration for a cozy Christmas mobile game, matching the reference images' warm oil-paint style with soft brush strokes, cream fur and soft golden rim light. Genuine transparent background, no floor, no shadow, no text, no letters or numbers, no frame, no border. The whole subject inside the canvas with a generous transparent margin. Single character, full body, facing the viewer straight on, standing on an invisible baseline near the bottom of the canvas, centered, portrait canvas. Expressive friendly face, readable silhouette at small size. A friendly young reindeer, warm brown fur, cream chest and muzzle, an ordinary brown nose (never red), red harness strap with a row of small gold bells around the neck, bright round eyes. Same reindeer as the reference sheet: identical face, fur colors, brown nose, red harness with gold bells, same head size. Antler tips fully inside the canvas. Body build: maximum size, antlers about 4.0 head-widths with a tiny star glow at each tip, winking. Pose: standing on four legs facing the viewer. Strength is shown by body silhouette and fur volume only, no visible muscles or veins. Round, friendly storybook style, not a realistic deer, not resembling any famous reindeer character."
+    },
+    {
+      "id": "reindeer-t8-b",
+      "batch": 3,
+      "title": "순록 체형 8 전설의 별빛 순록 · 자세 B",
+      "file": "planning/gym/art-source/reindeer-t8-b.png",
+      "generate": "1024x1536",
+      "final": "1024x1536",
+      "references": [
+        "planning/gym/art-source/reindeer-sheet.png",
+        "assets/art/sleigh.webp"
+      ],
+      "anchor": {
+        "nose": [
+          512,
+          620
+        ],
+        "feetY": 1440
+      },
+      "prompt": "Painterly storybook illustration for a cozy Christmas mobile game, matching the reference images' warm oil-paint style with soft brush strokes, cream fur and soft golden rim light. Genuine transparent background, no floor, no shadow, no text, no letters or numbers, no frame, no border. The whole subject inside the canvas with a generous transparent margin. Single character, full body, facing the viewer straight on, standing on an invisible baseline near the bottom of the canvas, centered, portrait canvas. Expressive friendly face, readable silhouette at small size. A friendly young reindeer, warm brown fur, cream chest and muzzle, an ordinary brown nose (never red), red harness strap with a row of small gold bells around the neck, bright round eyes. Same reindeer as the reference sheet: identical face, fur colors, brown nose, red harness with gold bells, same head size. Antler tips fully inside the canvas. Body build: maximum size, antlers about 4.0 head-widths with a tiny star glow at each tip, winking. Pose: rearing up proudly on the hind legs with front hooves raised, hind hooves on the baseline. Strength is shown by body silhouette and fur volume only, no visible muscles or veins. Round, friendly storybook style, not a realistic deer, not resembling any famous reindeer character."
+    },
+    {
+      "id": "sleigh-r1",
+      "batch": 4,
+      "title": "썰매 뒷모습 · 순록 체형 1 아기 순록",
+      "file": "planning/gym/art-source/sleigh-r1.png",
+      "generate": "1024x1024",
+      "final": "620x620",
+      "references": [
+        "assets/art/sleigh.webp",
+        "planning/gym/art-source/reindeer-t1-a.png"
+      ],
+      "report": [
+        "썰매 바닥 가운데 기준점(지금 그림의 x 50%, y 92%) 620×620 좌표",
+        "썰매 위치 기준점(지금 그림의 위쪽 69%) 높이"
+      ],
+      "prompt": "Painterly storybook illustration for a cozy Christmas mobile game, matching the reference images' warm oil-paint style with soft brush strokes, cream fur and soft golden rim light. Genuine transparent background, no floor, no shadow, no text, no letters or numbers, no frame, no border. The whole subject inside the canvas with a generous transparent margin. Game sprite matching the first reference image in composition and style: seen from behind, Santa (back view, red hat and suit, the same as the reference) sits in a red and gold sleigh with a burlap gift sack tied with a red bow and a few wrapped presents; two reindeer seen from behind fly ahead at the top, red reins running from the reindeer to the sleigh. Redraw the whole scene; do not copy any part of the reference. The two reindeer have the body and antlers of this stage: small body, thin long wobbly legs, tiny antler buds about 0.6 head-widths, shy round eyes. Brown noses, red harness with gold bells. If the antlers need room, place the sleigh a little lower. Antler tips fully visible."
+    },
+    {
+      "id": "sleigh-r3",
+      "batch": 4,
+      "title": "썰매 뒷모습 · 순록 체형 3 씩씩 순록",
+      "file": "planning/gym/art-source/sleigh-r3.png",
+      "generate": "1024x1024",
+      "final": "620x620",
+      "references": [
+        "assets/art/sleigh.webp",
+        "planning/gym/art-source/reindeer-t3-a.png"
+      ],
+      "report": [
+        "썰매 바닥 가운데 기준점(지금 그림의 x 50%, y 92%) 620×620 좌표",
+        "썰매 위치 기준점(지금 그림의 위쪽 69%) 높이"
+      ],
+      "prompt": "Painterly storybook illustration for a cozy Christmas mobile game, matching the reference images' warm oil-paint style with soft brush strokes, cream fur and soft golden rim light. Genuine transparent background, no floor, no shadow, no text, no letters or numbers, no frame, no border. The whole subject inside the canvas with a generous transparent margin. Game sprite matching the first reference image in composition and style: seen from behind, Santa (back view, red hat and suit, the same as the reference) sits in a red and gold sleigh with a burlap gift sack tied with a red bow and a few wrapped presents; two reindeer seen from behind fly ahead at the top, red reins running from the reindeer to the sleigh. Redraw the whole scene; do not copy any part of the reference. The two reindeer have the body and antlers of this stage: sturdier legs, chest out, three-tined antlers about 1.4 head-widths, brave eyes. Brown noses, red harness with gold bells. If the antlers need room, place the sleigh a little lower. Antler tips fully visible."
+    },
+    {
+      "id": "sleigh-r4",
+      "batch": 4,
+      "title": "썰매 뒷모습 · 순록 체형 4 튼튼 순록",
+      "file": "planning/gym/art-source/sleigh-r4.png",
+      "generate": "1024x1024",
+      "final": "620x620",
+      "references": [
+        "assets/art/sleigh.webp",
+        "planning/gym/art-source/reindeer-t4-a.png"
+      ],
+      "report": [
+        "썰매 바닥 가운데 기준점(지금 그림의 x 50%, y 92%) 620×620 좌표",
+        "썰매 위치 기준점(지금 그림의 위쪽 69%) 높이"
+      ],
+      "prompt": "Painterly storybook illustration for a cozy Christmas mobile game, matching the reference images' warm oil-paint style with soft brush strokes, cream fur and soft golden rim light. Genuine transparent background, no floor, no shadow, no text, no letters or numbers, no frame, no border. The whole subject inside the canvas with a generous transparent margin. Game sprite matching the first reference image in composition and style: seen from behind, Santa (back view, red hat and suit, the same as the reference) sits in a red and gold sleigh with a burlap gift sack tied with a red bow and a few wrapped presents; two reindeer seen from behind fly ahead at the top, red reins running from the reindeer to the sleigh. Redraw the whole scene; do not copy any part of the reference. The two reindeer have the body and antlers of this stage: thick neck and broad chest, four-tined antlers about 1.8 head-widths, confident snort. Brown noses, red harness with gold bells. If the antlers need room, place the sleigh a little lower. Antler tips fully visible."
+    },
+    {
+      "id": "sleigh-r5",
+      "batch": 4,
+      "title": "썰매 뒷모습 · 순록 체형 5 힘센 순록",
+      "file": "planning/gym/art-source/sleigh-r5.png",
+      "generate": "1024x1024",
+      "final": "620x620",
+      "references": [
+        "assets/art/sleigh.webp",
+        "planning/gym/art-source/reindeer-t5-a.png"
+      ],
+      "report": [
+        "썰매 바닥 가운데 기준점(지금 그림의 x 50%, y 92%) 620×620 좌표",
+        "썰매 위치 기준점(지금 그림의 위쪽 69%) 높이"
+      ],
+      "prompt": "Painterly storybook illustration for a cozy Christmas mobile game, matching the reference images' warm oil-paint style with soft brush strokes, cream fur and soft golden rim light. Genuine transparent background, no floor, no shadow, no text, no letters or numbers, no frame, no border. The whole subject inside the canvas with a generous transparent margin. Game sprite matching the first reference image in composition and style: seen from behind, Santa (back view, red hat and suit, the same as the reference) sits in a red and gold sleigh with a burlap gift sack tied with a red bow and a few wrapped presents; two reindeer seen from behind fly ahead at the top, red reins running from the reindeer to the sleigh. Redraw the whole scene; do not copy any part of the reference. The two reindeer have the body and antlers of this stage: bulging shoulders and thighs, antlers about 2.3 head-widths, sly grin. Brown noses, red harness with gold bells. If the antlers need room, place the sleigh a little lower. Antler tips fully visible."
+    },
+    {
+      "id": "sleigh-r6",
+      "batch": 4,
+      "title": "썰매 뒷모습 · 순록 체형 6 질주 순록",
+      "file": "planning/gym/art-source/sleigh-r6.png",
+      "generate": "1024x1024",
+      "final": "620x620",
+      "references": [
+        "assets/art/sleigh.webp",
+        "planning/gym/art-source/reindeer-t6-a.png"
+      ],
+      "report": [
+        "썰매 바닥 가운데 기준점(지금 그림의 x 50%, y 92%) 620×620 좌표",
+        "썰매 위치 기준점(지금 그림의 위쪽 69%) 높이"
+      ],
+      "prompt": "Painterly storybook illustration for a cozy Christmas mobile game, matching the reference images' warm oil-paint style with soft brush strokes, cream fur and soft golden rim light. Genuine transparent background, no floor, no shadow, no text, no letters or numbers, no frame, no border. The whole subject inside the canvas with a generous transparent margin. Game sprite matching the first reference image in composition and style: seen from behind, Santa (back view, red hat and suit, the same as the reference) sits in a red and gold sleigh with a burlap gift sack tied with a red bow and a few wrapped presents; two reindeer seen from behind fly ahead at the top, red reins running from the reindeer to the sleigh. Redraw the whole scene; do not copy any part of the reference. The two reindeer have the body and antlers of this stage: cartoon exaggeration begins, fluffy mane-like chest fur blowing, antlers as wide as the body about 2.8 head-widths, proud. Brown noses, red harness with gold bells. If the antlers need room, place the sleigh a little lower. Antler tips fully visible."
+    },
+    {
+      "id": "sleigh-r7",
+      "batch": 4,
+      "title": "썰매 뒷모습 · 순록 체형 7 하늘 순록",
+      "file": "planning/gym/art-source/sleigh-r7.png",
+      "generate": "1024x1024",
+      "final": "620x620",
+      "references": [
+        "assets/art/sleigh.webp",
+        "planning/gym/art-source/reindeer-t7-a.png"
+      ],
+      "report": [
+        "썰매 바닥 가운데 기준점(지금 그림의 x 50%, y 92%) 620×620 좌표",
+        "썰매 위치 기준점(지금 그림의 위쪽 69%) 높이"
+      ],
+      "prompt": "Painterly storybook illustration for a cozy Christmas mobile game, matching the reference images' warm oil-paint style with soft brush strokes, cream fur and soft golden rim light. Genuine transparent background, no floor, no shadow, no text, no letters or numbers, no frame, no border. The whole subject inside the canvas with a generous transparent margin. Game sprite matching the first reference image in composition and style: seen from behind, Santa (back view, red hat and suit, the same as the reference) sits in a red and gold sleigh with a burlap gift sack tied with a red bow and a few wrapped presents; two reindeer seen from behind fly ahead at the top, red reins running from the reindeer to the sleigh. Redraw the whole scene; do not copy any part of the reference. The two reindeer have the body and antlers of this stage: tree-like antlers about 3.4 head-widths, faint starlight dust on the hooves, hearty snort. Brown noses, red harness with gold bells. If the antlers need room, place the sleigh a little lower. Antler tips fully visible."
+    },
+    {
+      "id": "sleigh-r8",
+      "batch": 4,
+      "title": "썰매 뒷모습 · 순록 체형 8 전설의 별빛 순록",
+      "file": "planning/gym/art-source/sleigh-r8.png",
+      "generate": "1024x1024",
+      "final": "620x620",
+      "references": [
+        "assets/art/sleigh.webp",
+        "planning/gym/art-source/reindeer-t8-a.png"
+      ],
+      "report": [
+        "썰매 바닥 가운데 기준점(지금 그림의 x 50%, y 92%) 620×620 좌표",
+        "썰매 위치 기준점(지금 그림의 위쪽 69%) 높이"
+      ],
+      "prompt": "Painterly storybook illustration for a cozy Christmas mobile game, matching the reference images' warm oil-paint style with soft brush strokes, cream fur and soft golden rim light. Genuine transparent background, no floor, no shadow, no text, no letters or numbers, no frame, no border. The whole subject inside the canvas with a generous transparent margin. Game sprite matching the first reference image in composition and style: seen from behind, Santa (back view, red hat and suit, the same as the reference) sits in a red and gold sleigh with a burlap gift sack tied with a red bow and a few wrapped presents; two reindeer seen from behind fly ahead at the top, red reins running from the reindeer to the sleigh. Redraw the whole scene; do not copy any part of the reference. The two reindeer have the body and antlers of this stage: maximum size, antlers about 4.0 head-widths with a tiny star glow at each tip, winking. Brown noses, red harness with gold bells. If the antlers need room, place the sleigh a little lower. Antler tips fully visible."
+    },
+    {
+      "id": "room",
+      "batch": 5,
+      "title": "체육관 방 배경",
+      "file": "planning/gym/art-source/room.png",
+      "generate": "1024x1536",
+      "final": "1024x1536",
+      "references": [
+        "assets/art/sleigh.webp",
+        "assets/art/santa-delivery-result.webp",
+        "planning/world/art/arrival-santa.webp"
+      ],
+      "opaque": true,
+      "prompt": "Painterly storybook illustration for a cozy Christmas mobile game, matching the reference images' warm oil-paint style, full opaque background scene, portrait canvas. A cozy North Pole gym interior seen from the front: warm wooden floor, soft warm lamps, a large window with a snowy night outside, garlands. The lower center is an empty open floor where two characters will stand. The left wall and floor are empty spots for Santa's equipment, the right wall and floor are empty spots for the reindeer's equipment. No people, no animals, no equipment, no text."
+    },
+    {
+      "id": "room-gold",
+      "batch": 5,
+      "title": "체육관 방 배경 · 둘 다 레벨 50(금빛)",
+      "file": "planning/gym/art-source/room-gold.png",
+      "generate": "1024x1536",
+      "final": "1024x1536",
+      "references": [
+        "planning/gym/art-source/room.png",
+        "assets/art/sleigh.webp"
+      ],
+      "opaque": true,
+      "prompt": "Painterly storybook illustration for a cozy Christmas mobile game, full opaque background scene, portrait canvas, the same room layout and camera as the first reference image, newly painted as a celebration version: golden garlands, gold trim on the walls, warm golden glow and a few floating golden sparkles. A cozy North Pole gym interior seen from the front: warm wooden floor, soft warm lamps, a large window with a snowy night outside, garlands. The lower center is an empty open floor where two characters will stand. The left wall and floor are empty spots for Santa's equipment, the right wall and floor are empty spots for the reindeer's equipment. No people, no animals, no equipment, no text."
+    },
+    {
+      "id": "item-2-santa",
+      "batch": 5,
+      "title": "기구 · 레벨 2 산타 쪽",
+      "file": "planning/gym/art-source/item-2-santa.png",
+      "generate": "1024x1024",
+      "final": "512x512",
+      "references": [
+        "assets/art/sleigh.webp"
+      ],
+      "prompt": "Painterly storybook illustration for a cozy Christmas mobile game, matching the reference images' warm oil-paint style with soft brush strokes, cream fur and soft golden rim light. Genuine transparent background, no floor, no shadow, no text, no letters or numbers, no frame, no border. The whole subject inside the canvas with a generous transparent margin. Single game prop: a pair of small red-and-gold dumbbells. Three-quarter view from slightly above, centered with a 10% transparent margin, readable at small size."
+    },
+    {
+      "id": "item-2-reindeer",
+      "batch": 5,
+      "title": "기구 · 레벨 2 순록 쪽",
+      "file": "planning/gym/art-source/item-2-reindeer.png",
+      "generate": "1024x1024",
+      "final": "512x512",
+      "references": [
+        "assets/art/sleigh.webp"
+      ],
+      "prompt": "Painterly storybook illustration for a cozy Christmas mobile game, matching the reference images' warm oil-paint style with soft brush strokes, cream fur and soft golden rim light. Genuine transparent background, no floor, no shadow, no text, no letters or numbers, no frame, no border. The whole subject inside the canvas with a generous transparent margin. Single game prop: a wicker basket full of fresh carrots. Three-quarter view from slightly above, centered with a 10% transparent margin, readable at small size."
+    },
+    {
+      "id": "item-5-santa",
+      "batch": 5,
+      "title": "기구 · 레벨 5 산타 쪽",
+      "file": "planning/gym/art-source/item-5-santa.png",
+      "generate": "1024x1024",
+      "final": "512x512",
+      "references": [
+        "assets/art/sleigh.webp"
+      ],
+      "prompt": "Painterly storybook illustration for a cozy Christmas mobile game, matching the reference images' warm oil-paint style with soft brush strokes, cream fur and soft golden rim light. Genuine transparent background, no floor, no shadow, no text, no letters or numbers, no frame, no border. The whole subject inside the canvas with a generous transparent margin. Single game prop: a plate of Christmas cookies with a glass of milk. Three-quarter view from slightly above, centered with a 10% transparent margin, readable at small size."
+    },
+    {
+      "id": "item-5-reindeer",
+      "batch": 5,
+      "title": "기구 · 레벨 5 순록 쪽",
+      "file": "planning/gym/art-source/item-5-reindeer.png",
+      "generate": "1024x1024",
+      "final": "512x512",
+      "references": [
+        "assets/art/sleigh.webp"
+      ],
+      "prompt": "Painterly storybook illustration for a cozy Christmas mobile game, matching the reference images' warm oil-paint style with soft brush strokes, cream fur and soft golden rim light. Genuine transparent background, no floor, no shadow, no text, no letters or numbers, no frame, no border. The whole subject inside the canvas with a generous transparent margin. Single game prop: a small wooden wall rack hanging a red harness strap with gold bells. Three-quarter view from slightly above, centered with a 10% transparent margin, readable at small size."
+    },
+    {
+      "id": "item-7-santa",
+      "batch": 5,
+      "title": "기구 · 레벨 7 산타 쪽",
+      "file": "planning/gym/art-source/item-7-santa.png",
+      "generate": "1024x1024",
+      "final": "512x512",
+      "references": [
+        "assets/art/sleigh.webp"
+      ],
+      "prompt": "Painterly storybook illustration for a cozy Christmas mobile game, matching the reference images' warm oil-paint style with soft brush strokes, cream fur and soft golden rim light. Genuine transparent background, no floor, no shadow, no text, no letters or numbers, no frame, no border. The whole subject inside the canvas with a generous transparent margin. Single game prop: a coiled candy-cane striped jump rope. Three-quarter view from slightly above, centered with a 10% transparent margin, readable at small size."
+    },
+    {
+      "id": "item-7-reindeer",
+      "batch": 5,
+      "title": "기구 · 레벨 7 순록 쪽",
+      "file": "planning/gym/art-source/item-7-reindeer.png",
+      "generate": "1024x1024",
+      "final": "512x512",
+      "references": [
+        "assets/art/sleigh.webp"
+      ],
+      "prompt": "Painterly storybook illustration for a cozy Christmas mobile game, matching the reference images' warm oil-paint style with soft brush strokes, cream fur and soft golden rim light. Genuine transparent background, no floor, no shadow, no text, no letters or numbers, no frame, no border. The whole subject inside the canvas with a generous transparent margin. Single game prop: a small sled-pulling training tire with a red rope. Three-quarter view from slightly above, centered with a 10% transparent margin, readable at small size."
+    },
+    {
+      "id": "item-10-santa",
+      "batch": 5,
+      "title": "기구 · 레벨 10 산타 쪽",
+      "file": "planning/gym/art-source/item-10-santa.png",
+      "generate": "1024x1024",
+      "final": "512x512",
+      "references": [
+        "assets/art/sleigh.webp"
+      ],
+      "prompt": "Painterly storybook illustration for a cozy Christmas mobile game, matching the reference images' warm oil-paint style with soft brush strokes, cream fur and soft golden rim light. Genuine transparent background, no floor, no shadow, no text, no letters or numbers, no frame, no border. The whole subject inside the canvas with a generous transparent margin. Single game prop: a bronze medal hanging on a red ribbon, embossed with a flexing Santa silhouette. Three-quarter view from slightly above, centered with a 10% transparent margin, readable at small size."
+    },
+    {
+      "id": "item-10-reindeer",
+      "batch": 5,
+      "title": "기구 · 레벨 10 순록 쪽",
+      "file": "planning/gym/art-source/item-10-reindeer.png",
+      "generate": "1024x1024",
+      "final": "512x512",
+      "references": [
+        "assets/art/sleigh.webp"
+      ],
+      "prompt": "Painterly storybook illustration for a cozy Christmas mobile game, matching the reference images' warm oil-paint style with soft brush strokes, cream fur and soft golden rim light. Genuine transparent background, no floor, no shadow, no text, no letters or numbers, no frame, no border. The whole subject inside the canvas with a generous transparent margin. Single game prop: a bronze medal hanging on a red ribbon, embossed with a hoof print. Three-quarter view from slightly above, centered with a 10% transparent margin, readable at small size."
+    },
+    {
+      "id": "item-12-santa",
+      "batch": 5,
+      "title": "기구 · 레벨 12 산타 쪽",
+      "file": "planning/gym/art-source/item-12-santa.png",
+      "generate": "1024x1024",
+      "final": "512x512",
+      "references": [
+        "assets/art/sleigh.webp"
+      ],
+      "prompt": "Painterly storybook illustration for a cozy Christmas mobile game, matching the reference images' warm oil-paint style with soft brush strokes, cream fur and soft golden rim light. Genuine transparent background, no floor, no shadow, no text, no letters or numbers, no frame, no border. The whole subject inside the canvas with a generous transparent margin. Single game prop: a snowman-shaped punching bag hanging from a small wooden stand. Three-quarter view from slightly above, centered with a 10% transparent margin, readable at small size."
+    },
+    {
+      "id": "item-12-reindeer",
+      "batch": 5,
+      "title": "기구 · 레벨 12 순록 쪽",
+      "file": "planning/gym/art-source/item-12-reindeer.png",
+      "generate": "1024x1024",
+      "final": "512x512",
+      "references": [
+        "assets/art/sleigh.webp"
+      ],
+      "prompt": "Painterly storybook illustration for a cozy Christmas mobile game, matching the reference images' warm oil-paint style with soft brush strokes, cream fur and soft golden rim light. Genuine transparent background, no floor, no shadow, no text, no letters or numbers, no frame, no border. The whole subject inside the canvas with a generous transparent margin. Single game prop: a short curved section of snowy running track with lane lines. Three-quarter view from slightly above, centered with a 10% transparent margin, readable at small size."
+    },
+    {
+      "id": "item-17-santa",
+      "batch": 5,
+      "title": "기구 · 레벨 17 산타 쪽",
+      "file": "planning/gym/art-source/item-17-santa.png",
+      "generate": "1024x1024",
+      "final": "512x512",
+      "references": [
+        "assets/art/sleigh.webp"
+      ],
+      "prompt": "Painterly storybook illustration for a cozy Christmas mobile game, matching the reference images' warm oil-paint style with soft brush strokes, cream fur and soft golden rim light. Genuine transparent background, no floor, no shadow, no text, no letters or numbers, no frame, no border. The whole subject inside the canvas with a generous transparent margin. Single game prop: a pull-up bar shaped like a red brick chimney. Three-quarter view from slightly above, centered with a 10% transparent margin, readable at small size."
+    },
+    {
+      "id": "item-17-reindeer",
+      "batch": 5,
+      "title": "기구 · 레벨 17 순록 쪽",
+      "file": "planning/gym/art-source/item-17-reindeer.png",
+      "generate": "1024x1024",
+      "final": "512x512",
+      "references": [
+        "assets/art/sleigh.webp"
+      ],
+      "prompt": "Painterly storybook illustration for a cozy Christmas mobile game, matching the reference images' warm oil-paint style with soft brush strokes, cream fur and soft golden rim light. Genuine transparent background, no floor, no shadow, no text, no letters or numbers, no frame, no border. The whole subject inside the canvas with a generous transparent margin. Single game prop: a small hurdle made of fluffy white clouds on golden legs. Three-quarter view from slightly above, centered with a 10% transparent margin, readable at small size."
+    },
+    {
+      "id": "item-20-santa",
+      "batch": 5,
+      "title": "기구 · 레벨 20 산타 쪽",
+      "file": "planning/gym/art-source/item-20-santa.png",
+      "generate": "1024x1024",
+      "final": "512x512",
+      "references": [
+        "assets/art/sleigh.webp"
+      ],
+      "prompt": "Painterly storybook illustration for a cozy Christmas mobile game, matching the reference images' warm oil-paint style with soft brush strokes, cream fur and soft golden rim light. Genuine transparent background, no floor, no shadow, no text, no letters or numbers, no frame, no border. The whole subject inside the canvas with a generous transparent margin. Single game prop: a silver medal hanging on a red ribbon, embossed with a flexing Santa silhouette. Three-quarter view from slightly above, centered with a 10% transparent margin, readable at small size."
+    },
+    {
+      "id": "item-20-reindeer",
+      "batch": 5,
+      "title": "기구 · 레벨 20 순록 쪽",
+      "file": "planning/gym/art-source/item-20-reindeer.png",
+      "generate": "1024x1024",
+      "final": "512x512",
+      "references": [
+        "assets/art/sleigh.webp"
+      ],
+      "prompt": "Painterly storybook illustration for a cozy Christmas mobile game, matching the reference images' warm oil-paint style with soft brush strokes, cream fur and soft golden rim light. Genuine transparent background, no floor, no shadow, no text, no letters or numbers, no frame, no border. The whole subject inside the canvas with a generous transparent margin. Single game prop: a silver medal hanging on a red ribbon, embossed with a hoof print. Three-quarter view from slightly above, centered with a 10% transparent margin, readable at small size."
+    },
+    {
+      "id": "item-24-santa",
+      "batch": 5,
+      "title": "기구 · 레벨 24 산타 쪽",
+      "file": "planning/gym/art-source/item-24-santa.png",
+      "generate": "1024x1024",
+      "final": "512x512",
+      "references": [
+        "assets/art/sleigh.webp"
+      ],
+      "prompt": "Painterly storybook illustration for a cozy Christmas mobile game, matching the reference images' warm oil-paint style with soft brush strokes, cream fur and soft golden rim light. Genuine transparent background, no floor, no shadow, no text, no letters or numbers, no frame, no border. The whole subject inside the canvas with a generous transparent margin. Single game prop: a pair of big heavy dumbbells with candy-red plates. Three-quarter view from slightly above, centered with a 10% transparent margin, readable at small size."
+    },
+    {
+      "id": "item-24-reindeer",
+      "batch": 5,
+      "title": "기구 · 레벨 24 순록 쪽",
+      "file": "planning/gym/art-source/item-24-reindeer.png",
+      "generate": "1024x1024",
+      "final": "512x512",
+      "references": [
+        "assets/art/sleigh.webp"
+      ],
+      "prompt": "Painterly storybook illustration for a cozy Christmas mobile game, matching the reference images' warm oil-paint style with soft brush strokes, cream fur and soft golden rim light. Genuine transparent background, no floor, no shadow, no text, no letters or numbers, no frame, no border. The whole subject inside the canvas with a generous transparent margin. Single game prop: a star-shaped bale of golden hay. Three-quarter view from slightly above, centered with a 10% transparent margin, readable at small size."
+    },
+    {
+      "id": "item-27-santa",
+      "batch": 5,
+      "title": "기구 · 레벨 27 산타 쪽",
+      "file": "planning/gym/art-source/item-27-santa.png",
+      "generate": "1024x1024",
+      "final": "512x512",
+      "references": [
+        "assets/art/sleigh.webp"
+      ],
+      "prompt": "Painterly storybook illustration for a cozy Christmas mobile game, matching the reference images' warm oil-paint style with soft brush strokes, cream fur and soft golden rim light. Genuine transparent background, no floor, no shadow, no text, no letters or numbers, no frame, no border. The whole subject inside the canvas with a generous transparent margin. Single game prop: a workout bench shaped like a small red-and-gold sleigh. Three-quarter view from slightly above, centered with a 10% transparent margin, readable at small size."
+    },
+    {
+      "id": "item-27-reindeer",
+      "batch": 5,
+      "title": "기구 · 레벨 27 순록 쪽",
+      "file": "planning/gym/art-source/item-27-reindeer.png",
+      "generate": "1024x1024",
+      "final": "512x512",
+      "references": [
+        "assets/art/sleigh.webp"
+      ],
+      "prompt": "Painterly storybook illustration for a cozy Christmas mobile game, matching the reference images' warm oil-paint style with soft brush strokes, cream fur and soft golden rim light. Genuine transparent background, no floor, no shadow, no text, no letters or numbers, no frame, no border. The whole subject inside the canvas with a generous transparent margin. Single game prop: an arched window with green aurora glowing outside. Three-quarter view from slightly above, centered with a 10% transparent margin, readable at small size."
+    },
+    {
+      "id": "item-30-santa",
+      "batch": 5,
+      "title": "기구 · 레벨 30 산타 쪽",
+      "file": "planning/gym/art-source/item-30-santa.png",
+      "generate": "1024x1024",
+      "final": "512x512",
+      "references": [
+        "assets/art/sleigh.webp"
+      ],
+      "prompt": "Painterly storybook illustration for a cozy Christmas mobile game, matching the reference images' warm oil-paint style with soft brush strokes, cream fur and soft golden rim light. Genuine transparent background, no floor, no shadow, no text, no letters or numbers, no frame, no border. The whole subject inside the canvas with a generous transparent margin. Single game prop: a gold medal hanging on a red ribbon, embossed with a flexing Santa silhouette. Three-quarter view from slightly above, centered with a 10% transparent margin, readable at small size."
+    },
+    {
+      "id": "item-30-reindeer",
+      "batch": 5,
+      "title": "기구 · 레벨 30 순록 쪽",
+      "file": "planning/gym/art-source/item-30-reindeer.png",
+      "generate": "1024x1024",
+      "final": "512x512",
+      "references": [
+        "assets/art/sleigh.webp"
+      ],
+      "prompt": "Painterly storybook illustration for a cozy Christmas mobile game, matching the reference images' warm oil-paint style with soft brush strokes, cream fur and soft golden rim light. Genuine transparent background, no floor, no shadow, no text, no letters or numbers, no frame, no border. The whole subject inside the canvas with a generous transparent margin. Single game prop: a gold medal hanging on a red ribbon, embossed with a hoof print. Three-quarter view from slightly above, centered with a 10% transparent margin, readable at small size."
+    },
+    {
+      "id": "item-34-santa",
+      "batch": 5,
+      "title": "기구 · 레벨 34 산타 쪽",
+      "file": "planning/gym/art-source/item-34-santa.png",
+      "generate": "1024x1024",
+      "final": "512x512",
+      "references": [
+        "assets/art/sleigh.webp"
+      ],
+      "prompt": "Painterly storybook illustration for a cozy Christmas mobile game, matching the reference images' warm oil-paint style with soft brush strokes, cream fur and soft golden rim light. Genuine transparent background, no floor, no shadow, no text, no letters or numbers, no frame, no border. The whole subject inside the canvas with a generous transparent margin. Single game prop: a barbell with two iceberg-shaped weights. Three-quarter view from slightly above, centered with a 10% transparent margin, readable at small size."
+    },
+    {
+      "id": "item-34-reindeer",
+      "batch": 5,
+      "title": "기구 · 레벨 34 순록 쪽",
+      "file": "planning/gym/art-source/item-34-reindeer.png",
+      "generate": "1024x1024",
+      "final": "512x512",
+      "references": [
+        "assets/art/sleigh.webp"
+      ],
+      "prompt": "Painterly storybook illustration for a cozy Christmas mobile game, matching the reference images' warm oil-paint style with soft brush strokes, cream fur and soft golden rim light. Genuine transparent background, no floor, no shadow, no text, no letters or numbers, no frame, no border. The whole subject inside the canvas with a generous transparent margin. Single game prop: a pennant flag with a comet emblem on a short pole. Three-quarter view from slightly above, centered with a 10% transparent margin, readable at small size."
+    },
+    {
+      "id": "item-40-santa",
+      "batch": 5,
+      "title": "기구 · 레벨 40 산타 쪽",
+      "file": "planning/gym/art-source/item-40-santa.png",
+      "generate": "1024x1024",
+      "final": "512x512",
+      "references": [
+        "assets/art/sleigh.webp"
+      ],
+      "prompt": "Painterly storybook illustration for a cozy Christmas mobile game, matching the reference images' warm oil-paint style with soft brush strokes, cream fur and soft golden rim light. Genuine transparent background, no floor, no shadow, no text, no letters or numbers, no frame, no border. The whole subject inside the canvas with a generous transparent margin. Single game prop: an iridescent rainbow medal hanging on a red ribbon, embossed with a flexing Santa silhouette. Three-quarter view from slightly above, centered with a 10% transparent margin, readable at small size."
+    },
+    {
+      "id": "item-40-reindeer",
+      "batch": 5,
+      "title": "기구 · 레벨 40 순록 쪽",
+      "file": "planning/gym/art-source/item-40-reindeer.png",
+      "generate": "1024x1024",
+      "final": "512x512",
+      "references": [
+        "assets/art/sleigh.webp"
+      ],
+      "prompt": "Painterly storybook illustration for a cozy Christmas mobile game, matching the reference images' warm oil-paint style with soft brush strokes, cream fur and soft golden rim light. Genuine transparent background, no floor, no shadow, no text, no letters or numbers, no frame, no border. The whole subject inside the canvas with a generous transparent margin. Single game prop: an iridescent rainbow medal hanging on a red ribbon, embossed with a hoof print. Three-quarter view from slightly above, centered with a 10% transparent margin, readable at small size."
+    },
+    {
+      "id": "item-44-santa",
+      "batch": 5,
+      "title": "기구 · 레벨 44 산타 쪽",
+      "file": "planning/gym/art-source/item-44-santa.png",
+      "generate": "1024x1024",
+      "final": "512x512",
+      "references": [
+        "assets/art/sleigh.webp"
+      ],
+      "prompt": "Painterly storybook illustration for a cozy Christmas mobile game, matching the reference images' warm oil-paint style with soft brush strokes, cream fur and soft golden rim light. Genuine transparent background, no floor, no shadow, no text, no letters or numbers, no frame, no border. The whole subject inside the canvas with a generous transparent margin. Single game prop: a weight plate shaped like a crescent moon. Three-quarter view from slightly above, centered with a 10% transparent margin, readable at small size."
+    },
+    {
+      "id": "item-44-reindeer",
+      "batch": 5,
+      "title": "기구 · 레벨 44 순록 쪽",
+      "file": "planning/gym/art-source/item-44-reindeer.png",
+      "generate": "1024x1024",
+      "final": "512x512",
+      "references": [
+        "assets/art/sleigh.webp"
+      ],
+      "prompt": "Painterly storybook illustration for a cozy Christmas mobile game, matching the reference images' warm oil-paint style with soft brush strokes, cream fur and soft golden rim light. Genuine transparent background, no floor, no shadow, no text, no letters or numbers, no frame, no border. The whole subject inside the canvas with a generous transparent margin. Single game prop: a small hanging ceiling ornament of a constellation: five golden stars linked by thin golden lines. Three-quarter view from slightly above, centered with a 10% transparent margin, readable at small size."
+    },
+    {
+      "id": "item-47-santa",
+      "batch": 5,
+      "title": "기구 · 레벨 47 산타 쪽",
+      "file": "planning/gym/art-source/item-47-santa.png",
+      "generate": "1024x1024",
+      "final": "512x512",
+      "references": [
+        "assets/art/sleigh.webp"
+      ],
+      "prompt": "Painterly storybook illustration for a cozy Christmas mobile game, matching the reference images' warm oil-paint style with soft brush strokes, cream fur and soft golden rim light. Genuine transparent background, no floor, no shadow, no text, no letters or numbers, no frame, no border. The whole subject inside the canvas with a generous transparent margin. Single game prop: a cute elf coach plush doll wearing a whistle. Three-quarter view from slightly above, centered with a 10% transparent margin, readable at small size."
+    },
+    {
+      "id": "item-47-reindeer",
+      "batch": 5,
+      "title": "기구 · 레벨 47 순록 쪽",
+      "file": "planning/gym/art-source/item-47-reindeer.png",
+      "generate": "1024x1024",
+      "final": "512x512",
+      "references": [
+        "assets/art/sleigh.webp"
+      ],
+      "prompt": "Painterly storybook illustration for a cozy Christmas mobile game, matching the reference images' warm oil-paint style with soft brush strokes, cream fur and soft golden rim light. Genuine transparent background, no floor, no shadow, no text, no letters or numbers, no frame, no border. The whole subject inside the canvas with a generous transparent margin. Single game prop: a large hanging ceiling ornament of a constellation: many golden stars linked by thin golden lines, fuller than a small one. Three-quarter view from slightly above, centered with a 10% transparent margin, readable at small size."
+    },
+    {
+      "id": "item-50-santa",
+      "batch": 5,
+      "title": "기구 · 레벨 50 산타 쪽",
+      "file": "planning/gym/art-source/item-50-santa.png",
+      "generate": "1024x1024",
+      "final": "512x512",
+      "references": [
+        "assets/art/sleigh.webp"
+      ],
+      "prompt": "Painterly storybook illustration for a cozy Christmas mobile game, matching the reference images' warm oil-paint style with soft brush strokes, cream fur and soft golden rim light. Genuine transparent background, no floor, no shadow, no text, no letters or numbers, no frame, no border. The whole subject inside the canvas with a generous transparent margin. Single game prop: a legendary golden trophy topped with a tiny flexing Santa figure. Three-quarter view from slightly above, centered with a 10% transparent margin, readable at small size."
+    },
+    {
+      "id": "item-50-reindeer",
+      "batch": 5,
+      "title": "기구 · 레벨 50 순록 쪽",
+      "file": "planning/gym/art-source/item-50-reindeer.png",
+      "generate": "1024x1024",
+      "final": "512x512",
+      "references": [
+        "assets/art/sleigh.webp"
+      ],
+      "prompt": "Painterly storybook illustration for a cozy Christmas mobile game, matching the reference images' warm oil-paint style with soft brush strokes, cream fur and soft golden rim light. Genuine transparent background, no floor, no shadow, no text, no letters or numbers, no frame, no border. The whole subject inside the canvas with a generous transparent margin. Single game prop: a legendary golden trophy topped with a golden hoof print and a star. Three-quarter view from slightly above, centered with a 10% transparent margin, readable at small size."
+    }
+  ]
+}
