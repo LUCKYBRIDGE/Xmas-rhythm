@@ -217,7 +217,7 @@
 - **연주(배달하기)**: 지금의 정산 `bundles × 난이도% × (100 + 판정%)`에 순록 배수를 한 번 더 곱한다. 늘어난 쪽은 내림, 줄어드는 쪽(별로예요)은 0 쪽으로 올림하는 지금 규칙을 그대로 쓴다. 곡에 들어갈 때 필요한 재고(`SONG_LIMITS`)는 바뀌지 않는다. 배달 배수로 늘어난 선물은 판정 보너스처럼 썰매에서 더해지는 선물이다. 순록 경험치(`reindeerExp`)에는 배달한 묶음 전부(`bundles + bonusBundles`, 순록 배수 몫 포함)를 더한다.
 - **배수를 정하는 시점**: 판을 정산하기 직전의 경험치로 힘 Lv과 체형을 정한다. 이번 판에서 힘이 올라도 배수는 다음 판부터 오른다. 정산은 지갑 규칙(`web/gift-wallet-core.mjs`) 안에서만 계산한다. 게임 화면이 보낸 배수는 믿지 않는다.
 - **보존식**: 배수로 늘어난 선물은 이미 있는 `bonusBundles`에 더한다. 보존식 `owned + ready + dispatched = 500만 + (earnedBundles + bonusBundles) × 1만`이 그대로 맞는다. `santaExp`와 `reindeerExp`는 세기만 하는 칸이라 보존식에 들어가지 않는다.
-- **예전 저장**: 두 칸이 없는 프로필은 처음 한 번 채운다. `santaExp`는 `earnedBundles`(예전 펀치에는 배수가 없었다), `reindeerExp`는 저장된 배달 영수증의 `bundles + bonusBundles` 합이다.
+- **예전 저장**: 두 칸이 없는 프로필은 처음 한 번 채운다. `santaExp`는 `earnedBundles`(예전 펀치에는 배수가 없었다), `reindeerExp`는 `(ready + dispatched) / 1만`이다(보낼 선물과 보낸 선물은 곡으로만 생기므로 배달 영수증 합과 같다). 저장하지 않고 읽을 때 계산하다가 다음 정산 때 칸을 저장한다.
 - **영수증과 백업**: 펀치와 연주 영수증에 `strengthPct`(100, 110, 125, 140, 160, 180, 200, 250)와 `strengthBundles`를 남긴다. `strengthPct`가 없는 예전 영수증은 100으로 본다. 백업 검사는 영수증을 순서대로 읽으며 그 시점의 두 경험치로 배수를 다시 계산해 맞춰 보고, `santaExp`가 펀치 영수증의 상자 묶음 + `strengthBundles` 합과, `reindeerExp`가 배달 영수증 `bundles + bonusBundles`의 합과 같은지도 본다.
 - **함께 고칠 곳**: 지갑 계약 문서 `planning/world/contract.md`, `web/gift-wallet-core.mjs`, Godot 쪽 `modes/shared/gift_wallet.gd`, `tests/gift-wallet.test.mjs`. 배수 표와 레벨 곡선은 두 파일에 같이 두고, 테스트가 두 표를 맞춰 본다(`SONG_LIMITS`와 같은 방식).
 
@@ -554,6 +554,13 @@ Codex 작업 순서, 진행표, 검수, 보고 형식은 [그림 작업 지시�
 ## 작업 기록
 
 새 기록을 위에 쓴다. 무엇을 했고, 무엇을 알았고, 다음에 무엇을 하는지 한 칸씩 적는다.
+
+### 2026-12-11 · 지갑 정산에 성장 규칙 연결
+
+- **한 일**: `web/gift-wallet-core.mjs`가 펀치·곡 정산에서 `santa-gym-core.mjs`를 부른다. 펀치는 상자 묶음 × 산타 힘%, 곡은 `loadBundles`(음표 × 100·150·200%)에서 맞힌 몫만 싣고 난이도·판정 뒤 순록 힘%를 곱한다. 프로필에 `santaExp`, `reindeerExp`, 실행 기록에 `loadBundles`, 영수증에 `strengthPct·strengthBundles·exp·level`(곡은 `loadBundles·loadedBundles`)을 남긴다. 백업 검사는 영수증을 `revision` 순서로 다시 계산한다(실패 이유 `growth` 추가). 지갑 테스트 5개 추가(산타 배수, 싣는 양·순록 경험치, 순록 배수, 예전 프로필, 백업 재계산·변조). Godot 결과 화면은 펀치가 영수증의 `gifts`와 `산타 힘 +N%`, 곡이 `순록 힘 +N%`를 보여 준다. `gift_wallet.gd`의 `start_run`이 `load_bundles`를 넘길 수 있다. [지갑 계약](world/contract.md)에 "산타·순록 힘" 절을 더했다.
+- **알아낸 것**: 예전 프로필의 순록 경험치는 영수증을 읽지 않아도 `(ready + dispatched) / 1만`으로 정확히 나온다. 순록 힘 Lv 4(체형 2)는 580묶음이라 처음 500만 개만으로는 닿지 않는다.
+- **바꾸지 않은 것**: 보존식, 판정·난이도 규칙, 네이티브 메모리 지갑(`apply_local`, 성장 없음), 곡 시작 화면(싣는 양을 고르는 화면은 아직 없다. 보내지 않으면 음표 수만큼 싣는다).
+- **다음**: 곡 시작 화면에 싣는 양 고르기(×1·×1.5·×2), 결과 화면에 레벨 오름·메달 표시, 성장 표를 Godot에 옮기고 교차 테스트, 체육관 화면.
 
 ### 2026-12-11 · Codex가 짧은 입력으로 시작하게 정리
 

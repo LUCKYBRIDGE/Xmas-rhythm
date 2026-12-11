@@ -1,5 +1,7 @@
 // Shared gift wallet rules (contract v1). Pure functions: no storage, no DOM.
 // Every amount is a count of single gifts. Play results arrive as bundles (1 bundle = 10,000 gifts).
+// Growth (산타 체육관): web/santa-gym-core.mjs decides levels and multipliers; this file applies them when a run settles.
+import { deliverySettle, isValidLoad, levelChange, loadedBundles as loadedFromHits, punchSettle } from "./santa-gym-core.mjs";
 
 export const BUNDLE = 10_000;
 export const START_GIFTS = 5_000_000;
@@ -51,7 +53,7 @@ const fail = code => ({ ok: false, code });
 export function newProfile(profileId, now = Date.now()) {
   return {
     key: PROFILE_KEY, profileId, epoch: 1, schemaVersion: SCHEMA_VERSION, datasetId: DATASET_ID,
-    revision: 1, owned: START_GIFTS, ready: 0, dispatched: 0, earnedBundles: 0,
+    revision: 1, owned: START_GIFTS, ready: 0, dispatched: 0, earnedBundles: 0, santaExp: 0, reindeerExp: 0,
     completed: { child: 0 }, unlocked: ["child"], createdAt: now,
   };
 }
@@ -61,6 +63,16 @@ export function conserved(profile) {
   const bonus = profile.bonusBundles ?? 0;
   return [profile.owned, profile.ready, profile.dispatched, profile.earnedBundles].every(isCount) && Number.isSafeInteger(bonus)
     && profile.owned + profile.ready + profile.dispatched === START_GIFTS + (profile.earnedBundles + bonus) * BUNDLE;
+}
+
+// Growth exp (planning/santa-gym.md 2절). Santa: every bundle a punch collected, multiplier share included.
+// Reindeer: every bundle a song delivered. Profiles from before growth have no fields: santa exp is then the
+// punch bundles (no multiplier existed) and reindeer exp is everything that ever reached ready, since only songs fill it.
+export function growthExp(profile) {
+  return {
+    santaExp: profile.santaExp ?? profile.earnedBundles,
+    reindeerExp: profile.reindeerExp ?? (profile.ready + profile.dispatched) / BUNDLE,
+  };
 }
 
 export function deliveryKey(areaId, cohortId) {
@@ -101,23 +113,28 @@ function bump(profile, change) {
   return { ...profile, ...change, revision: profile.revision + 1 };
 }
 
-function planStart({ runId, kind, songId = "", areaId = "", target = 0 }, { profile, run }, now) {
+function planStart({ runId, kind, songId = "", areaId = "", target = 0, loadBundles }, { profile, run }, now) {
   if (typeof runId !== "string" || !runId || !["punch", "delivery"].includes(kind)) return fail(CODES.INVALID_AMOUNT);
   const maxBundles = kind === "delivery" ? SONG_LIMITS[songId] : 0;
   if (kind === "delivery" && !maxBundles) return fail(CODES.INVALID_AMOUNT);
+  // How much the song carries: notes × 1, 1.5 or 2 (santa-gym 10절). A client that sends none loads one bundle a note.
+  if (kind === "punch" && loadBundles !== undefined) return fail(CODES.INVALID_AMOUNT);
+  const load = kind === "delivery" ? loadBundles ?? maxBundles : 0;
+  if (kind === "delivery" && !isValidLoad(maxBundles, load)) return fail(CODES.INVALID_AMOUNT);
   // A destination (child cohort) makes the run deliver straight to that area when it settles.
   if (areaId && (kind !== "delivery" || typeof areaId !== "string" || !Number.isSafeInteger(target) || target < 1)) {
     return fail(CODES.INVALID_AMOUNT);
   }
   if (run) {
-    if (run.kind !== kind || run.songId !== songId || (run.areaId ?? "") !== areaId) return fail(CODES.RUN_CONFLICT);
+    if (run.kind !== kind || run.songId !== songId || (run.areaId ?? "") !== areaId
+      || (kind === "delivery" && (run.loadBundles ?? run.maxBundles) !== load)) return fail(CODES.RUN_CONFLICT);
     return { ok: true, writes: {}, receipt: { runId, status: run.status, balances: balances(profile), replayed: true } };
   }
-  if (profile.owned < maxBundles * BUNDLE) {
-    return { ...fail(CODES.INSUFFICIENT_STOCK), need: maxBundles * BUNDLE, balances: balances(profile) };
+  if (profile.owned < load * BUNDLE) {
+    return { ...fail(CODES.INSUFFICIENT_STOCK), need: load * BUNDLE, balances: balances(profile) };
   }
   const record = { runId, kind, songId, maxBundles, status: "active", epoch: profile.epoch, startedAt: now,
-    ...(areaId ? { areaId, target } : {}) };
+    ...(kind === "delivery" ? { loadBundles: load } : {}), ...(areaId ? { areaId, target } : {}) };
   return { ok: true, writes: { run: record }, receipt: { runId, status: "active", balances: balances(profile) } };
 }
 
@@ -134,25 +151,41 @@ function planFinish({ runId, bundles, areaId = "", grade: sentGrade = "" }, { pr
     }
     return { ok: true, writes: {}, receipt: { ...operation.receipt, replayed: true } };
   }
-  let gifts = bundles * BUNDLE;
+  let gifts;
   let next;
   let arrival = null;
   let deliveryRow;
   let bonusBundles = 0;
   let levelPct = 100;
+  let growth;
+  const exp = growthExp(profile);
   if (run.kind === "punch") {
-    next = bump(profile, { owned: profile.owned + gifts, earnedBundles: profile.earnedBundles + bundles });
+    // `bundles` are the boxes opened; the santa multiplier collects more (the extra counts as bonus gifts).
+    const settled = punchSettle(bundles, exp.santaExp);
+    gifts = settled.collected * BUNDLE;
+    const santaExp = exp.santaExp + settled.santaExpGain;
+    next = bump(profile, { owned: profile.owned + gifts, earnedBundles: profile.earnedBundles + bundles,
+      bonusBundles: (profile.bonusBundles ?? 0) + settled.strengthBundles, santaExp, reindeerExp: exp.reindeerExp });
+    growth = { strengthPct: settled.strengthPct, strengthBundles: settled.strengthBundles,
+      exp: { kind: "santa", before: exp.santaExp, after: santaExp }, level: levelChange("santa", exp.santaExp, santaExp) };
   } else {
+    // `bundles` are the notes hit; each note carries load ÷ notes of the stock, rounded down, and the rest stays.
     if (bundles > run.maxBundles) return fail(CODES.INVALID_AMOUNT);
-    if (profile.owned < gifts) return { ...fail(CODES.INSUFFICIENT_STOCK), balances: balances(profile) };
     if (!Object.hasOwn(GRADE_BONUS, grade)) return fail(CODES.INVALID_AMOUNT);
-    // The stock loads `bundles`; the grade adds magic gifts or drops some off the sleigh on the way.
+    const load = run.loadBundles ?? run.maxBundles;
+    const loadedBundles = loadedFromHits(load, run.maxBundles, bundles);
+    const loaded = loadedBundles * BUNDLE;
+    if (profile.owned < loaded) return { ...fail(CODES.INSUFFICIENT_STOCK), balances: balances(profile) };
+    // Difficulty and grade, then the reindeer multiplier: magic gifts added, or a few dropped off the sleigh.
     levelPct = sentGrade ? levelPercent(run.songId) : 100;
-    bonusBundles = songBonus(bundles, grade, levelPct);
-    const loaded = gifts;
-    gifts = (bundles + bonusBundles) * BUNDLE;
+    const settled = deliverySettle(loadedBundles, grade, levelPct, exp.reindeerExp);
+    bonusBundles = settled.bonusBundles;
+    gifts = settled.delivered * BUNDLE;
+    const reindeerExp = exp.reindeerExp + settled.reindeerExpGain;
     next = bump(profile, { owned: profile.owned - loaded, ready: profile.ready + gifts,
-      bonusBundles: (profile.bonusBundles ?? 0) + bonusBundles });
+      bonusBundles: (profile.bonusBundles ?? 0) + bonusBundles, santaExp: exp.santaExp, reindeerExp });
+    growth = { loadBundles: load, loadedBundles, strengthPct: settled.strengthPct, strengthBundles: settled.strengthBundles,
+      exp: { kind: "reindeer", before: exp.reindeerExp, after: reindeerExp }, level: levelChange("reindeer", exp.reindeerExp, reindeerExp) };
     if (run.areaId) {
       // Straight to the destination: as many as its children still wait for; the rest stays ready to send.
       const sent = delivery?.sent ?? 0;
@@ -170,6 +203,7 @@ function planFinish({ runId, bundles, areaId = "", grade: sentGrade = "" }, { pr
   }
   const receipt = { operationId: "finish/" + runId, kind: run.kind, runId, songId: run.songId, bundles, gifts,
     ...(run.kind === "delivery" ? { grade, levelPct, bonusBundles } : {}),
+    ...growth,
     ...(arrival ? { arrival } : {}),
     before: balances(profile), balances: balances(next), revision: next.revision, at: now };
   const args = { runId, bundles, ...(run.areaId ? { areaId: run.areaId } : {}), ...(run.kind === "delivery" ? { grade } : {}) };
@@ -240,7 +274,7 @@ function planDispatch(command, { profile, operation, delivery }, now) {
 
 export function summarize(profile) {
   if (!profile) return null;
-  return { ...balances(profile), earnedBundles: profile.earnedBundles, bonusBundles: profile.bonusBundles ?? 0, revision: profile.revision,
+  return { ...balances(profile), earnedBundles: profile.earnedBundles, bonusBundles: profile.bonusBundles ?? 0, ...growthExp(profile), revision: profile.revision,
     completedChild: profile.completed.child ?? 0, unlocked: [...profile.unlocked], epoch: profile.epoch };
 }
 
@@ -280,6 +314,7 @@ export function checkBackup(data, { targets } = {}) {
   if (profile.key !== PROFILE_KEY || typeof profile.profileId !== "string" || !profile.profileId) return bad("profile");
   if (!Number.isSafeInteger(profile.epoch) || profile.epoch < 1 || !Number.isSafeInteger(profile.revision) || profile.revision < 1) return bad("profile");
   if (!conserved(profile)) return bad("balance");
+  if ([profile.santaExp, profile.reindeerExp].some(value => value !== undefined && !isCount(value))) return bad("growth");
   if (!Array.isArray(profile.unlocked) || !profile.unlocked.includes("child")
     || !profile.unlocked.every(id => COHORTS.includes(id)) || new Set(profile.unlocked).size !== profile.unlocked.length) return bad("profile");
   if (!isObject(profile.completed) || !Object.entries(profile.completed).every(([id, n]) => COHORTS.includes(id) && isCount(n))) return bad("profile");
@@ -308,9 +343,7 @@ export function checkBackup(data, { targets } = {}) {
   // The history must add up to the final balances: every gift is accounted for by a receipt.
   const seen = new Set();
   const opSent = new Map();
-  let punchBundles = 0;
-  let loadedBundles = 0;
-  let bonusTotal = 0;
+  const finishes = [];
   for (const op of operations) {
     if (!isObject(op) || typeof op.operationId !== "string" || !op.operationId || seen.has(op.operationId) || !isObject(op.args)) return bad("history");
     seen.add(op.operationId);
@@ -322,16 +355,8 @@ export function checkBackup(data, { targets } = {}) {
     } else if (op.kind === "finish") {
       const bundles = op.args.bundles;
       if (!isCount(bundles) || op.operationId !== "finish/" + op.args.runId) return bad("history");
-      if (op.receipt?.kind === "punch") punchBundles += bundles;
-      else if (op.receipt?.kind === "delivery") {
-        const bonus = op.receipt.bonusBundles ?? 0;
-        // Receipts before difficulty levels carry no levelPct and were worth 100%.
-        const percent = op.receipt.levelPct ?? 100;
-        if (percent !== 100 && percent !== levelPercent(op.receipt.songId)) return bad("history");
-        if (!Number.isSafeInteger(bonus) || bonus !== songBonus(bundles, op.args.grade ?? "okay", percent)) return bad("history");
-        loadedBundles += bundles + bonus;
-        bonusTotal += bonus;
-      } else return bad("history");
+      if (!["punch", "delivery"].includes(op.receipt?.kind) || !Number.isSafeInteger(op.receipt.revision)) return bad("history");
+      finishes.push(op);
       const arrival = op.receipt.arrival;
       if (arrival) {
         if (!isCount(arrival.amount) || arrival.areaId !== op.args.areaId) return bad("history");
@@ -343,8 +368,48 @@ export function checkBackup(data, { targets } = {}) {
     } else return bad("history");
   }
   if (opSent.size !== sentByKey.size || [...opSent].some(([key, sent]) => sentByKey.get(key) !== sent)) return bad("history");
+
+  // Replay the runs in the order they settled: each multiplier must be the one the exp at that moment gave.
+  // Receipts from before growth carry no strengthPct: they were worth 100% and loaded one bundle a note.
+  let punchBundles = 0;
+  let deliveredBundles = 0;
+  let bonusTotal = 0;
+  let santaExp = 0;
+  let reindeerExp = 0;
+  for (const op of finishes.sort((a, b) => a.receipt.revision - b.receipt.revision)) {
+    const { receipt } = op;
+    const bundles = op.args.bundles;
+    const legacy = receipt.strengthPct === undefined;
+    if (receipt.kind === "punch") {
+      const settled = punchSettle(bundles, legacy ? 0 : santaExp);
+      if (!legacy && (receipt.strengthPct !== settled.strengthPct || receipt.strengthBundles !== settled.strengthBundles)) return bad("history");
+      if (receipt.gifts !== settled.collected * BUNDLE) return bad("history");
+      punchBundles += bundles;
+      bonusTotal += settled.strengthBundles;
+      santaExp += settled.santaExpGain;
+    } else {
+      const notes = SONG_LIMITS[receipt.songId];
+      // Receipts before difficulty levels carry no levelPct and were worth 100%.
+      const percent = receipt.levelPct ?? 100;
+      if (!notes || bundles > notes || (percent !== 100 && percent !== levelPercent(receipt.songId))) return bad("history");
+      const load = receipt.loadBundles ?? notes;
+      if (!isValidLoad(notes, load)) return bad("history");
+      const loaded = loadedFromHits(load, notes, bundles);
+      if ((receipt.loadedBundles ?? bundles) !== loaded) return bad("history");
+      const grade = op.args.grade ?? "okay";
+      if (!Object.hasOwn(GRADE_BONUS, grade)) return bad("history");
+      const settled = deliverySettle(loaded, grade, percent, legacy ? 0 : reindeerExp);
+      if (!legacy && (receipt.strengthPct !== settled.strengthPct || receipt.strengthBundles !== settled.strengthBundles)) return bad("history");
+      if ((receipt.bonusBundles ?? 0) !== settled.bonusBundles) return bad("history");
+      deliveredBundles += settled.delivered;
+      bonusTotal += settled.bonusBundles;
+      reindeerExp += settled.reindeerExpGain;
+    }
+  }
+  const exp = growthExp(profile);
   if (punchBundles !== profile.earnedBundles || bonusTotal !== (profile.bonusBundles ?? 0)
-    || loadedBundles * BUNDLE !== profile.ready + profile.dispatched) return bad("history");
+    || deliveredBundles * BUNDLE !== profile.ready + profile.dispatched) return bad("history");
+  if (exp.santaExp !== santaExp || exp.reindeerExp !== reindeerExp) return bad("growth");
 
   const runIds = new Set();
   for (const run of runs) {

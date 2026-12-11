@@ -1755,6 +1755,10 @@ func on_round_settled(result: Dictionary, count: int, token: int) -> void:
 	var grade_pct := int(GiftWallet.GRADE_BONUS.get(str(result["receipt"].get("grade", "")), 0))
 	if grade_pct != 0 and not grade_label.is_empty():
 		causes.append("%s %s%d%%" % [grade_label, "+" if grade_pct > 0 else "-", absi(grade_pct)])
+	# 순록 힘 (산타 체육관): the web wallet multiplies after difficulty and grade.
+	var strength_pct := int(result["receipt"].get("strengthPct", 100))
+	if strength_pct > 100:
+		causes.append("순록 힘 +%d%%" % (strength_pct - 100))
 	if not causes.is_empty():
 		result_wallet.text += "\n배달량: " + "  ·  ".join(causes)
 	if bonus > 0:

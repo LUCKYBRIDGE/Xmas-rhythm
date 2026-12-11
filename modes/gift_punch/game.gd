@@ -446,8 +446,13 @@ func show_wallet_result(result: Dictionary) -> void:
 		return
 	var balances: Dictionary = result["receipt"].get("balances", wallet.summary)
 	var owned := int(balances.get("owned", 0))
+	# The web wallet applies 산타 힘: the receipt's gifts include the multiplier share.
+	var collected := int(result["receipt"].get("gifts", data.gifts * GiftWallet.BUNDLE))
 	if data.gifts > 0:
-		wallet_label.text = "모은 선물 +%s개 · 이제 %s개" % [GiftWallet.short(data.gifts * GiftWallet.BUNDLE), GiftWallet.short(owned)]
+		wallet_label.text = "모은 선물 +%s개 · 이제 %s개" % [GiftWallet.short(collected), GiftWallet.short(owned)]
+		var strength := int(result["receipt"].get("strengthPct", 100))
+		if strength > 100:
+			wallet_label.text += "\n산타 힘 +%d%%" % (strength - 100)
 	else:
 		wallet_label.text = "이번엔 열린 상자가 없어요 · 모은 선물 %s개" % GiftWallet.short(owned)
 	wallet_label.add_theme_color_override("font_color", GOLD)

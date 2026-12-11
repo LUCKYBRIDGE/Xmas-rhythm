@@ -45,6 +45,18 @@ Godot → 웹 호출은 버전·요청 ID를 가진 비동기 메시지로 전�
 - **곡 난이도 배수 (2026-12-09 추가).** 곡마다 난이도 ★1~★5(`SONG_LEVELS`)와 배수(`LEVEL_PERCENT` 100·120·150·180·220%)가 있다. 정산은 `실리는 묶음 = bundles × 난이도% × (100 + 판정%) / 10000`. 늘어나는 쪽은 내림, 줄어드는 쪽은 0 쪽으로 올림하고, 차이(`bonusBundles`)를 보존식에 더한다. 영수증에 `levelPct`를 남긴다. 판정(`grade`)을 보내지 않는 예전 게임 화면의 정산은 100%·보너스 0으로 처리하고, 백업 검사는 `levelPct`가 100(이전 기록) 또는 그 곡의 현재 값일 때만 받는다. 곡 목록·음표 수(`SONG_LIMITS`)와 난이도는 `web/gift-wallet-core.mjs`와 `modes/shared/gift_wallet.gd`에 같이 있고, 지갑 테스트가 두 표를 채보 파일과 맞춰 본다.
 - **세계지도에서 출발.** 지도의 나라 패널에 `여기로 배달 가기`(→ `../../?game=delivery&area=<id>`)를 붙이는 일은 지도 연출 작업과 합친 뒤 한다.
 
+## 산타·순록 힘 (2026-12-11 추가)
+
+성장 규칙은 [산타 체육관 설계](../santa-gym.md)와 `web/santa-gym-core.mjs`가 정하고, 지갑은 정산할 때 그 값을 쓴다.
+
+- **프로필 칸.** `santaExp`, `reindeerExp`(묶음 단위, 줄지 않음). 보존식에는 들어가지 않는다. 칸이 없는 예전 프로필은 `santaExp = earnedBundles`, `reindeerExp = (ready + dispatched) / 1만`으로 읽고, 다음 정산부터 칸을 저장한다. `summarize`가 두 값을 돌려준다.
+- **펀치.** `bundles`는 연 상자 묶음 수다. `모은 묶음 = floor(bundles × 산타 힘%)`, `owned += 모은 묶음 × 1만`, `earnedBundles += bundles`, 늘어난 몫(`strengthBundles`)은 `bonusBundles`에 더한다. `santaExp += 모은 묶음`.
+- **곡 시작.** `startRun({kind: "delivery", songId, loadBundles})`. `loadBundles`는 음표 수의 100·150·200%(내림) 셋 중 하나이고, 없으면 음표 수다. 시작하려면 `loadBundles × 1만`을 보유해야 한다. 같은 runId로 다른 양을 보내면 `RUN_CONFLICT`.
+- **곡 정산.** `bundles`는 성공한 음표 수다. `실은 묶음 = floor(loadBundles × bundles / 음표 수)`만 보유에서 빠지고 못 맞힌 몫은 남는다. `배달 = 실은 × 난이도% × (100 + 판정%) × 순록 힘%`(늘면 내림, 줄면 0 쪽), 차이는 `bonusBundles`. `reindeerExp += 배달`(별로예요로 떨어진 선물은 빠진다).
+- **영수증.** 펀치·곡 모두 `strengthPct, strengthBundles, exp {kind, before, after}, level {from, to, gained, leveledUp, tierChanged, medal, nextPercent}`. 곡은 `loadBundles, loadedBundles`를 더한다. `gifts`는 늘 실제로 모으거나 배달한 양이다.
+- **백업 검사.** 정산 영수증을 `revision` 순서로 다시 계산해 그 시점 경험치의 배수, 실은 양, 보너스가 맞는지 보고, 끝 경험치가 프로필과 같은지 본다(실패 이유 `history`, `growth`). `strengthPct`가 없는 예전 영수증은 100%·음표당 1묶음으로 본다.
+- **Godot.** 웹 지갑만 성장을 적용한다. 네이티브 메모리 지갑(`apply_local`)은 예전 규칙 그대로다. `start_run(..., load_bundles)`로 실을 양을 넘길 수 있지만 고르는 화면은 아직 없다.
+
 ## 오류, 백업, 차후 로그인
 
 - `INSUFFICIENT_STOCK / OVER_TARGET / LOCKED_COHORT`는 아무것도 쓰지 않는다. 최신 상태와 한도를 다시 읽고 수량을 수정하게 한다. `ALREADY_SETTLED`에 해당하는 동일 요청은 성공 영수증 재표시다. 해금 축하·진동은 재생하지 않는다.

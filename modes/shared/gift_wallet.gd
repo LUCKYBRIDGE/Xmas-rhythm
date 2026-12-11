@@ -55,12 +55,15 @@ func request_summary(done: Callable) -> void:
 	send({"type": "summary"}, done)
 
 ## A destination {"areaId", "target"} makes a delivery run land on that area when it settles (web only).
-func start_run(kind: String, song_id: String, done: Callable, destination := {}) -> void:
+## `load_bundles` is how much the song carries: notes × 1, 1.5 or 2 (산타 체육관 10절). 0 loads one bundle a note.
+func start_run(kind: String, song_id: String, done: Callable, destination := {}, load_bundles := 0) -> void:
 	var command := {"type": "startRun", "runId": "%s-%d-%d" % [kind, Time.get_unix_time_from_system(), randi()],
 		"kind": kind, "songId": song_id}
 	if web_wallet != null and not destination.is_empty():
 		command["areaId"] = str(destination["areaId"])
 		command["target"] = int(destination["target"])
+	if web_wallet != null and kind == "delivery" and load_bundles > 0:
+		command["loadBundles"] = load_bundles
 	send(command, done)
 
 ## Delivery runs pass the song grade: the web wallet adds a bonus (or drops a few gifts) by grade.

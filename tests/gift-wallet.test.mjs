@@ -321,3 +321,99 @@ test("map replay reads the settled song without changing the wallet, including z
   assert.deepEqual(await w.summary(), before);
   assert.deepEqual(await w.deliveries(), { "798": 3632 });
 });
+
+// 산타 체육관: growth exp and multipliers settle inside the wallet (planning/santa-gym.md 2·10절).
+test("growth: santa exp counts every collected gift and its multiplier collects more from the same boxes", async () => {
+  const w = wallet();
+  const first = await w.startRun({ kind: "punch" });
+  const a = await w.finishRun(first.receipt.runId, 300);
+  assert.equal(a.receipt.gifts, 300 * BUNDLE);
+  assert.equal(a.receipt.strengthPct, 100);
+  assert.deepEqual(a.receipt.exp, { kind: "santa", before: 0, after: 300 });
+  assert.ok(a.receipt.level.leveledUp && a.receipt.level.tierChanged, "300 exp reaches 힘 Lv 4, 체형 2");
+  const second = await w.startRun({ kind: "punch" });
+  const b = await w.finishRun(second.receipt.runId, 100);
+  assert.equal(b.receipt.strengthPct, 110);
+  assert.equal(b.receipt.strengthBundles, 10);
+  assert.equal(b.receipt.gifts, 110 * BUNDLE);
+  const summary = await w.summary();
+  assert.equal(summary.earnedBundles, 400, "boxes opened");
+  assert.equal(summary.bonusBundles, 10, "the multiplier share is a bonus, so the totals still balance");
+  assert.equal(summary.santaExp, 410);
+  assert.equal(summary.reindeerExp, 0);
+  assert.equal(summary.owned, START_GIFTS + 410 * BUNDLE);
+});
+
+test("growth: a song loads 1, 1.5 or 2 bundles a note, only the hit share leaves the stock, reindeer exp counts what was delivered", async () => {
+  const w = wallet();
+  assert.equal((await w.startRun({ kind: "delivery", songId: "carol", loadBundles: 100 })).code, "INVALID_AMOUNT");
+  assert.equal((await w.startRun({ kind: "punch", loadBundles: 69 })).code, "INVALID_AMOUNT");
+  const run = await w.startRun({ kind: "delivery", songId: "carol", loadBundles: 138 });
+  assert.ok(run.ok);
+  assert.equal((await w.startRun({ kind: "delivery", songId: "carol", runId: run.receipt.runId, loadBundles: 69 })).code, "RUN_CONFLICT");
+  const settled = await w.finishRun(run.receipt.runId, 40, "", "great");
+  const loaded = Math.floor(138 * 40 / 69);
+  assert.equal(settled.receipt.loadBundles, 138);
+  assert.equal(settled.receipt.loadedBundles, loaded);
+  assert.equal(settled.receipt.bonusBundles, songBonus(loaded, "great", levelPercent("carol")));
+  const delivered = loaded + settled.receipt.bonusBundles;
+  assert.equal(settled.receipt.gifts, delivered * BUNDLE);
+  assert.deepEqual(settled.receipt.exp, { kind: "reindeer", before: 0, after: delivered });
+  assert.deepEqual(triple(settled.receipt.balances), [START_GIFTS - loaded * BUNDLE, delivered * BUNDLE, 0]);
+
+  // Not enough stock for the chosen load: the song cannot start.
+  const poor = { ...newProfile("p"), owned: 100 * BUNDLE, dispatched: START_GIFTS - 100 * BUNDLE };
+  assert.equal(plan({ type: "startRun", runId: "r", kind: "delivery", songId: "carol", loadBundles: 138 }, { profile: poor }).code, "INSUFFICIENT_STOCK");
+  assert.ok(plan({ type: "startRun", runId: "r", kind: "delivery", songId: "carol", loadBundles: 69 }, { profile: poor }).ok);
+});
+
+test("growth: the reindeer multiplier rides on top of difficulty and grade once exp is high enough", () => {
+  // 580 delivered bundles is 순록 힘 Lv 4, 체형 2: ×1.1.
+  const profile = { ...newProfile("p"), owned: START_GIFTS + 120 * BUNDLE, ready: 580 * BUNDLE, earnedBundles: 700,
+    santaExp: 700, reindeerExp: 580 };
+  assert.ok(conserved(profile));
+  const run = { runId: "r", kind: "delivery", songId: "silent", maxBundles: 47, loadBundles: 47, status: "active", epoch: profile.epoch };
+  const result = plan({ type: "finishRun", runId: "r", bundles: 47, grade: "okay" }, { profile, run });
+  assert.ok(result.ok);
+  assert.equal(result.receipt.strengthPct, 110);
+  assert.equal(result.receipt.strengthBundles, 4);
+  assert.equal(result.receipt.gifts, 51 * BUNDLE);
+  assert.equal(result.writes.profile.reindeerExp, 580 + 51);
+  assert.ok(conserved(result.writes.profile));
+});
+
+test("growth: a profile from before growth reads its exp from history and keeps it from the next run on", () => {
+  // 300 boxes punched, 100 bundles delivered by a song: no exp fields were stored yet.
+  const profile = { ...newProfile("p"), owned: START_GIFTS + 200 * BUNDLE, ready: 100 * BUNDLE, earnedBundles: 300 };
+  delete profile.santaExp;
+  delete profile.reindeerExp;
+  assert.ok(conserved(profile));
+  const run = { runId: "r", kind: "punch", songId: "", maxBundles: 0, status: "active", epoch: profile.epoch };
+  const result = plan({ type: "finishRun", runId: "r", bundles: 10 }, { profile, run });
+  assert.equal(result.receipt.strengthPct, 110, "300 punch bundles already count as santa exp");
+  assert.equal(result.writes.profile.santaExp, 311);
+  assert.equal(result.writes.profile.reindeerExp, 100, "everything that reached ready came from songs");
+});
+
+test("growth: a backup replays every multiplier from the exp of its moment and refuses tampered growth", async () => {
+  const w = wallet();
+  for (const boxes of [300, 100, 50]) {
+    const punch = await w.startRun({ kind: "punch" });
+    await w.finishRun(punch.receipt.runId, boxes);
+  }
+  for (const [load, hits] of [[138, 69], [103, 50], [69, 10]]) {
+    const song = await w.startRun({ kind: "delivery", songId: "carol", loadBundles: load });
+    await w.finishRun(song.receipt.runId, hits, "", "perfect");
+  }
+  const good = await w.exportBackup();
+  const checked = checkBackup(good);
+  assert.ok(checked.ok, checked.reason);
+  assert.equal(checked.summary.santaExp, (await w.summary()).santaExp);
+  const tamper = edit => { const b = structuredClone(good); edit(b); return checkBackup(b); };
+  assert.equal(tamper(b => { b.profile.santaExp += 1; }).reason, "growth");
+  assert.equal(tamper(b => { b.profile.reindeerExp = -1; }).reason, "growth");
+  const punchOp = b => b.operations.find(op => op.receipt.kind === "punch" && op.receipt.strengthPct > 100);
+  assert.equal(tamper(b => { punchOp(b).receipt.strengthPct = 125; }).reason, "history");
+  const songOp = b => b.operations.find(op => op.receipt.kind === "delivery");
+  assert.equal(tamper(b => { songOp(b).receipt.loadBundles = 70; }).reason, "history");
+});

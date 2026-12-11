@@ -66,6 +66,7 @@ WORLD_ASSETS = (
     *(f"assets/audio/{name}.ogg" for name in ("good", "great", "perfect", "okay", "release")),
     "web/gift-wallet.mjs",
     "web/gift-wallet-core.mjs",
+    "web/santa-gym-core.mjs",
     "web/site-footer.js",
     "web/site-footer.css",
     "web/info.html",
