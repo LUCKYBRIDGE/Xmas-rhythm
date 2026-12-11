@@ -5,6 +5,7 @@
 // --load: 곡에 실을 수 있는 최대량 = 음표 수 × N묶음(기본 2, 최소는 음표 수). 플레이어는 재고 안에서 최대로 싣는다.
 import { SONG_LIMITS, SONG_LEVELS, LEVEL_PERCENT, GRADE_BONUS, START_GIFTS, BUNDLE } from "../web/gift-wallet-core.mjs";
 import { regions } from "../planning/world/data/regions.mjs";
+import { CURVE as GYM_CURVE, CURVE_EXPONENT, LEVEL_MAX, TIER_PERCENT, TIER_START } from "../web/santa-gym-core.mjs";
 
 const args = new Set(process.argv.slice(2));
 const GROWTH = !args.has("--no-growth");
@@ -18,17 +19,17 @@ const SUMMARY = args.has("--summary");
 // policy=greedy: 재고가 최소량만 되면 연주. policy=hoard: 최대량을 채울 때까지(최대가 없으면 펀치 10판) 모았다가 한 번에 싣는다.
 const POLICY = [...args].find(a => a.startsWith("--policy="))?.split("=")[1] ?? "greedy";
 
-// 레벨 곡선과 배수 표 (santa-gym.md 2·3절)
-// --curve=K: 레벨 곡선 계수(기본 40, 2026-12-11 결정). 누적 힘 = K × (L − 1)^1.65, 10 단위 반올림.
-const CURVE = Number([...args].find(a => a.startsWith("--curve="))?.split("=")[1] ?? 40);
-const LEVELS = Array.from({ length: 50 }, (_, i) => Math.round(CURVE * i ** 1.65 / 10) * 10);
-const TIER_START = [1, 4, 9, 15, 22, 30, 40, 50];
-const TIER_PCT = [100, 110, 125, 140, 160, 180, 200, 250];
+// 레벨 곡선과 배수 표는 성장 규칙(web/santa-gym-core.mjs)에서 가져온다. --curve·--deer-curve로 계수만 바꿔 비교할 수 있다.
+const table = coefficient => Array.from({ length: LEVEL_MAX }, (_, i) => Math.round(coefficient * i ** CURVE_EXPONENT / 10) * 10);
+const TIER_PCT = TIER_PERCENT;
+// --curve=K: 산타 곡선 계수(기본은 성장 규칙의 값).
+const CURVE = Number([...args].find(a => a.startsWith("--curve="))?.split("=")[1] ?? GYM_CURVE.santa);
+const LEVELS = table(CURVE);
 const level = power => LEVELS.filter(need => power >= need).length;
 const tier = power => TIER_START.filter(start => level(power) >= start).length; // 1..8
-// --deer-curve=K: 순록 곡선 계수(기본 95, 2026-12-11). 순록 경험치는 배달한 양이라 산타보다 몇 배 커서 곡선을 따로 둔다.
-const DEER_CURVE = Number([...args].find(a => a.startsWith("--deer-curve="))?.split("=")[1] ?? 95);
-const DEER_LEVELS = Array.from({ length: 50 }, (_, i) => Math.round(DEER_CURVE * i ** 1.65 / 10) * 10);
+// --deer-curve=K: 순록 곡선 계수(기본은 성장 규칙의 값). 순록 경험치는 배달한 양이라 산타보다 몇 배 커서 곡선을 따로 둔다.
+const DEER_CURVE = Number([...args].find(a => a.startsWith("--deer-curve="))?.split("=")[1] ?? GYM_CURVE.reindeer);
+const DEER_LEVELS = table(DEER_CURVE);
 const deerTier = power => TIER_START.filter(start => DEER_LEVELS.filter(need => power >= need).length >= start).length;
 const pct = power => (GROWTH ? TIER_PCT[tier(power) - 1] : 100);
 const deerPct = power => (GROWTH ? TIER_PCT[deerTier(power) - 1] : 100);
